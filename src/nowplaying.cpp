@@ -711,7 +711,7 @@ void NowPlayingWidget::drawSide(Canvas& c, const MediaState& s, const Places& p)
     }
     c.clip();
     drewLyrics = true;
-  } else if (m_cfg.showLyrics && s.lyrics == MediaState::Lyrics::Plain) {
+  } else if (m_cfg.showLyrics && s.lyrics == MediaState::Lyrics::Plain && !s.plain.empty()) {
     TextStyle t{.family = FONT, .size = 15, .weight = 500};
     t.maxWidth = sw;
     t.maxLines = 7;

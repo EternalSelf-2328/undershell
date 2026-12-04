@@ -543,6 +543,7 @@ void MediaService::setWanted(bool wanted, bool lyrics) {
   if (wanted && !m_wanted) m_nextPoll = 0;
   m_wanted = wanted;
   m_wantLyrics = lyrics;
+  if (lyrics && m_state.present) fetchLyrics();
 }
 
 void MediaService::requestRefresh() { m_nextPoll = 0; }
@@ -568,6 +569,10 @@ void MediaService::poll(double now) {
 void MediaService::clearPlayer() {
   m_activeBus.clear();
   m_activeTrack.clear();
+  m_lyricsFor.clear();
+  m_pendingRgba.clear();
+  m_pendingW = m_pendingH = 0;
+  m_pendingKey.clear();
   if (!m_state.present) return;
   const GLuint keepTex = m_state.cover;
   m_state = MediaState{};
@@ -598,7 +603,7 @@ void MediaService::onPlayerReply(sd_bus_message* m) {
   }
   MediaState s{};
   s.present = true;
-  // keep the current cover texture/palette while apply() decides whether it changed
+  // keep the current cover texture/palette and lyrics while apply() decides whether the track changed
   s.cover = m_state.cover;
   s.coverW = m_state.coverW;
   s.coverH = m_state.coverH;
@@ -606,6 +611,8 @@ void MediaService::onPlayerReply(sd_bus_message* m) {
   s.hasAccent = m_state.hasAccent;
   s.palette = m_state.palette;
   s.lyrics = m_state.lyrics;
+  s.lines = m_state.lines;
+  s.plain = m_state.plain;
   std::string artists, busName, trackId;
   if (sd_bus_message_enter_container(m, 'a', "{sv}") < 0) return;
   while (sd_bus_message_enter_container(m, 'e', "sv") > 0) {
@@ -622,6 +629,7 @@ void MediaService::onPlayerReply(sd_bus_message* m) {
       if (k == "title") s.title = sv;
       else if (k == "album") s.album = sv;
       else if (k == "art_url") s.artUrl = sv;
+      else if (k == "source_url") s.url = sv;
       else if (k == "identity") s.identity = sv;
       else if (k == "desktop_entry") s.desktopEntry = sv;
       else if (k == "playback_status") s.playing = sv == "Playing";
@@ -938,16 +946,21 @@ void MediaService::setPaletteWanted(bool wanted, bool dark, const std::string& s
   }
   if (more) {
     m_coverFor.clear();  // the song playing now: fetched again, with its scheme
-    if (m_state.present && !m_state.artUrl.empty()) fetchCover(m_state.artUrl, m_state.trackKey);
+    if (m_state.present && !m_state.artUrl.empty()) syncCover();
   }
 }
 
 void MediaService::fetchCover(const std::string& url, const std::string& key) {
   m_coverFor = key;
   if (url.empty()) {
+    const bool had = m_state.coverW != 0 || m_state.coverH != 0 || m_state.hasAccent || !m_state.palette.empty();
+    m_pendingRgba.clear();
+    m_pendingW = m_pendingH = 0;
+    m_pendingKey.clear();
     m_state.coverW = m_state.coverH = 0;
     m_state.hasAccent = false;
     if (!m_state.palette.empty()) m_state.palette.clear();
+    if (had) ++m_generation;
     return;
   }
   m_jobs.run([this, url, key, wantPalette = m_wantPalette, dark = m_paletteDark, scheme = m_paletteScheme]() -> Jobs::Done {

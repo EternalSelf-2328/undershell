@@ -53,7 +53,6 @@ bool Noctalia::refreshNoctalia(NoctaliaState& out) {
   if (m_warned) US_INFO("Noctalia config available");
   m_warned = false;
   if (exported == m_lastExport && m_lastSource == "noctalia") return false;
-  m_lastExport = exported;
 
   toml::table root;
   try {
@@ -62,6 +61,7 @@ bool Noctalia::refreshNoctalia(NoctaliaState& out) {
     US_WARN("could not parse Noctalia's exported config: {}", e.description());
     return false;
   }
+  m_lastExport = exported;
 
   NoctaliaState s;
   s.source = "noctalia";

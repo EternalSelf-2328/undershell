@@ -2346,9 +2346,11 @@ std::string App::handleCommand(const std::string& cmd) {
     std::string s = std::format("media: {}{}{}\n", ms.present ? (ms.playing ? "playing " : "paused ") : "none",
                                 ms.present ? ms.title + " — " + ms.artist : std::string(),
                                 ms.present ? std::format(" (cover {}x{}, lyrics {})", ms.coverW, ms.coverH,
-                                                         ms.lyrics == MediaState::Lyrics::Synced ? "synced"
-                                                         : ms.lyrics == MediaState::Lyrics::Plain ? "plain"
-                                                         : ms.lyrics == MediaState::Lyrics::Searching ? "searching" : "none")
+                                                         ms.lyrics == MediaState::Lyrics::Synced && !ms.lines.empty()
+                                                             ? std::format("synced ({})", ms.lines.size())
+                                                         : ms.lyrics == MediaState::Lyrics::Plain && !ms.plain.empty() ? std::string("plain")
+                                                         : ms.lyrics == MediaState::Lyrics::Searching                  ? std::string("searching")
+                                                                                                                       : std::string("none"))
                                            : std::string());
     s += std::format("widgets={} edit={} audio={} palette_roles={} fill_mode={} source={}{}\n", m_widgets.size(),
                                 m_edit, m_audioOk ? (m_audio.idle() ? "idle" : "active") : "off",

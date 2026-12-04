@@ -3,9 +3,14 @@
 #include "media.hpp"
 
 #include <gdk-pixbuf/gdk-pixbuf.h>
+#include <sys/socket.h>
+#include <systemd/sd-bus.h>
+#include <unistd.h>
 
+#include <chrono>
 #include <filesystem>
 #include <cstdint>
+#include <thread>
 
 using namespace undershell;
 
@@ -133,6 +138,96 @@ int main() {
     const int64_t asI = ti == 'u' ? static_cast<int64_t>(static_cast<uint32_t>(v)) : static_cast<int64_t>(v);
     CHECK(asI == -5);
     CHECK(asU == 4294967291LL);
+  }
+
+  // Noctalia aggregator poll (onPlayerReply) must keep synced/plain lyrics, read source_url,
+  // and enabling lyrics mid-track must fetch them without waiting for a track change.
+  {
+    namespace fs = std::filesystem;
+    const fs::path dir = fs::temp_directory_path() / "undershell-test-lyrics-poll";
+    fs::create_directories(dir);
+    const fs::path track = dir / "song.flac";
+    const fs::path lrc = dir / "song.lrc";
+    writeFileAtomic(track.string(), "");
+    writeFileAtomic(lrc.string(), "[00:05.00]First line\n[00:10.00]Second line\n");
+    const std::string sourceUrl = "file://" + track.string();
+
+    int sv[2] = {-1, -1};
+    CHECK(socketpair(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0, sv) == 0);
+    sd_bus* bus = nullptr;
+    CHECK(sd_bus_new(&bus) >= 0);
+    CHECK(sd_bus_set_fd(bus, sv[0], sv[0]) >= 0);
+    CHECK(sd_bus_start(bus) >= 0);
+    auto makeReply = [&](bool found, int64_t posUs) {
+      sd_bus_message* m = nullptr;
+      CHECK(sd_bus_message_new_signal(bus, &m, "/dev/noctalia/Mpris", "dev.noctalia.Mpris", "Reply") >= 0);
+      CHECK(sd_bus_message_append(m, "b", found ? 1 : 0) >= 0);
+      if (found) {
+        CHECK(sd_bus_message_open_container(m, 'a', "{sv}") >= 0);
+        auto addStr = [&](const char* k, const char* v) {
+          CHECK(sd_bus_message_append(m, "{sv}", k, "s", v) >= 0);
+        };
+        addStr("title", "Song Title");
+        addStr("album", "Album");
+        addStr("bus_name", "org.mpris.MediaPlayer2.mpd");
+        addStr("track_id", "/org/mpd/Tracks/1");
+        addStr("playback_status", "Playing");
+        addStr("source_url", sourceUrl.c_str());
+        CHECK(sd_bus_message_append(m, "{sv}", "length_us", "x", int64_t(120'000'000)) >= 0);
+        CHECK(sd_bus_message_append(m, "{sv}", "position_us", "x", posUs) >= 0);
+        CHECK(sd_bus_message_open_container(m, 'e', "sv") >= 0);
+        CHECK(sd_bus_message_append(m, "s", "artists") >= 0);
+        CHECK(sd_bus_message_open_container(m, 'v', "as") >= 0);
+        CHECK(sd_bus_message_open_container(m, 'a', "s") >= 0);
+        CHECK(sd_bus_message_append(m, "s", "Artist") >= 0);
+        CHECK(sd_bus_message_close_container(m) >= 0);
+        CHECK(sd_bus_message_close_container(m) >= 0);
+        CHECK(sd_bus_message_close_container(m) >= 0);
+        CHECK(sd_bus_message_close_container(m) >= 0);
+      }
+      CHECK(sd_bus_message_seal(m, 1, 0) >= 0);
+      CHECK(sd_bus_message_rewind(m, 1) >= 0);
+      return m;
+    };
+
+    Jobs jobs;
+    MediaService svc(jobs);
+    svc.setWanted(true, false);
+
+    // First poll: track arrives while lyrics are not wanted yet
+    sd_bus_message* m1 = makeReply(true, 1'000'000);
+    svc.onPlayerReply(m1);
+    sd_bus_message_unref(m1);
+    CHECK(svc.state().present && svc.state().title == "Song Title" && svc.state().artist == "Artist");
+    CHECK(svc.state().url == sourceUrl);
+    CHECK(svc.state().lyrics == MediaState::Lyrics::None && svc.state().lines.empty());
+
+    // Turning lyrics on mid-track must fetch the local .lrc right away
+    svc.setWanted(true, true);
+    for (int i = 0; i < 100 && svc.state().lyrics != MediaState::Lyrics::Synced; ++i) {
+      jobs.dispatch();
+      std::this_thread::sleep_for(std::chrono::milliseconds(5));
+    }
+    jobs.dispatch();
+    CHECK(svc.state().lyrics == MediaState::Lyrics::Synced && svc.state().lines.size() == 2);
+    CHECK(svc.state().lines[0].text == "First line" && svc.state().lines[1].text == "Second line");
+
+    // Second poll for the same track (1 s later): lines and plain must NOT be wiped
+    sd_bus_message* m2 = makeReply(true, 6'000'000);
+    svc.onPlayerReply(m2);
+    sd_bus_message_unref(m2);
+    CHECK(svc.state().lyrics == MediaState::Lyrics::Synced && svc.state().lines.size() == 2);
+    CHECK(svc.state().lines[0].text == "First line");
+
+    // Player disappears: state clears cleanly
+    sd_bus_message* m3 = makeReply(false, 0);
+    svc.onPlayerReply(m3);
+    sd_bus_message_unref(m3);
+    CHECK(!svc.state().present && svc.state().lines.empty() && svc.state().lyrics == MediaState::Lyrics::None);
+
+    sd_bus_unref(bus);
+    close(sv[1]);
+    fs::remove_all(dir);
   }
 
   return TEST_RESULT();
