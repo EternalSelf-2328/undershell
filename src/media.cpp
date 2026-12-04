@@ -341,6 +341,21 @@ int callAsync(sd_bus* bus, const char* dest, const char* path, const char* iface
 
 std::vector<LyricLine> parseLrc(const std::string& text) { return parseLrcImpl(text); }
 
+std::pair<std::string, std::string> cleanLyricsQuery(const std::string& artist, const std::string& title) {
+  auto trim = [](std::string_view s) {
+    while (!s.empty() && (s.front() == ' ' || s.front() == '\t')) s.remove_prefix(1);
+    while (!s.empty() && (s.back() == ' ' || s.back() == '\t')) s.remove_suffix(1);
+    return std::string(s);
+  };
+  std::string a = trim(artist);
+  if (const size_t cut = a.find_first_of("/;"); cut != std::string::npos && cut > 0) a = trim(std::string_view(a).substr(0, cut));
+  std::string t = trim(title);
+  for (const std::string_view sep : {" (", " [", " - "}) {
+    if (const size_t cut = t.find(sep); cut != std::string::npos && cut > 0) t = trim(std::string_view(t).substr(0, cut));
+  }
+  return {a, t};
+}
+
 std::string lrcBeside(const std::string& trackUrl) {
   const std::string path = artPath(trackUrl);  // file:// or a plain path; never http
   if (path.empty()) return {};
@@ -1111,31 +1126,40 @@ void MediaService::fetchLyrics() {
       if (lengthUs > 0) url += "&duration=" + std::to_string(static_cast<long>(std::lround(lengthUs / 1e6)));
       std::string body;
       nlohmann::json record;
+      bool reached = false;
       if (httpGet(url, body)) {
+        reached = true;
         try {
           record = nlohmann::json::parse(body);
           ok = fromRecord(record, res);
         } catch (...) {
         }
       }
-      if (!ok) {
+      auto search = [&](const std::string& a, const std::string& t) {
         body.clear();
-        if (httpGet("https://lrclib.net/api/search?" + q, body)) {
-          try {
-            for (auto& r : nlohmann::json::parse(body)) {
-              LyricsResult cand;
-              if (fromRecord(r, cand) && (!ok || (res.kind != MediaState::Lyrics::Synced && cand.kind == MediaState::Lyrics::Synced))) {
-                res = cand;
-                record = r;
-                ok = true;
-              }
+        const std::string sq = "track_name=" + urlEncode(t) + "&artist_name=" + urlEncode(a);
+        if (!httpGet("https://lrclib.net/api/search?" + sq, body)) return;
+        reached = true;
+        try {
+          for (auto& r : nlohmann::json::parse(body)) {
+            LyricsResult cand;
+            if (fromRecord(r, cand) && (!ok || (res.kind != MediaState::Lyrics::Synced && cand.kind == MediaState::Lyrics::Synced))) {
+              res = cand;
+              record = r;
+              ok = true;
             }
-          } catch (...) {
           }
+        } catch (...) {
         }
+      };
+      if (!ok) search(artist, title);
+      if (!ok || res.kind != MediaState::Lyrics::Synced) {
+        const auto [ca, ct] = cleanLyricsQuery(artist, title);
+        if ((ca != artist || ct != title) && !ct.empty()) search(ca, ct);
       }
-      // cache the answer (an empty object records "nothing found")
-      writeFileAtomic(file, ok ? record.dump() : std::string("{}"));
+      // cache the answer only when LRCLIB actually answered (never cache network/timeout failures as "{}")
+      if (ok) writeFileAtomic(file, record.dump());
+      else if (reached) writeFileAtomic(file, std::string("{}"));
     }
     return [this, key, res = std::move(res)]() mutable {
       if (m_lyricsFor != key) return;

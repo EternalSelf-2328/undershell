@@ -230,5 +230,15 @@ int main() {
     fs::remove_all(dir);
   }
 
+  // cleanLyricsQuery strips multi-artist separators and edition/feat suffixes
+  {
+    const auto [a1, t1] = cleanLyricsQuery("deadmau5/Gerard Way", "Professional Griefers (feat. Gerard Way) - Vocal Mix");
+    CHECK(a1 == "deadmau5" && t1 == "Professional Griefers");
+    const auto [a2, t2] = cleanLyricsQuery("A Taste Of Honey", "Boogie Oogie Oogie (Re-Recorded)");
+    CHECK(a2 == "A Taste Of Honey" && t2 == "Boogie Oogie Oogie");
+    const auto [a3, t3] = cleanLyricsQuery("Simple Artist", "(Paren Start)");
+    CHECK(a3 == "Simple Artist" && t3 == "(Paren Start)");
+  }
+
   return TEST_RESULT();
 }

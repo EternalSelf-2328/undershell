@@ -61,6 +61,8 @@ struct MediaState {
 
 // exposed for tests
 std::vector<LyricLine> parseLrc(const std::string& text);
+// Cleans multi-artist ("A/B") and parenthetical/edition suffixes ("Song (feat. X) - Mix") for LRCLIB fallback search
+std::pair<std::string, std::string> cleanLyricsQuery(const std::string& artist, const std::string& title);
 // The lyrics file beside a local track ("song.flac" -> "song.lrc"), or "" when
 // the track is not a local file
 std::string lrcBeside(const std::string& trackUrl);
