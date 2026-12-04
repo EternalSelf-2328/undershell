@@ -7,6 +7,7 @@
 // has one; a wallpaper seen for the first time keeps the current layout.
 // Only the [[widget]] blocks move: [general] stays shared.
 #include "app.hpp"
+#include "video.hpp"
 #include "wallset.hpp"
 #include "wallkind.hpp"
 
@@ -117,23 +118,27 @@ void App::checkWallpaperKind() {
   else if (fs::exists("/usr/bin/skwd-helm") || fs::exists("/usr/local/bin/skwd-helm")) ctl = "skwd-helm";
   if (ctl.empty()) {
     if (m_noctalia.setPicked({})) noctaliaChanged();  // no program to ask: the shell's word again
-    setMotion(videoPath);
+    m_videoPaused.clear();
+    setMotion(false, videoPath);
     return;
   }
   m_motionCheckBusy = true;
   m_jobs.run([this, outs, videoPath, ctl]() -> Jobs::Done {
     const std::string json = runCommand("'" + ctl + "' current --json", 4);
-    const bool motion = videoPath || skwdShowsMotion(json, outs);
+    const bool scene = skwdShowsScene(json, outs);
+    const bool video = videoPath || skwdShowsVideo(json, outs);
     auto picked = skwdPaths(json);  // (empty when its daemon is not running: the shell's word)
-    return [this, motion, picked = std::move(picked)]() mutable {
+    auto paused = skwdPausedOutputs(json);
+    return [this, scene, video, picked = std::move(picked), paused = std::move(paused)]() mutable {
       m_motionCheckBusy = false;
+      m_videoPaused = std::move(paused);
       std::string said;
       for (const auto& [o, p] : picked) said += (said.empty() ? "" : ", ") + o + ": " + fs::path(p).filename().string();
       if (m_noctalia.setPicked(std::move(picked))) {
         US_INFO("wallpaper: as the wallpaper program says ({})", said.empty() ? "nothing: the shell's again" : said);
         noctaliaChanged();  // (asks again; the same answer then changes nothing)
       }
-      setMotion(motion);
+      setMotion(scene, video);
       if (m_motionCheckAgain) {
         m_motionCheckAgain = false;
         checkWallpaperKind();
@@ -142,12 +147,38 @@ void App::checkWallpaperKind() {
   });
 }
 
-void App::setMotion(bool on) {
-  if (!m_ruleWallpaper.empty()) on = false;
-  if (on == m_motion) return;
-  m_motion = on;
-  US_INFO("{}", on ? "moving wallpaper on screen: depth off and locked" : "still wallpaper: depth back on");
-  if (on && m_paintMode) setPaintMode(false);
+bool App::depthLocked() const { return m_sceneMotion || (m_videoWall && !VideoSource::videoSupport()); }
+
+std::string App::currentVideoWallpaper(const Output* preferred) const {
+  if (preferred) {
+    const std::string w = m_noctalia.state().wallpaperFor(preferred->name);
+    if (isVideoPath(w)) return w;
+  }
+  for (const auto& o : m_outputs) {
+    const std::string w = m_noctalia.state().wallpaperFor(o->name);
+    if (isVideoPath(w)) return w;
+  }
+  return {};
+}
+
+void App::setMotion(bool scene, bool video) {
+  if (!m_ruleWallpaper.empty()) {
+    scene = false;
+    video = isVideoPath(m_ruleWallpaper);
+  }
+  const bool motion = scene || video;
+  const bool wasLocked = depthLocked();
+  if (motion == m_motion && scene == m_sceneMotion && video == m_videoWall) return;
+  m_motion = motion;
+  m_sceneMotion = scene;
+  m_videoWall = video;
+  const bool locked = depthLocked();
+  if (locked != wasLocked) {
+    US_INFO("{}", locked ? "moving wallpaper on screen: depth off and locked"
+                         : (video ? "video wallpaper on screen: reference depth enabled" : "still wallpaper: depth back on"));
+    if (locked && m_paintMode) setPaintMode(false);
+    m_refreshDepthAt = nowSeconds();
+  }
   for (auto& w : m_widgets) w->needsRender = true;
   markEditDirty();
 }

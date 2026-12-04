@@ -13,6 +13,12 @@ namespace undershell {
 // `skwd-helm current --json`: does a connected output among `outputs` (all
 // when empty) show a video or a scene?
 bool skwdShowsMotion(const std::string& json, const std::vector<std::string>& outputs);
+// true only for a Wallpaper Engine scene ("we"), which has no single video file
+bool skwdShowsScene(const std::string& json, const std::vector<std::string>& outputs);
+// true when a connected output shows a video wallpaper ("video")
+bool skwdShowsVideo(const std::string& json, const std::vector<std::string>& outputs);
+// connected outputs -> whether playback is paused
+std::map<std::string, bool> skwdPausedOutputs(const std::string& json);
 // a wallpaper path that is a video by its extension
 bool isVideoPath(const std::string& path);
 // `skwd-helm current --json`: the picture each connected output shows

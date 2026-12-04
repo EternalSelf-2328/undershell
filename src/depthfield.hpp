@@ -22,6 +22,23 @@ bool loadNpyF32(const std::string& path, DepthField& out);
 // the newest cached depth map for a wallpaper's sha256, or ""
 std::string findDepthNpy(const std::string& sha);
 
+// A precomputed dynamic depth track for a video wallpaper (.usvd, "USVD0001").
+struct VideoDepthFrame {
+  float pts = 0;
+  std::vector<std::uint8_t> pixels;  // w * h, 0 (far) .. 255 (near)
+};
+struct VideoDepthTrack {
+  int w = 0, h = 0;
+  int origW = 0, origH = 0;
+  float duration = 0;
+  std::vector<VideoDepthFrame> frames;
+  [[nodiscard]] bool valid() const { return w > 0 && h > 0 && !frames.empty(); }
+  [[nodiscard]] size_t frameIndexAt(double sec) const;
+};
+bool loadVideoDepth(const std::string& path, VideoDepthTrack& out);
+// the newest cached dynamic video depth track for a wallpaper's sha256, or ""
+std::string findDepthUsvd(const std::string& sha);
+
 // mean over a (2r+1)^2 window, edges repeated (numpy.pad mode="edge")
 std::vector<float> boxMean(const std::vector<float>& a, int w, int h, int r);
 // PIL-style bicubic (a = -0.5) resample

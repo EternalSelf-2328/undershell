@@ -455,6 +455,85 @@ int main() {
     CHECK(saveRecentColors(recent) && loadRecentColors() == recent);
   }
 
+  {
+    // video depth: wallkind scene vs video, paused outputs, .usvd tracks and playback
+    const std::string j = R"({"outputs":[
+      {"name":"HDMI-A-1","connected":true,"type":"video","paused":false,"path":"/w/a.mp4"},
+      {"name":"eDP-1","connected":true,"type":"video","paused":true,"path":"/w/a.mp4"},
+      {"name":"DP-1","connected":true,"type":"we","paused":false,"path":"/w/scene"}
+    ]})";
+    CHECK(skwdShowsVideo(j, {"HDMI-A-1"}) && !skwdShowsScene(j, {"HDMI-A-1"}));
+    CHECK(skwdShowsScene(j, {"DP-1"}) && !skwdShowsVideo(j, {"DP-1"}));
+    const auto paused = skwdPausedOutputs(j);
+    CHECK(paused.size() == 3 && !paused.at("HDMI-A-1") && paused.at("eDP-1"));
+
+    auto writeUsvd = [](const std::string& path, int w, int h, float dur, const std::vector<std::pair<float, std::uint8_t>>& frs) {
+      std::ofstream f(path, std::ios::binary | std::ios::trunc);
+      f.write("USVD0001", 8);
+      auto u32 = [&](std::uint32_t v) {
+        char b[4] = {static_cast<char>(v & 0xff), static_cast<char>((v >> 8) & 0xff), static_cast<char>((v >> 16) & 0xff),
+                     static_cast<char>((v >> 24) & 0xff)};
+        f.write(b, 4);
+      };
+      auto f32 = [&](float v) {
+        std::uint32_t bits = 0;
+        std::memcpy(&bits, &v, 4);
+        u32(bits);
+      };
+      u32(static_cast<std::uint32_t>(w));
+      u32(static_cast<std::uint32_t>(h));
+      u32(1920);
+      u32(1080);
+      u32(static_cast<std::uint32_t>(frs.size()));
+      f32(dur);
+      for (const auto& [pts, val] : frs) {
+        f32(pts);
+        std::vector<std::uint8_t> px(static_cast<size_t>(w) * static_cast<size_t>(h), val);
+        f.write(reinterpret_cast<const char*>(px.data()), static_cast<std::streamsize>(px.size()));
+      }
+    };
+    const std::string goodUsvd = dir + "/good.usvd", badUsvd = dir + "/bad.usvd";
+    writeUsvd(goodUsvd, 8, 4, 1.5F, {{0.0F, 10}, {0.5F, 120}, {1.0F, 240}});
+    writeFileAtomic(badUsvd, "NOPE0001");
+    VideoDepthTrack tr;
+    CHECK(loadVideoDepth(goodUsvd, tr) && tr.valid() && tr.w == 8 && tr.h == 4 && tr.origW == 1920 && tr.origH == 1080);
+    CHECK(tr.frames.size() == 3 && tr.frames[1].pixels[0] == 120);
+    CHECK(tr.frameIndexAt(0.0) == 0 && tr.frameIndexAt(0.49) == 0 && tr.frameIndexAt(0.5) == 1 && tr.frameIndexAt(1.1) == 2);
+    CHECK(tr.frameIndexAt(1.5) == 0 && tr.frameIndexAt(2.1) == 1);  // wraps at duration
+    CHECK(!loadVideoDepth(badUsvd, tr));
+
+    // DepthMasks loads a .usvd track, advances frames on unpaused outputs, and pauses cleanly
+    namespace fs = std::filesystem;
+    const std::string cacheHome = dir + "/vcache";
+    setenv("XDG_CACHE_HOME", cacheHome.c_str(), 1);
+    const fs::path cache = fs::path(cacheHome) / "undershell/depth";
+    fs::create_directories(cache);
+    const std::string vidWall = dir + "/loop.mp4";
+    writeFileAtomic(vidWall, "fake-video-bytes");
+    DepthMasks masks;
+    Jobs jobs(1);
+    int ready = 0;
+    masks.setJobs(&jobs, [&] { ++ready; });
+    masks.setEnabled(true);
+    const std::string vsha = masks.sha256Of(vidWall);
+    fs::copy_file(goodUsvd, cache / (vsha + "-m-v2-i252.usvd"), fs::copy_options::overwrite_existing);
+    CHECK(!DepthGen::findUsvd(vsha).empty());
+    NoctaliaState st;
+    st.wallpaperByOutput["V-1"] = vidWall;
+    masks.update(st, {"V-1"});
+    for (int t = 0; t < 5000 && ready < 1; t += 5) jobs.dispatch(), std::this_thread::sleep_for(std::chrono::milliseconds(5));
+    CHECK(ready == 1 && masks.hasVideoTrack("V-1"));
+    std::vector<std::string> dirty;
+    std::map<std::string, bool> unpaused{{"V-1", false}}, pausedOne{{"V-1", true}};
+    CHECK(!masks.advanceVideo(10.0, unpaused, dirty));  // initial frame 0 already selected
+    CHECK(masks.advanceVideo(10.6, unpaused, dirty) && dirty.size() == 1 && dirty[0] == "V-1");
+    dirty.clear();
+    CHECK(!masks.advanceVideo(11.6, pausedOne, dirty));  // paused: does not advance
+    CHECK(masks.nextVideoWakeup(10.6, unpaused) < 12.0);
+    CHECK(masks.nextVideoWakeup(11.6, pausedOne) > 1e17);
+    CHECK(DepthGen::removeUsvd(vsha) && DepthGen::findUsvd(vsha).empty());
+  }
+
   std::filesystem::remove_all(dir);
   return TEST_RESULT();
 }

@@ -6,6 +6,7 @@
 
 #include <curl/curl.h>
 #include <glib.h>
+#include <sys/wait.h>
 #include <unistd.h>
 
 #include <algorithm>
@@ -152,6 +153,115 @@ std::string DepthGen::findNpy(const std::string& sha) {
     }
   }
   return best;
+}
+
+std::string DepthGen::findUsvd(const std::string& sha) {
+  if (sha.empty()) return {};
+  std::error_code ec;
+  std::string best;
+  fs::file_time_type bestTime{};
+  for (auto& e : fs::directory_iterator(cacheDir(), ec)) {
+    const std::string name = e.path().filename().string();
+    if (!name.starts_with(sha + "-") || !name.ends_with(".usvd")) continue;
+    const auto t = e.last_write_time(ec);
+    if (best.empty() || t > bestTime) {
+      best = e.path().string();
+      bestTime = t;
+    }
+  }
+  return best;
+}
+
+bool DepthGen::removeUsvd(const std::string& sha) {
+  if (sha.empty()) return false;
+  std::error_code ec;
+  bool removed = false;
+  for (auto& e : fs::directory_iterator(cacheDir(), ec)) {
+    const std::string name = e.path().filename().string();
+    if (name.starts_with(sha + "-") && name.ends_with(".usvd")) removed |= fs::remove(e.path(), ec);
+  }
+  return removed;
+}
+
+bool DepthGen::computeVideo(const std::string& video, const std::string& sha, int fps, int inputSize) {
+  if (m_videoRunning || video.empty() || sha.empty() || !m_jobs || !canRun()) return false;
+  fps = std::clamp(fps, 1, 24);
+  inputSize = std::clamp(inputSize, 140, 518);
+  m_videoRunning = true;
+  m_videoPath = video;
+  m_videoProgress = 0;
+  m_videoDone = 0;
+  m_videoTotal = 0;
+  m_videoError.clear();
+  const std::string helper = helperPath(), mdl = model();
+  const std::string out = std::format("{}/{}-{}-v{}-i{}.usvd", cacheDir(), sha, std::string(kModelSha256).substr(0, 16), fps, inputSize);
+  US_INFO("depth: precomputing dynamic video depth for {} ({} fps, {} px)", fs::path(video).filename().string(), fps, inputSize);
+  m_jobs->run([this, helper, mdl, video, sha, out, fps, inputSize]() -> Jobs::Done {
+    std::error_code ec;
+    fs::create_directories(cacheDir(), ec);
+    if (mdl == pluginModel() && !trustedModel(mdl)) {
+      return [this]() {
+        m_videoRunning = false;
+        m_videoError = "model checksum mismatch";
+        if (m_changed) m_changed();
+      };
+    }
+    const std::string fpsArg = std::to_string(fps), sizeArg = std::to_string(inputSize);
+    const gchar* argv[] = {helper.c_str(), "--video", mdl.c_str(), video.c_str(), out.c_str(), fpsArg.c_str(), sizeArg.c_str(), nullptr};
+    GPid pid = 0;
+    gint outFd = -1, errFd = -1;
+    GError* gerr = nullptr;
+    const bool spawned = g_spawn_async_with_pipes(nullptr, const_cast<gchar**>(argv), nullptr, G_SPAWN_DO_NOT_REAP_CHILD, nullptr,
+                                                  nullptr, &pid, nullptr, &outFd, &errFd, &gerr);
+    std::string said, errText;
+    bool ok = false;
+    if (!spawned) {
+      errText = gerr ? gerr->message : "spawn failed";
+      if (gerr) g_error_free(gerr);
+    } else {
+      std::string buf;
+      char chunk[512];
+      ssize_t n = 0;
+      while ((n = ::read(outFd, chunk, sizeof(chunk))) > 0) {
+        buf.append(chunk, static_cast<size_t>(n));
+        for (size_t nl; (nl = buf.find('\n')) != std::string::npos;) {
+          std::string line = buf.substr(0, nl);
+          buf.erase(0, nl + 1);
+          int done = 0, total = 0;
+          if (std::sscanf(line.c_str(), "progress %d/%d", &done, &total) == 2 && total > 0) {
+            m_videoDone = done;
+            m_videoTotal = total;
+            m_videoProgress = std::clamp(static_cast<double>(done) / static_cast<double>(total), 0.0, 1.0);
+          } else if (!line.empty()) {
+            said = line;
+          }
+        }
+      }
+      if (!buf.empty()) said = buf;
+      while ((n = ::read(errFd, chunk, sizeof(chunk))) > 0) errText.append(chunk, static_cast<size_t>(n));
+      ::close(outFd);
+      ::close(errFd);
+      int status = 0;
+      while (::waitpid(pid, &status, 0) < 0 && errno == EINTR) {}
+      g_spawn_close_pid(pid);
+      ok = WIFEXITED(status) && WEXITSTATUS(status) == 0 && fs::exists(out, ec);
+    }
+    while (!errText.empty() && (errText.back() == '\n' || errText.back() == ' ')) errText.pop_back();
+    while (!said.empty() && (said.back() == '\n' || said.back() == ' ')) said.pop_back();
+    return [this, ok, video, said, errText]() {
+      m_videoRunning = false;
+      if (ok) {
+        m_videoProgress = 1.0;
+        m_videoError.clear();
+        US_INFO("depth: dynamic video depth for {} ready ({})", fs::path(video).filename().string(), said);
+      } else {
+        m_videoError = errText.empty() ? "the helper failed" : errText;
+        US_WARN("depth: dynamic video depth failed for {}: {}", fs::path(video).filename().string(), m_videoError);
+      }
+      if (m_changed) m_changed();
+    };
+  });
+  return true;
 }
 
 bool DepthGen::download() {

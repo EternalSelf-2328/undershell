@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "app.hpp"
 
+#include "video.hpp"
+#include "videoframe.hpp"
+
 #include "diorama.hpp"
 #include "pet.hpp"
 
@@ -629,7 +632,7 @@ void App::noctaliaChanged() {
 // is only done when that order changes.
 void App::restack() {
   auto depthOf = [&](const Widget& w) {
-    if (!w.cfg.depth || m_motion) return 2.0;  // not behind the scenery at all: in front of every plane
+    if (!w.cfg.depth || depthLocked()) return 2.0;  // not behind the scenery at all: in front of every plane
     return w.cfg.depthLevel > 0 ? w.cfg.depthLevel / 100.0 : depthThreshold();
   };
   std::stable_sort(m_widgets.begin(), m_widgets.end(), [&](const auto& a, const auto& b) {
@@ -652,8 +655,8 @@ void App::restack() {
 }
 
 // undershell's own model gives the depth (once fetched), unless
-// [general] depth_model = false or the wallpaper moves.
-bool App::depthOn() const { return m_config.depthModel && !m_motion && m_depthGen.canRun(); }
+// [general] depth_model = false or a scene locks depth.
+bool App::depthOn() const { return m_config.depthModel && !depthLocked() && m_depthGen.canRun(); }
 
 double App::depthThreshold() const {
   if (m_config.depthThreshold >= 0) return std::clamp(m_config.depthThreshold, 0.0, 100.0) / 100.0;
@@ -731,6 +734,10 @@ std::string App::depthModelStatus() const {
   if (m_depthGen.model().empty())
     return m_depthGen.error().empty() ? "model not downloaded (undershell msg depth-model)" : "download failed: " + m_depthGen.error();
   if (!m_config.depthModel) return "off ([general] depth_model = false)";
+  if (m_depthGen.videoComputing())
+    return std::format("computing dynamic video depth for {} ({:.0f} %, {}/{})",
+                       fs::path(m_depthGen.videoComputingPath()).filename().string(), m_depthGen.videoProgress() * 100,
+                       m_depthGen.videoDone(), m_depthGen.videoTotal());
   if (m_depthGen.computing())
     return "computing " + fs::path(m_depthGen.computingWallpaper()).filename().string() +
            (m_depthGen.queued() ? std::format(" ({} more queued)", m_depthGen.queued()) : std::string());
@@ -754,7 +761,7 @@ SpaceMap App::spaceMapFor(const WidgetConfig& c, const Output* o) {
   auto it = m_imageSizes.find(wall);
   if (it == m_imageSizes.end()) {
     int iw = 0, ih = 0;
-    if (!wall.empty() && !gdk_pixbuf_get_file_info(wall.c_str(), &iw, &ih)) iw = ih = 0;  // a video, a scene
+    if (!wall.empty() && !gdk_pixbuf_get_file_info(wall.c_str(), &iw, &ih) && !probeVideoSize(wall, iw, ih)) iw = ih = 0;
     it = m_imageSizes.emplace(wall, std::make_pair(iw, ih)).first;
   }
   return spaceMap(blockSpaceW(c, o->logicalW()), blockSpaceH(c, o->logicalH()), o->logicalW(), o->logicalH(),
@@ -1507,9 +1514,9 @@ void App::render(Widget& w) {
     dctx.fillMode = m_noctalia.state().fillMode;
     // a scene standing for this output's wallpaper moves: nothing still to redraw over it
     dctx.movingWallpaper = m_motion || (w.output && m_noctalia.state().sceneOutputs.contains(w.output->name) && !w.impl->stillWallpaper().size());
-    if (w.impl->wantsDepth() && w.output && !m_motion)
+    if (w.impl->wantsDepth() && w.output && !depthLocked())
       if (const DepthMask* m = m_depth.get(w.output->name)) {
-        dctx.depthField = m->field;
+        dctx.depthField = m->activeField();
         // its own plane (the inspector's "Depth plane"), as the cut of the widget itself
         dctx.depthLevel = static_cast<float>(w.cfg.depthLevel > 0 ? w.cfg.depthLevel / 100.0 : depthThreshold());
         dctx.depthFeather = static_cast<float>(depthFeather());
@@ -1547,7 +1554,7 @@ void App::render(Widget& w) {
       }
     }
     const bool clone = w.cfg.type == "shape" && w.cfg.options["fill"].value_or(std::string()) == "wallpaper_clone";
-    if (w.cfg.depth && !clone && w.output && !m_motion && !w.impl->overlay()) {  // a moving wallpaper has no mask that fits (nor a pet that roams)
+    if (w.cfg.depth && !clone && w.output && !depthLocked() && !w.impl->overlay()) {  // a scene has no mask that fits (nor a pet that roams)
       if (const DepthMask* m = m_depth.get(w.output->name)) {
         MaskParams mp;
         mp.surfaceW = static_cast<float>(w.w);
@@ -1560,8 +1567,8 @@ void App::render(Widget& w) {
         mp.imageW = static_cast<float>(m->imageW);
         mp.imageH = static_cast<float>(m->imageH);
         mp.fillMode = m_noctalia.state().fillMode;
-        // the refined field cut at this widget's plane (its own, or the default one)
-        mp.field = m->field;
+        // the refined field (or active dynamic video frame) cut at this widget's plane
+        mp.field = m->activeField();
         mp.level = static_cast<float>(w.cfg.depthLevel > 0 ? w.cfg.depthLevel / 100.0 : depthThreshold());
         mp.feather = static_cast<float>(depthFeather());
         try {
@@ -2075,6 +2082,62 @@ std::string App::handleCommand(const std::string& cmd) {
     markEditDirty();
     return "downloading the depth model (~95 MB); `undershell msg status` shows how far";
   }
+  if (cmd == "depth-video" || cmd.rfind("depth-video ", 0) == 0) {
+    // depth-video [build [fps] [input_size] | clear | status]
+    std::istringstream in(cmd.size() > 11 ? cmd.substr(12) : std::string());
+    std::string sub;
+    in >> sub;
+    const std::string wall = currentVideoWallpaper();
+    if (sub == "status") {
+      if (wall.empty()) return "no video wallpaper on screen";
+      const std::string sha = m_depth.sha256Of(wall);
+      if (m_depthGen.videoComputing())
+        return std::format("computing dynamic depth for {}: {:.0f} % ({}/{})", fs::path(m_depthGen.videoComputingPath()).filename().string(),
+                           m_depthGen.videoProgress() * 100, m_depthGen.videoDone(), m_depthGen.videoTotal());
+      const std::string usvd = DepthGen::findUsvd(sha);
+      if (!usvd.empty()) {
+        for (const auto& o : m_outputs)
+          if (m_depth.hasVideoTrack(o->name))
+            return std::format("dynamic depth active for {}: {}", fs::path(wall).filename().string(), m_depth.videoTrackInfo(o->name));
+        return std::format("dynamic depth cached for {}", fs::path(wall).filename().string());
+      }
+      return std::format("reference depth active for {} (run `undershell msg depth-video` to build dynamic track)",
+                         fs::path(wall).filename().string());
+    }
+    if (sub == "clear") {
+      if (wall.empty()) return "error: no video wallpaper on screen";
+      const std::string sha = m_depth.sha256Of(wall);
+      const bool removed = DepthGen::removeUsvd(sha);
+      updateDepth();
+      markEditDirty();
+      return removed ? "removed dynamic video depth (using reference depth)" : "no dynamic video depth cached for this video";
+    }
+    if (DepthGen::helperPath().empty()) return "error: this build has no depth model support (built without ONNX Runtime)";
+    if (!VideoSource::videoSupport()) return "error: this build has no FFmpeg video support";
+    if (m_depthGen.model().empty()) return "error: depth model not downloaded (`undershell msg depth-model`)";
+    if (wall.empty()) return "error: no video wallpaper on screen";
+    if (m_depthGen.videoComputing())
+      return std::format("already computing dynamic video depth ({:.0f} %, {}/{})", m_depthGen.videoProgress() * 100,
+                         m_depthGen.videoDone(), m_depthGen.videoTotal());
+    int fps = 6, inputSize = 252;
+    if (!sub.empty() && sub != "build") {
+      try {
+        fps = std::stoi(sub);
+      } catch (const std::exception&) {
+        return "error: usage: depth-video [build [fps] [input_size] | clear | status]";
+      }
+      int sz = 0;
+      if (in >> sz) inputSize = sz;
+    } else if (in >> fps) {
+      int sz = 0;
+      if (in >> sz) inputSize = sz;
+    }
+    const std::string sha = m_depth.sha256Of(wall);
+    if (!m_depthGen.computeVideo(wall, sha, fps, inputSize)) return "error: could not start dynamic video depth";
+    markEditDirty();
+    return std::format("computing dynamic video depth for {} ({} fps, {} px); `undershell msg status` shows progress",
+                       fs::path(wall).filename().string(), std::clamp(fps, 1, 24), std::clamp(inputSize, 140, 518));
+  }
   if (cmd.rfind("pick-files ", 0) == 0) {  // the TV's "+ Files" / "+ Folder", an image's picture: pick-files <id> [folder]
     std::istringstream in(cmd.substr(11));
     std::string id, what;
@@ -2359,7 +2422,20 @@ std::string App::handleCommand(const std::string& cmd) {
     s += profileStatus() + "\n";
     s += "depth: " + depthModelStatus() + "\n";
     s += saverStatus() + "\n";
-    if (m_motion) s += "wallpaper: moving (video or scene) — depth off and locked\n";
+    if (depthLocked()) {
+      s += "wallpaper: moving (scene) — depth off and locked\n";
+    } else if (m_videoWall) {
+      std::string vinfo;
+      for (const auto& o : m_outputs)
+        if (m_depth.hasVideoTrack(o->name)) {
+          vinfo = m_depth.videoTrackInfo(o->name);
+          break;
+        }
+      if (!vinfo.empty())
+        s += std::format("wallpaper: video — dynamic depth active ({})\n", vinfo);
+      else
+        s += "wallpaper: video — reference depth active (`undershell msg depth-video` for dynamic)\n";
+    }
     for (auto& w : m_widgets) {
       const DepthMask* m = w->output ? m_depth.get(w->output->name) : nullptr;
       const bool stale = nowSeconds() - w->markAt > 1.5;
@@ -2370,17 +2446,19 @@ std::string App::handleCommand(const std::string& cmd) {
       if (!w->cfg.group.empty()) layers += " group=\"" + w->cfg.group + "\"";
       if (w->cfg.hidden) layers += " hidden";
       if (w->cfg.locked) layers += " locked";
+      const std::string depthTag = !m            ? std::string("none")
+                                   : m->videoTex ? "video:" + fs::path(m->videoTrackPath).filename().string().substr(0, 12)
+                                                 : fs::path(m->fieldNpy).filename().string().substr(0, 12);
       s += std::format("  {} {} on {} at {},{} {}x{} buffer={}x{}@{:.3f} depth={} frames={} fps={:.0f}{}\n", w->cfg.id, look,
                        w->output ? w->output->name : "-", w->cfg.x, w->cfg.y, w->cfg.width, w->cfg.height, w->bufW,
-                       w->bufH, w->scale,
-                       m ? fs::path(m->fieldNpy).filename().string().substr(0, 12) : std::string("none"),
+                       w->bufH, w->scale, depthTag,
                        w->frames, stale ? 0.0 : w->fpsMeasured, layers);
     }
     // titles and names come from other programs: no escape sequences reach the terminal
     std::erase_if(s, [](char ch) { return (static_cast<unsigned char>(ch) < 0x20 && ch != '\n') || ch == 0x7f; });
     return s;
   }
-  return "error: unknown command (edit, edit-on, edit-off, demo, set, add, remove, select, layer, group, ungroup, pick-files, depth-model, gallery, reset, reload, status, json, saves, save, save-load, save-overwrite, save-rename, save-delete, quit)";
+  return "error: unknown command (edit, edit-on, edit-off, demo, set, add, remove, select, layer, group, ungroup, pick-files, depth-model, depth-video, gallery, reset, reload, status, json, saves, save, save-load, save-overwrite, save-rename, save-delete, quit)";
 }
 
 // ── file watching ───────────────────────────────────────────────────────────
@@ -2510,7 +2588,8 @@ int App::computeTimeout() {
     if (e->needsRender && !e->frameCb) next = now;
   if (m_edit && m_repeatKey) next = std::min(next, m_repeatNext);
   if (m_wallPatchRetryAt > 0) next = std::min(next, m_wallPatchRetryAt);
-  if (m_edit && m_depthGen.downloading()) next = std::min(next, m_depthTick);
+  if (m_edit && (m_depthGen.downloading() || m_depthGen.videoComputing())) next = std::min(next, m_depthTick);
+  if (!depthLocked()) next = std::min(next, m_depth.nextVideoWakeup(now, m_videoPaused));
   if (m_skwdHere && m_skwd.fd() < 0) next = std::min(next, now + 10);  // its daemon may start later
   int timeout = next >= 1e8 ? -1 : std::max(0, static_cast<int>(std::ceil((next - now) * 1000)));
   bool idleDemo = false;
@@ -2702,9 +2781,18 @@ int App::run() {
       refreshNoctalia();
     }
     requestAccents();  // clocks configured since the last turn may have asked for one
-    if (m_edit && m_depthGen.downloading() && now >= m_depthTick) {
+    if (m_edit && (m_depthGen.downloading() || m_depthGen.videoComputing()) && now >= m_depthTick) {
       m_depthTick = now + 0.25;
       markEditDirty();
+    }
+    if (!depthLocked()) {
+      std::vector<std::string> dirtyOuts;
+      if (m_depth.advanceVideo(now, m_videoPaused, dirtyOuts)) {
+        for (auto& w : m_widgets)
+          if (w->output && w->impl && (w->cfg.depth || w->impl->wantsDepth()) &&
+              std::ranges::find(dirtyOuts, w->output->name) != dirtyOuts.end())
+            w->needsRender = true;
+      }
     }
 
     // nothing shown uses the spectrum (no visualizer, or every one covered

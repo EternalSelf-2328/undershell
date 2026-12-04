@@ -1472,7 +1472,7 @@ void App::setQuietly(Widget& w, const std::string& key, const std::string& tomlV
 
 // writes a value without recording undo (setProp and undo/redo use it)
 void App::applyProp(Widget& w, const std::string& key, const std::string& tomlValue) {
-  if (m_motion && (key == "depth" || key == "depth_level")) return;  // locked under a moving wallpaper
+  if (depthLocked() && (key == "depth" || key == "depth_level")) return;  // locked under a scene wallpaper
   std::string v = tomlValue;
   if (v.empty() && key == "wallpaper_sample") v = "[]";
   if (v.empty() && key == "tv_files") v = "[]";  // a list: empty, not a default
@@ -1880,17 +1880,30 @@ void App::layoutUi(const EditSurface& e) {
         m_inspSchema.insert(m_inspSchema.begin() + static_cast<long>(at), note);
       }
     }
-    // under "depth": fetch the model, or how it goes
-    if (w->cfg.depth && !m_motion && m_config.depthModel &&
-        (m_depthGen.needsModel() || m_depthGen.downloading() || m_depthGen.computing()))
+    // under "depth": fetch the model, or dynamic video depth controls
+    if (w->cfg.depth && !depthLocked() && m_config.depthModel) {
       for (size_t i = 0; i < m_inspSchema.size(); ++i)
         if (m_inspSchema[i].key == "depth") {
-          PropSpec fetch;
-          fetch.kind = PropSpec::Action;
-          fetch.key = "_depth_model";
-          m_inspSchema.insert(m_inspSchema.begin() + static_cast<long>(i) + 1, fetch);
+          size_t insertAt = i + 1;
+          if (m_depthGen.needsModel() || m_depthGen.downloading() || m_depthGen.computing()) {
+            PropSpec fetch;
+            fetch.kind = PropSpec::Action;
+            fetch.key = "_depth_model";
+            m_inspSchema.insert(m_inspSchema.begin() + static_cast<long>(insertAt), fetch);
+            ++insertAt;
+          }
+          const std::string vwall = currentVideoWallpaper(w->output);
+          if (!vwall.empty() && m_depthGen.canRun()) {
+            PropSpec vd;
+            vd.kind = PropSpec::Action;
+            vd.key = "_depth_video";
+            const bool hasDyn = !m_depthGen.videoComputing() && !DepthGen::findUsvd(m_depth.sha256Of(vwall)).empty();
+            if (hasDyn) vd.options = {"rebuild", "clear"};
+            m_inspSchema.insert(m_inspSchema.begin() + static_cast<long>(insertAt), vd);
+          }
           break;
         }
+    }
     const auto& schema = m_inspSchema;
     // the rows start 6 px under the title (drawUi and the controls below):
     // that and as much under the last row count too, or the last row (an
@@ -1954,12 +1967,12 @@ void App::layoutUi(const EditSurface& e) {
           y += kRowH;
         } else if (p.kind == PropSpec::Bool) {
           Rect t{cx + cw - 38, y + 5, 38, 20};
-          const bool locked = m_motion && std::string_view(p.key) == "depth";
+          const bool locked = depthLocked() && std::string_view(p.key) == "depth";
           if (visible(t) && !locked) m_ui.push_back({UiControl::Toggle, t, idx});
           y += kRowH;
         } else if (p.kind == PropSpec::Number) {
           Rect sr{cx, y + 5, cw - 46, 20};
-          const bool locked = m_motion && std::string_view(p.key) == "depth_level";
+          const bool locked = depthLocked() && std::string_view(p.key) == "depth_level";
           if (visible(sr) && !locked) m_ui.push_back({UiControl::Slider, sr, idx});
           y += kRowH;
         } else if (p.kind == PropSpec::Header) {
@@ -2694,7 +2707,7 @@ bool App::uiPress(int index, double x) {
   if (c.type != UiControl::PaintClear) m_confirmClear = false;
   switch (c.type) {
     case UiControl::Paint:
-      if (!m_motion) setPaintMode(!m_paintMode);  // no depth to paint under a moving wallpaper
+      if (!depthLocked()) setPaintMode(!m_paintMode);  // no depth to paint under a scene wallpaper
       return true;
     case UiControl::PanelGrab: {
       // a double click puts the panel back where it goes by itself
@@ -3072,7 +3085,7 @@ bool App::uiPress(int index, double x) {
       if (w && c.prop >= 0 && c.prop < static_cast<int>(m_inspSchema.size())) {
         // an effect's painted mask: the brush, open on that mask
         const PropSpec& p = m_inspSchema[static_cast<size_t>(c.prop)];
-        if ((p.key.starts_with("fx_") || p.key.starts_with("pt_")) && p.key.ends_with("_paint") && p.defText.starts_with("paint") && !m_motion) {
+        if ((p.key.starts_with("fx_") || p.key.starts_with("pt_")) && p.key.ends_with("_paint") && p.defText.starts_with("paint") && !depthLocked()) {
           m_paintTarget = std::clamp(std::atoi(p.defText.c_str() + 5), 1, 4);
           setPaintMode(true);
           for (auto& ww : m_widgets) ww->needsRender = true;
@@ -3081,6 +3094,19 @@ bool App::uiPress(int index, double x) {
       if (c.prop >= 0 && c.prop < static_cast<int>(m_inspSchema.size()) && m_inspSchema[static_cast<size_t>(c.prop)].key == "_depth_model" &&
           m_depthGen.needsModel())
         m_depthGen.download();
+      if (c.prop >= 0 && c.prop < static_cast<int>(m_inspSchema.size()) && m_inspSchema[static_cast<size_t>(c.prop)].key == "_depth_video" &&
+          !m_depthGen.videoComputing()) {
+        const std::string vwall = currentVideoWallpaper(w ? w->output : nullptr);
+        if (!vwall.empty()) {
+          const std::string sha = m_depth.sha256Of(vwall);
+          if (c.value == "clear") {
+            DepthGen::removeUsvd(sha);
+            updateDepth();
+          } else {
+            m_depthGen.computeVideo(vwall, sha, 6, 252);
+          }
+        }
+      }
       markEditDirty();
       return true;
     case UiControl::FileRemove:
@@ -3846,7 +3872,7 @@ void App::drawUi(EditSurface& e) {
                                                      : m_paintMode;
         if (on) cv.circle(cx, cy, c.r.w / 2, withAlphaC(accent, 0.22F));
         else if (hot) cv.circle(cx, cy, c.r.w / 2, raised);
-        const bool off = c.type == UiControl::Paint && m_motion;
+        const bool off = c.type == UiControl::Paint && depthLocked();
         icon(cv,
              c.type == UiControl::Magnet ? "magnet"
              : c.type == UiControl::Grid ? "grid"
@@ -3908,7 +3934,7 @@ void App::drawUi(EditSurface& e) {
       for (const auto& p : schema) {
         const float rowH = p.kind == PropSpec::Color ? kColorRowH : kRowH;
         if (y + rowH >= top && y <= bottom) {
-          const bool locked = m_motion && (std::string_view(p.key) == "depth" || std::string_view(p.key) == "depth_level");
+          const bool locked = depthLocked() && (std::string_view(p.key) == "depth" || std::string_view(p.key) == "depth_level");
           const bool plainLabel =
               p.kind != PropSpec::Header && p.kind != PropSpec::Element && p.kind != PropSpec::Action && p.kind != PropSpec::File;
           if (plainLabel) {
@@ -4007,8 +4033,10 @@ void App::drawUi(EditSurface& e) {
             // a button across the row, or two side by side
             const int idx = static_cast<int>(&p - &schema[0]);
             const bool fetch = p.key == "_depth_model";
+            const bool vdepth = p.key == "_depth_video";
             const bool waiting = ((p.key == "tv_files" || p.key == "file" || p.key == "photo_folder" || p.key == "cover_file" || p.key == "data_file") && m_picker.busy()) ||  // the chooser is open
-                                 (fetch && (m_depthGen.downloading() || m_depthGen.computing()));
+                                 (fetch && (m_depthGen.downloading() || m_depthGen.computing())) ||
+                                 (vdepth && m_depthGen.videoComputing());
             const size_t n = p.options.size() == 2 ? 2 : 1;
             const float bw = n == 2 ? (kPanelW - 40) / 2 : kPanelW - 32;
             for (size_t k = 0; k < n; ++k) {
@@ -4033,6 +4061,17 @@ void App::drawUi(EditSurface& e) {
                     : m_depthGen.computing() ? (es ? "Calculando la profundidad…" : "Computing the depth…")
                     : !m_depthGen.error().empty() ? (es ? "Reintentar la descarga (95 MB)" : "Retry the download (95 MB)")
                                                   : (es ? "Descargar modelo de profundidad (95 MB)" : "Download the depth model (95 MB)");
+              if (vdepth) {
+                if (m_depthGen.videoComputing())
+                  t = std::format("{} {:.0f} % ({}/{})", es ? "Profundidad dinámica…" : "Dynamic depth…",
+                                  m_depthGen.videoProgress() * 100, m_depthGen.videoDone(), m_depthGen.videoTotal());
+                else if (value == "rebuild")
+                  t = es ? "Recalcular dinámica" : "Rebuild dynamic";
+                else if (value == "clear")
+                  t = es ? "Usar fija" : "Use static";
+                else
+                  t = es ? "Calcular profundidad dinámica" : "Compute dynamic depth";
+              }
               auto [tw, th] = measure(t, label);
               cv.text(t, label, bx + (bw - tw) / 2, y + 15 - th / 2, (waiting || noWallpaper) ? dim : ink);
             }

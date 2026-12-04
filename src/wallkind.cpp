@@ -28,7 +28,8 @@ void collectOutputObjects(const nlohmann::json& node, std::vector<const nlohmann
 }
 }  // namespace
 
-bool skwdShowsMotion(const std::string& jsonText, const std::vector<std::string>& outputs) {
+namespace {
+bool skwdHasType(const std::string& jsonText, const std::vector<std::string>& outputs, std::initializer_list<const char*> types) {
   nlohmann::json doc;
   try {
     doc = nlohmann::json::parse(jsonText);
@@ -48,9 +49,46 @@ bool skwdShowsMotion(const std::string& jsonText, const std::vector<std::string>
         continue;
     }
     const std::string& type = itType->get_ref<const std::string&>();
-    if (type == "video" || type == "we") return true;
+    for (const char* want : types)
+      if (type == want) return true;
   }
   return false;
+}
+}  // namespace
+
+bool skwdShowsMotion(const std::string& jsonText, const std::vector<std::string>& outputs) {
+  return skwdHasType(jsonText, outputs, {"video", "we"});
+}
+
+bool skwdShowsScene(const std::string& jsonText, const std::vector<std::string>& outputs) {
+  return skwdHasType(jsonText, outputs, {"we"});
+}
+
+bool skwdShowsVideo(const std::string& jsonText, const std::vector<std::string>& outputs) {
+  return skwdHasType(jsonText, outputs, {"video"});
+}
+
+std::map<std::string, bool> skwdPausedOutputs(const std::string& jsonText) {
+  std::map<std::string, bool> out;
+  nlohmann::json doc;
+  try {
+    doc = nlohmann::json::parse(jsonText);
+  } catch (const std::exception&) {
+    return out;
+  }
+  std::vector<const nlohmann::json*> objs;
+  collectOutputObjects(doc, objs);
+  for (const nlohmann::json* obj : objs) {
+    auto itName = obj->find("name");
+    if (itName == obj->end() || !itName->is_string()) continue;
+    if (auto itConn = obj->find("connected"); itConn != obj->end() && itConn->is_boolean() && !itConn->get<bool>())
+      continue;
+    const bool paused = (obj->contains("paused") && (*obj)["paused"].is_boolean() && (*obj)["paused"].get<bool>()) ||
+                        (obj->contains("manual_paused") && (*obj)["manual_paused"].is_boolean() && (*obj)["manual_paused"].get<bool>());
+    const std::string& name = itName->get_ref<const std::string&>();
+    if (!name.empty()) out[name] = paused;
+  }
+  return out;
 }
 
 std::map<std::string, std::string> skwdPaths(const std::string& jsonText) {

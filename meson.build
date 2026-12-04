@@ -199,6 +199,7 @@ core = static_library('undershell-core',
   'src/tv.cpp',
   'src/text.cpp',
   'src/video.cpp',
+  'src/videoframe.cpp',
   'src/visualizer.cpp',
   'src/weather.cpp',
   'src/sysmon.cpp',
@@ -228,7 +229,11 @@ core_dep = declare_dependency(link_with : core, include_directories : include_di
 
 executable('undershell', 'src/main.cpp', dependencies : core_dep, install : true)
 if onnx_dep.found()
-  executable('undershell-depth', 'src/depthhelper.cpp', dependencies : [onnx_dep, dependency('gdk-pixbuf-2.0')],
+  depth_deps = [onnx_dep, dependency('gdk-pixbuf-2.0')]
+  if have_video
+    depth_deps += video_deps
+  endif
+  executable('undershell-depth', 'src/depthhelper.cpp', 'src/videoframe.cpp', dependencies : depth_deps,
              install : true, install_dir : libexecdir)
 endif
 # scene scripts (SceneScript): undershell-script runs them in quickjs-ng,

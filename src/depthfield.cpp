@@ -2,8 +2,8 @@
 #include "depthfield.hpp"
 
 #include "depthgen.hpp"
-
 #include "depth.hpp"
+#include "videoframe.hpp"
 
 #include <gdk-pixbuf/gdk-pixbuf.h>
 
@@ -61,6 +61,57 @@ bool loadNpyF32(const std::string& path, DepthField& out) {
 }
 
 std::string findDepthNpy(const std::string& sha) { return DepthGen::findNpy(sha); }
+std::string findDepthUsvd(const std::string& sha) { return DepthGen::findUsvd(sha); }
+
+size_t VideoDepthTrack::frameIndexAt(double sec) const {
+  if (frames.size() <= 1) return 0;
+  double t = sec;
+  if (duration > 0.01F) {
+    t = std::fmod(sec, static_cast<double>(duration));
+    if (t < 0) t += static_cast<double>(duration);
+  }
+  auto it = std::upper_bound(frames.begin(), frames.end(), static_cast<float>(t),
+                             [](float v, const VideoDepthFrame& f) { return v < f.pts; });
+  if (it == frames.begin()) return 0;
+  return static_cast<size_t>(std::distance(frames.begin(), it) - 1);
+}
+
+bool loadVideoDepth(const std::string& path, VideoDepthTrack& out) {
+  out = {};
+  std::ifstream f(path, std::ios::binary);
+  char magic[8];
+  if (!f.read(magic, 8) || std::memcmp(magic, "USVD0001", 8) != 0) return false;
+  auto readU32 = [&](std::uint32_t& v) {
+    unsigned char b[4];
+    if (!f.read(reinterpret_cast<char*>(b), 4)) return false;
+    v = static_cast<std::uint32_t>(b[0]) | (static_cast<std::uint32_t>(b[1]) << 8) | (static_cast<std::uint32_t>(b[2]) << 16) |
+        (static_cast<std::uint32_t>(b[3]) << 24);
+    return true;
+  };
+  auto readF32 = [&](float& v) {
+    std::uint32_t bits = 0;
+    if (!readU32(bits)) return false;
+    std::memcpy(&v, &bits, 4);
+    return std::isfinite(v);
+  };
+  std::uint32_t w = 0, h = 0, ow = 0, oh = 0, n = 0;
+  float dur = 0;
+  if (!readU32(w) || !readU32(h) || !readU32(ow) || !readU32(oh) || !readU32(n) || !readF32(dur)) return false;
+  if (w == 0 || h == 0 || w > 4096 || h > 4096 || n == 0 || n > 1000) return false;
+  const size_t plane = static_cast<size_t>(w) * static_cast<size_t>(h);
+  out.w = static_cast<int>(w);
+  out.h = static_cast<int>(h);
+  out.origW = ow > 0 ? static_cast<int>(ow) : out.w;
+  out.origH = oh > 0 ? static_cast<int>(oh) : out.h;
+  out.duration = std::max(0.0F, dur);
+  out.frames.resize(n);
+  for (std::uint32_t i = 0; i < n; ++i) {
+    if (!readF32(out.frames[i].pts)) return false;
+    out.frames[i].pixels.resize(plane);
+    if (!f.read(reinterpret_cast<char*>(out.frames[i].pixels.data()), static_cast<std::streamsize>(plane))) return false;
+  }
+  return true;
+}
 
 std::vector<float> boxMean(const std::vector<float>& a, int w, int h, int r) {
   // separable running sums with clamped (edge) indices
@@ -153,7 +204,32 @@ bool refineDepth(const std::string& wallpaper, const DepthField& depth, DepthFie
   GdkPixbuf* src = gdk_pixbuf_new_from_file(wallpaper.c_str(), &err);
   if (!src) {
     if (err) g_error_free(err);
-    return false;
+    int sw = 0, sh = 0;
+    if (!probeVideoSize(wallpaper, sw, sh) || sw <= 0 || sh <= 0) return false;
+    if (imageW) *imageW = sw;
+    if (imageH) *imageH = sh;
+    const double scale = std::min(1.0, static_cast<double>(kRefineMax) / std::max(sw, sh));
+    const int rw = std::max(1, static_cast<int>(std::lround(sw * scale)));
+    const int rh = std::max(1, static_cast<int>(std::lround(sh * scale)));
+    std::vector<std::uint8_t> rgb;
+    int gotW = 0, gotH = 0;
+    if (!decodeVideoFrameRgb(wallpaper, rw, rh, -1.0, rgb, gotW, gotH) || gotW != rw || gotH != rh) return false;
+    std::vector<float> guide(static_cast<size_t>(rw) * rh);
+    if (rgbaOut) rgbaOut->resize(static_cast<size_t>(rw) * rh * 4);
+    for (int y = 0; y < rh; ++y)
+      for (int x = 0; x < rw; ++x) {
+        const size_t idx = static_cast<size_t>(y) * rw + x;
+        const std::uint8_t* p = rgb.data() + idx * 3;
+        const int l = (p[0] * 299 + p[1] * 587 + p[2] * 114) / 1000;
+        guide[idx] = static_cast<float>(l) / 255.0F;
+        if (rgbaOut) {
+          std::uint8_t* d = rgbaOut->data() + idx * 4;
+          d[0] = p[0], d[1] = p[1], d[2] = p[2], d[3] = 255;
+        }
+      }
+    out = guidedFilter(guide, resizeBicubic(depth, rw, rh), kRadius, kEpsilon);
+    if (guideOut) *guideOut = std::move(guide);
+    return true;
   }
   GdkPixbuf* oriented = gdk_pixbuf_apply_embedded_orientation(src);
   g_object_unref(src);

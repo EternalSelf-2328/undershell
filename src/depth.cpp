@@ -4,10 +4,13 @@
 #include "depthfield.hpp"
 #include "jobs.hpp"
 
+#include <algorithm>
+#include <cmath>
 #include <filesystem>
 #include <format>
 #include <fstream>
 #include <glib.h>
+#include <set>
 #include <sys/stat.h>
 
 namespace undershell {
@@ -38,7 +41,9 @@ bool DepthMasks::update(const NoctaliaState& st, const std::vector<std::string>&
   bool changed = false;
   for (const auto& out : outputs) {
     const std::string wall = m_enabled ? st.wallpaperFor(out) : std::string{};
-    const std::string npy = wall.empty() ? std::string() : findDepthNpy(sha256Of(wall));
+    const std::string sha = wall.empty() ? std::string() : sha256Of(wall);
+    const std::string npy = sha.empty() ? std::string() : findDepthNpy(sha);
+    const std::string usvd = sha.empty() ? std::string() : findDepthUsvd(sha);
     // a map rewritten in place (a new model) is a new map: key it by time and
     // size too, so the finished file is read again
     std::string key;
@@ -47,8 +52,14 @@ bool DepthMasks::update(const NoctaliaState& st, const std::vector<std::string>&
       const auto t = fs::last_write_time(npy, ec).time_since_epoch().count();
       key = std::format("{}@{}:{}", npy, t, fs::file_size(npy, ec));
     }
+    std::string vkey;
+    if (!usvd.empty()) {
+      std::error_code ec;
+      const auto t = fs::last_write_time(usvd, ec).time_since_epoch().count();
+      vkey = std::format("{}@{}:{}", usvd, t, fs::file_size(usvd, ec));
+    }
     auto& slot = m_masks[out];
-    const auto same = [&](const DepthMask& d) { return d.wallpaper == wall && d.fieldKey == key; };
+    const auto same = [&](const DepthMask& d) { return d.wallpaper == wall && d.fieldKey == key && d.videoTrackKey == vkey; };
     if (!slot || !same(*slot)) {
       // another output with this very depth (the same wallpaper on both
       // monitors): share it rather than decode and refine it twice
@@ -134,6 +145,45 @@ bool DepthMasks::update(const NoctaliaState& st, const std::vector<std::string>&
         });
       }
     }
+    if (m.videoTrackKey != vkey) {
+      m.videoTrackPath = usvd;
+      m.videoTrackKey = vkey;
+      m.videoTrack = {};
+      m.videoStale = m.videoTex != 0;
+      m.videoDirty = false;
+      m.videoOrigin = 0;
+      m.videoLastTick = 0;
+      m.videoFrame = static_cast<size_t>(-1);
+      changed = true;
+      if (!usvd.empty() && m_jobs) {
+        m_jobs->run([this, out, usvd, vkey, sha]() -> Jobs::Done {
+          VideoDepthTrack track;
+          const bool ok = loadVideoDepth(usvd, track);
+          return [this, out, usvd, vkey, sha, ok, track = std::move(track)]() mutable {
+            auto found = m_masks.find(out);
+            if (found == m_masks.end() || !found->second || found->second->videoTrackKey != vkey) return;
+            DepthMask* it = found->second.get();
+            if (!ok) {
+              US_WARN("could not load dynamic video depth track {}", fs::path(usvd).filename().string());
+              return;
+            }
+            it->videoTrack = std::move(track);
+            if (it->imageW <= 0 || it->imageH <= 0) {
+              it->imageW = it->videoTrack.origW;
+              it->imageH = it->videoTrack.origH;
+            }
+            if (it->sha.empty()) it->sha = sha;
+            it->videoOrigin = 0;
+            it->videoLastTick = 0;
+            it->videoFrame = 0;
+            it->videoDirty = true;
+            US_INFO("dynamic video depth for {}: {} frames ({}x{}, {:.1f} s)", out, it->videoTrack.frames.size(), it->videoTrack.w,
+                    it->videoTrack.h, it->videoTrack.duration);
+            if (m_fieldReady) m_fieldReady();
+          };
+        });
+      }
+    }
     if (m.wallpaper == wall) continue;
     changed = true;
     m.wallpaper = wall;
@@ -146,6 +196,7 @@ void DepthMasks::freeRetired() {
   for (auto& r : m_retired) {
     if (r.use_count() > 1) continue;  // taken back by an output
     if (r->field) glDeleteTextures(1, &r->field);
+    if (r->videoTex) glDeleteTextures(1, &r->videoTex);
     if (r->wallTexture) glDeleteTextures(1, &r->wallTexture);
     if (r->fxMaskTex) glDeleteTextures(1, &r->fxMaskTex);
   }
@@ -175,7 +226,108 @@ const DepthMask* DepthMasks::get(const std::string& output) {
     m.fieldPixels.clear();
     m.fieldPixels.shrink_to_fit();
   }
-  return m.field ? &m : nullptr;
+  if (m.videoStale) {
+    if (m.videoTex) glDeleteTextures(1, &m.videoTex);
+    m.videoTex = 0;
+    m.videoTexW = m.videoTexH = 0;
+    m.videoStale = false;
+  }
+  if (m.videoDirty && m.videoTrack.valid()) {
+    const size_t idx = std::min(m.videoFrame, m.videoTrack.frames.size() - 1);
+    const auto& px = m.videoTrack.frames[idx].pixels;
+    if (!m.videoTex) {
+      glGenTextures(1, &m.videoTex);
+      m.videoTexW = m.videoTexH = 0;
+    }
+    glBindTexture(GL_TEXTURE_2D, m.videoTex);
+    glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
+    if (m.videoTexW != m.videoTrack.w || m.videoTexH != m.videoTrack.h) {
+      glTexImage2D(GL_TEXTURE_2D, 0, GL_R8, m.videoTrack.w, m.videoTrack.h, 0, GL_RED, GL_UNSIGNED_BYTE, px.data());
+      glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+      glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+      glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT);
+      glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT);
+      m.videoTexW = m.videoTrack.w;
+      m.videoTexH = m.videoTrack.h;
+    } else {
+      glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, m.videoTrack.w, m.videoTrack.h, GL_RED, GL_UNSIGNED_BYTE, px.data());
+    }
+    glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
+    m.videoDirty = false;
+  }
+  return m.activeField() ? &m : nullptr;
+}
+
+bool DepthMasks::advanceVideo(double nowSec, const std::map<std::string, bool>& pausedOutputs, std::vector<std::string>& dirtyOutputs) {
+  bool any = false;
+  std::set<const DepthMask*> done;
+  for (auto& [out, ptr] : m_masks) {
+    if (!ptr || !ptr->videoTrack.valid() || ptr->videoTrack.frames.size() <= 1) continue;
+    DepthMask& m = *ptr;
+    if (!done.insert(&m).second) continue;
+    // Shared mask across outputs: paused only if every output showing it is paused
+    bool paused = true;
+    for (const auto& [o2, p2] : m_masks) {
+      if (p2.get() != &m) continue;
+      auto pit = pausedOutputs.find(o2);
+      if (pit == pausedOutputs.end() || !pit->second) {
+        paused = false;
+        break;
+      }
+    }
+    if (m.videoLastTick <= 0) {
+      m.videoOrigin = nowSec;
+      m.videoLastTick = nowSec;
+    } else if (paused) {
+      m.videoOrigin += std::max(0.0, nowSec - m.videoLastTick);
+      m.videoLastTick = nowSec;
+      continue;
+    } else {
+      m.videoLastTick = nowSec;
+    }
+    const size_t idx = m.videoTrack.frameIndexAt(nowSec - m.videoOrigin);
+    if (idx != m.videoFrame) {
+      m.videoFrame = idx;
+      m.videoDirty = true;
+      any = true;
+      for (const auto& [o2, p2] : m_masks)
+        if (p2.get() == &m) dirtyOutputs.push_back(o2);
+    }
+  }
+  return any;
+}
+
+double DepthMasks::nextVideoWakeup(double nowSec, const std::map<std::string, bool>& pausedOutputs) const {
+  double soonest = 1e18;
+  for (const auto& [out, ptr] : m_masks) {
+    if (!ptr || !ptr->videoTrack.valid() || ptr->videoTrack.frames.size() <= 1) continue;
+    auto pit = pausedOutputs.find(out);
+    if (pit != pausedOutputs.end() && pit->second) continue;
+    const DepthMask& m = *ptr;
+    const double dur = m.videoTrack.duration > 0.01F ? static_cast<double>(m.videoTrack.duration) : 1.0;
+    const double elapsed = m.videoLastTick > 0 ? std::fmod(std::max(0.0, nowSec - m.videoOrigin), dur) : 0.0;
+    const size_t cur = m.videoTrack.frameIndexAt(elapsed);
+    double dt = 0;
+    if (cur + 1 < m.videoTrack.frames.size())
+      dt = static_cast<double>(m.videoTrack.frames[cur + 1].pts) - elapsed;
+    else
+      dt = dur - elapsed;
+    soonest = std::min(soonest, nowSec + std::max(0.016, dt));
+  }
+  return soonest;
+}
+
+bool DepthMasks::hasVideoTrack(const std::string& output) const {
+  auto it = m_masks.find(output);
+  return it != m_masks.end() && it->second && it->second->videoTrack.valid();
+}
+
+std::string DepthMasks::videoTrackInfo(const std::string& output) const {
+  auto it = m_masks.find(output);
+  if (it == m_masks.end() || !it->second || !it->second->videoTrack.valid()) return {};
+  const auto& t = it->second->videoTrack;
+  const double fps = t.duration > 0.01F ? static_cast<double>(t.frames.size()) / static_cast<double>(t.duration) : 0.0;
+  return std::format("{} frames ({}x{}, {:.1f} fps)", t.frames.size(), t.w, t.h, fps);
 }
 
 DepthMask* DepthMasks::paintable(const std::string& output) {
@@ -319,9 +471,12 @@ void DepthMasks::releaseGl() {
   for (auto& [k, m] : m_masks) {
     if (!m) continue;
     if (m->field) glDeleteTextures(1, &m->field);  // a shared one is zeroed on its first visit
+    if (m->videoTex) glDeleteTextures(1, &m->videoTex);
     if (m->wallTexture) glDeleteTextures(1, &m->wallTexture);
     if (m->fxMaskTex) glDeleteTextures(1, &m->fxMaskTex);
-    m->field = m->wallTexture = m->fxMaskTex = 0;
+    m->field = m->videoTex = m->wallTexture = m->fxMaskTex = 0;
+    m->videoTexW = m->videoTexH = 0;
+    if (m->videoTrack.valid()) m->videoDirty = true;
     m->fxMaskUpload = true;
   }
 }

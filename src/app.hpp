@@ -212,10 +212,13 @@ private:
   void rebuildCoverPalette();  // the theme or the album's scheme changed
   void syncScreens();      // tells the wallpaper source the screens' sizes
   void updateDepth();
-  // moving wallpapers turn depth off (wallkind.hpp)
+  // moving wallpapers (wallkind.hpp): scenes lock depth; videos support
+  // reference depth by default and optional dynamic tracks (.usvd)
   void checkWallpaperKind();
-  void setMotion(bool on);
-  [[nodiscard]] bool depthLocked() const { return m_motion; }
+  void setMotion(bool scene, bool video = false);
+  [[nodiscard]] bool depthLocked() const;
+  [[nodiscard]] bool hasVideoWallpaper() const { return m_videoWall; }
+  [[nodiscard]] std::string currentVideoWallpaper(const Output* preferred = nullptr) const;
   // wallpaper profiles (profiles.cpp)
   void checkProfile();
   std::string profileDir() const;
@@ -518,7 +521,10 @@ private:
   void syncSourceWatches();
 
   std::vector<const Widget*> m_mapped;    // widget surfaces, bottom to top, in the order they were made
-  bool m_motion = false;          // a video or scene is on screen: no depth
+  bool m_motion = false;          // a video or scene is on screen (moving wallpaper)
+  bool m_sceneMotion = false;     // a Wallpaper Engine scene is on screen: depth off and locked
+  bool m_videoWall = false;       // a video wallpaper is on screen
+  std::map<std::string, bool> m_videoPaused;  // output -> paused (from undershell-wall/skwd)
   bool m_motionCheckBusy = false, m_motionCheckAgain = false;
   std::string m_profileKey, m_profileWall;  // the wallpaper config.toml's layout belongs to
   bool m_edit = false;

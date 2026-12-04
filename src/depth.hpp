@@ -45,6 +45,18 @@ struct DepthMask {
   bool fxMaskUpload = false;  // the whole texture is (re)uploaded on next use
   int fxMaskUsed = 0;         // bit i: channel i holds some paint
   bool fxMaskUsedStale = true;
+  // optional dynamic video depth track (.usvd), played when present
+  std::string videoTrackPath;
+  std::string videoTrackKey;
+  VideoDepthTrack videoTrack;
+  GLuint videoTex = 0;
+  int videoTexW = 0, videoTexH = 0;
+  bool videoStale = false;
+  bool videoDirty = false;
+  double videoOrigin = 0;
+  double videoLastTick = 0;
+  size_t videoFrame = static_cast<size_t>(-1);
+  [[nodiscard]] GLuint activeField() const { return videoTex ? videoTex : field; }
 };
 
 // which of the four RGBA channels of `mask` hold anything (bit i = channel i)
@@ -86,6 +98,12 @@ public:
   // Uploads pending pixels (needs a current GL context) and returns the depth
   // for an output, or nullptr while there is none.
   const DepthMask* get(const std::string& output);
+  // Advances any active dynamic video depth tracks and reports outputs whose
+  // depth frame changed.
+  bool advanceVideo(double nowSec, const std::map<std::string, bool>& pausedOutputs, std::vector<std::string>& dirtyOutputs);
+  [[nodiscard]] double nextVideoWakeup(double nowSec, const std::map<std::string, bool>& pausedOutputs) const;
+  [[nodiscard]] bool hasVideoTrack(const std::string& output) const;
+  [[nodiscard]] std::string videoTrackInfo(const std::string& output) const;
   void releaseGl();
   // sha256 of a file, cached by mtime and size (also keys wallpaper profiles)
   std::string sha256Of(const std::string& path);

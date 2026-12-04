@@ -54,8 +54,19 @@ public:
   [[nodiscard]] bool computing() const { return !m_running.empty(); }
   [[nodiscard]] const std::string& computingWallpaper() const { return m_running; }
   [[nodiscard]] size_t queued() const { return m_queue.size(); }
+  // On-demand dynamic depth track (.usvd) for a video wallpaper.
+  bool computeVideo(const std::string& video, const std::string& sha, int fps = 6, int inputSize = 252);
+  [[nodiscard]] bool videoComputing() const { return m_videoRunning; }
+  [[nodiscard]] const std::string& videoComputingPath() const { return m_videoPath; }
+  [[nodiscard]] double videoProgress() const { return m_videoProgress.load(); }
+  [[nodiscard]] int videoDone() const { return m_videoDone.load(); }
+  [[nodiscard]] int videoTotal() const { return m_videoTotal.load(); }
+  [[nodiscard]] const std::string& videoError() const { return m_videoError; }
   // undershell's map for a wallpaper, or ""
   static std::string findNpy(const std::string& sha);
+  // undershell's dynamic video depth track for a video wallpaper, or ""
+  static std::string findUsvd(const std::string& sha);
+  static bool removeUsvd(const std::string& sha);
   // maps whose sha is in `keep` (wallpapers with a layout) stay; of the rest,
   // the newest `others`
   static void prune(const std::set<std::string>& keep, size_t others = 16);
@@ -75,6 +86,11 @@ private:
   };
   std::vector<Want> m_queue;
   std::string m_running;            // the wallpaper being computed
+  bool m_videoRunning = false;
+  std::string m_videoPath;
+  std::atomic<double> m_videoProgress{0};
+  std::atomic<int> m_videoDone{0}, m_videoTotal{0};
+  std::string m_videoError;
   std::set<std::string> m_keep;
   std::set<std::string> m_failed;   // shas the helper could not do (not retried until restart or a new model)
 };

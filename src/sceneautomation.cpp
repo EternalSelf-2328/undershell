@@ -90,7 +90,7 @@ void App::updateDesktopRules(double now) {
   }
   const bool wallChanged = m_noctalia.setManual(m_ruleWallpaper.empty() ? m_config.wallpaper : m_ruleWallpaper,
                                                m_config.wallpaperFill);
-  if (!m_ruleWallpaper.empty()) setMotion(false);
+  if (!m_ruleWallpaper.empty()) setMotion(false, isVideoPath(m_ruleWallpaper));
   syncWidgets();
   if (wallChanged) noctaliaChanged();
 }
