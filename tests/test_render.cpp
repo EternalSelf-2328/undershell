@@ -153,7 +153,8 @@ int main(int argc, char** argv) {
     cc.language = "en";
     cc.weather = false;
     cc.date = face == "analog" ? "stacked" : (face == "rings" ? "badge" : "inline");
-    const bool tall = face == "goodnight", square = face == "analog" || face == "rings";
+    const bool tall = face == "goodnight" || face == "japanese" || face == "medieval";
+    const bool square = face == "analog" || face == "rings" || face == "islamic" || face == "roman";
     const int w = tall ? 216 : (square ? 240 : 480), h = tall ? 384 : (square ? 276 : 190);
     Image img = renderClock(cc, w, h, pal, 1790457462);
     size_t lit = 0;
@@ -1674,6 +1675,39 @@ int main(int argc, char** argv) {
     const Image none = renderWidget("filter", o, 200, 100, pal);
     CHECK(px(none, 100, 50)[3] == 0);
     std::filesystem::remove(png);
+  }
+
+  // cultural clock ornaments (around any face) + ornament_detail levels (minimal/balanced/ornate)
+  {
+    ClockConfig base;
+    base.face = "digital";
+    base.date = "none";
+    base.language = "en";
+    base.ornament = "none";
+    const Image plain = renderClock(base, 420, 220, pal, 1790457462);
+    for (const char* style : {"chinese", "japanese", "korean", "medieval", "islamic", "egyptian", "greek", "roman"}) {
+      ClockConfig c = base;
+      c.ornament = style;
+      c.ornamentDetail = "minimal";
+      const Image minImg = renderClock(c, 420, 220, pal, 1790457462);
+      c.ornamentDetail = "balanced";
+      const Image balImg = renderClock(c, 420, 220, pal, 1790457462);
+      c.ornamentDetail = "ornate";
+      const Image ornImg = renderClock(c, 420, 220, pal, 1790457462);
+      CHECK(imageDiff(plain, minImg) > 1.5);
+      CHECK(imageDiff(minImg, balImg) > 0.4);
+      CHECK(imageDiff(balImg, ornImg) > 0.3);
+    }
+    // dedicated cultural face also responds to ornament_detail
+    ClockConfig jp;
+    jp.face = "japanese";
+    jp.date = "none";
+    jp.language = "en";
+    jp.ornamentDetail = "minimal";
+    const Image jpMin = renderClock(jp, 240, 360, pal, 1790457462);
+    jp.ornamentDetail = "ornate";
+    const Image jpOrn = renderClock(jp, 240, 360, pal, 1790457462);
+    CHECK(imageDiff(jpMin, jpOrn) > 0.5);
   }
 
   return TEST_RESULT();

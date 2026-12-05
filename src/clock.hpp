@@ -15,8 +15,10 @@
 namespace undershell {
 
 struct ClockConfig {
-  std::string face = "digital";  // digital minimal analog flip rings bighour metal goodnight grand column outline banner
+  std::string face = "digital";  // digital minimal analog flip rings bighour metal goodnight grand column outline banner stacked chinese japanese korean medieval islamic egyptian greek roman
   std::string date = "inline";   // none inline badge stacked
+  std::string ornament = "none";  // none chinese japanese korean medieval islamic egyptian greek roman
+  std::string ornamentDetail = "balanced";  // minimal balanced ornate
   bool clock24 = true;
   bool seconds = false;
   std::string accent = "primary";  // auto primary secondary tertiary brand mono custom

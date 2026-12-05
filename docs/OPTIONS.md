@@ -92,7 +92,9 @@ Ryoku's clock faces and date strips.
 
 | Key | Values | Default | |
 |---|---|---|---|
-| `face` | `digital`, `minimal`, `analog`, `flip`, `rings`, `bighour`, `metal`, `goodnight`, `grand`, `column`, `outline`, `banner`, `stacked` | `"digital"` | Face |
+| `face` | `digital`, `minimal`, `analog`, `flip`, `rings`, `bighour`, `metal`, `goodnight`, `grand`, `column`, `outline`, `banner`, `stacked`, `chinese`, `japanese`, `korean`, `medieval`, `islamic`, `egyptian`, `greek`, `roman` | `"digital"` | Face |
+| `ornament` | `none`, `chinese`, `japanese`, `korean`, `medieval`, `islamic`, `egyptian`, `greek`, `roman` | `"none"` | Ornament |
+| `ornament_detail` | `minimal`, `balanced`, `ornate` | `"balanced"` | Ornament detail |
 | `date` | `none`, `inline`, `badge`, `stacked` | `"inline"` | Date |
 | `clock_24h` | `true` / `false` | `true` | 24-hour |
 | `seconds` | `true` / `false` | `false` | Seconds |

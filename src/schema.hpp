@@ -122,8 +122,12 @@ inline const std::vector<PropSpec>& schemaFor(const std::string& type) {
   static const std::vector<PropSpec> clock = {
       {K::Enum, "face", "Face", "Estilo",
        {"digital", "minimal", "analog", "flip", "rings", "bighour", "metal", "goodnight", "grand", "column", "outline", "banner",
-        "stacked"},
+        "stacked", "chinese", "japanese", "korean", "medieval", "islamic", "egyptian", "greek", "roman"},
        0, 0, 0, 0, "digital"},
+      {K::Enum, "ornament", "Ornament", "Adorno",
+       {"none", "chinese", "japanese", "korean", "medieval", "islamic", "egyptian", "greek", "roman"},
+       0, 0, 0, 0, "none"},
+      {K::Enum, "ornament_detail", "Ornament detail", "Detalle de adorno", {"minimal", "balanced", "ornate"}, 0, 0, 0, 0, "balanced"},
       {K::Enum, "date", "Date", "Fecha", {"none", "inline", "badge", "stacked"}, 0, 0, 0, 0, "inline"},
       {K::Bool, "clock_24h", "24-hour", "24 horas", {}, 0, 1, 1, 1},
       {K::Bool, "seconds", "Seconds", "Segundos", {}, 0, 1, 1, 0},

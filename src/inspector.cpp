@@ -219,14 +219,19 @@ bool optionApplies(const WidgetConfig& c, const std::string& key) {
           if (e.show && e.color == colour) return true;
       return false;
     };
-    const bool accented = strip || face == "flip" || partsIn("accent") || (!cs && face != "bighour");  // flip's cards are edged in it
-    if (key == "date") return face != "stacked";
-    if (key == "seconds") return in(face, {"bighour", "column", "digital", "flip", "grand", "minimal"});
-    if (key == "clock_24h") return face != "analog";
+    const bool hasOrnament = o["ornament"].value_or(std::string("none")) != "none";
+    const bool cultural = in(face, {"chinese", "japanese", "korean", "medieval", "islamic", "egyptian", "greek", "roman"});
+    const bool accented = strip || hasOrnament || cultural || face == "flip" || partsIn("accent") || (!cs && face != "bighour");  // flip's cards are edged in it
+    if (key == "ornament_detail") return hasOrnament || cultural;
+    if (key == "date") return face != "stacked" && face != "medieval";
+    if (key == "seconds")
+      return in(face, {"bighour", "column", "digital", "flip", "grand", "minimal", "chinese", "japanese", "korean", "medieval",
+                       "islamic", "egyptian", "greek"});
+    if (key == "clock_24h") return face != "analog" && face != "roman";
     if (key == "accent") return accented;
     if (key == "accent_color") return accented && o["accent"].value_or(std::string("primary")) == "custom";
     if (key == "ink") return !cs || strip || partsIn("ink");
-    if (key == "language") return strip || in(face, {"bighour", "metal", "stacked", "goodnight"});  // weekdays, months, greetings
+    if (key == "language") return strip || in(face, {"bighour", "metal", "stacked", "goodnight", "medieval"});  // weekdays, months, greetings
     if (key == "weather") return face == "metal";
     if (key == "fahrenheit") return face == "metal" && o["weather"].value_or(true);
     if (key == "depth_level") return o["depth"].value_or(true);

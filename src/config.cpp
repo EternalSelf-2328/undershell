@@ -693,9 +693,11 @@ std::string Config::defaultBlock(const std::string& type, const std::string& id,
   if (spaceW > 0 && spaceH > 0)  // the output it was laid out on: other sizes follow the wallpaper
     b += std::format("space = [{}, {}]\n", spaceW, spaceH);
   if (type == "clock") {
-    b += std::format("face = \"{}\"            # digital minimal analog flip rings bighour metal goodnight grand column outline banner\n",
+    b += std::format("face = \"{}\"            # digital minimal analog flip rings bighour metal goodnight grand column outline banner stacked chinese japanese korean medieval islamic egyptian greek roman\n",
                      look.empty() ? "digital" : look);
-    b += "date = \"inline\"          # none inline badge stacked\n"
+    b += "ornament = \"none\"        # none chinese japanese korean medieval islamic egyptian greek roman\n"
+         "ornament_detail = \"balanced\"  # minimal balanced ornate\n"
+         "date = \"inline\"          # none inline badge stacked\n"
          "clock_24h = true\nseconds = false\n"
          "accent = \"primary\"        # auto primary secondary tertiary brand mono custom\n"
          "accent_color = \"#e2342a\"\nink = \"on_surface\"\n"

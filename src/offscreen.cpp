@@ -448,8 +448,8 @@ int snapshotLooks(const std::string& dir) {
     ClockConfig cc;
     cc.face = face;
     cc.seconds = true;
-    const bool tall = face == "goodnight";
-    const bool square = face == "analog" || face == "rings";
+    const bool tall = face == "goodnight" || face == "japanese" || face == "medieval";
+    const bool square = face == "analog" || face == "rings" || face == "islamic" || face == "roman";
     writePng(renderClock(cc, tall ? 360 : (square ? 400 : 900), tall ? 640 : (square ? 460 : 360), noct.state(), std::time(nullptr)),
              dir + "/clock-" + face + ".png", true);
     US_INFO("wrote {}/clock-{}.png", dir, face);

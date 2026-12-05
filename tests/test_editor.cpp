@@ -293,6 +293,14 @@ int main() {
     CHECK(!shows("clock", "face = 'metal'\ndate = 'none'\naccent = 'custom'", "accent_color"));
     CHECK(!shows("clock", "face = 'digital'\ndate = 'none'", "language") && shows("clock", "face = 'digital'", "language"));
     CHECK(shows("clock", "face = 'goodnight'\ndate = 'none'", "language"));
+    // cultural ornaments & dedicated cultural faces
+    CHECK(!shows("clock", "face = 'digital'", "ornament_detail") &&
+          shows("clock", "face = 'digital'\nornament = 'japanese'", "ornament_detail"));
+    CHECK(shows("clock", "face = 'japanese'", "ornament_detail") &&
+          shows("clock", "face = 'roman'", "ornament_detail"));
+    CHECK(!shows("clock", "face = 'roman'", "clock_24h") && !shows("clock", "face = 'roman'", "seconds"));
+    CHECK(!shows("clock", "face = 'medieval'", "date") && shows("clock", "face = 'medieval'", "language"));
+    CHECK(shows("clock", "face = 'bighour'\ndate = 'none'\nornament = 'greek'", "accent"));
     // the card: a sleeve's shape needs the sleeve; the album colour something to tint
     CHECK(!shows("now_playing", "layout = 'sheet'\nshow_cover = false", "cover_shape"));
     CHECK(shows("now_playing", "layout = 'text'", "accent_source") && !shows("now_playing", "layout = 'text'\nplate = 'glass'", "accent_source"));
