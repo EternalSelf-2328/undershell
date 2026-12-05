@@ -1886,6 +1886,18 @@ void App::layoutUi(const EditSurface& e) {
       }
     }
     // under "depth": fetch the model, or dynamic video depth controls
+    if (w->cfg.type == "filter") {
+      for (size_t i = 0; i < m_inspSchema.size(); ++i)
+        if (m_inspSchema[i].key == "_pt_add") {
+          PropSpec layerBtn;
+          layerBtn.kind = PropSpec::Action;
+          layerBtn.key = "_pt_layer";
+          layerBtn.labelEn = "+ New particle layer";
+          layerBtn.labelEs = "+ Nueva capa de partículas";
+          m_inspSchema.insert(m_inspSchema.begin() + static_cast<long>(i) + 1, layerBtn);
+          break;
+        }
+    }
     if (w->cfg.depth && !depthLocked() && m_config.depthModel) {
       for (size_t i = 0; i < m_inspSchema.size(); ++i)
         if (m_inspSchema[i].key == "depth") {
@@ -3030,6 +3042,13 @@ bool App::uiPress(int index, double x) {
           const bool same = m_addPicker == kind && m_addPickerFor == w->cfg.id;
           m_addPicker = same ? std::string() : kind;
           m_addPickerFor = w->cfg.id;
+          markEditDirty();
+          return true;
+        }
+        if (key == "_pt_layer") {  // a separate transparent particle layer (e.g. leaves in front + behind)
+          const std::string id = addWidget("filter", "custom", INT_MIN, INT_MIN, true);
+          m_addPicker = "pt";
+          m_addPickerFor = id;
           markEditDirty();
           return true;
         }

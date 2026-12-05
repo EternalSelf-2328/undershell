@@ -7,6 +7,7 @@
 #include "videoframe.hpp"
 
 #include <EGL/egl.h>
+#include <gdk-pixbuf/gdk-pixbuf.h>
 
 #include <algorithm>
 #include <cmath>
@@ -344,7 +345,8 @@ void FilterWidget::drawMovingOverlay(const DrawContext& ctx) {
   if (ctx.wallpaper != m_videoSizePath) {
     m_videoSizePath = ctx.wallpaper;
     m_videoW = m_videoH = 0;
-    if (!ctx.wallpaper.empty()) probeVideoSize(ctx.wallpaper, m_videoW, m_videoH);
+    if (!ctx.wallpaper.empty() && !gdk_pixbuf_get_file_info(ctx.wallpaper.c_str(), &m_videoW, &m_videoH))
+      probeVideoSize(ctx.wallpaper, m_videoW, m_videoH);
   }
   const float imgW = m_videoW > 0 ? static_cast<float>(m_videoW) : ctx.w;
   const float imgH = m_videoH > 0 ? static_cast<float>(m_videoH) : ctx.h;
@@ -382,7 +384,8 @@ void FilterWidget::drawMovingOverlay(const DrawContext& ctx) {
 
 void FilterWidget::draw(const DrawContext& ctx) {
   if (idle()) return;
-  if (ctx.movingWallpaper) {
+  const bool particlesOnly = !m_forceWallpaper && m_cfg.neutral() && m_fx.empty() && !m_pt.empty();
+  if (ctx.movingWallpaper || particlesOnly) {
     drawMovingOverlay(ctx);
     return;
   }

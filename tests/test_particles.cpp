@@ -349,6 +349,53 @@ int main() {
       }
       std::fprintf(stderr, "moving overlay: lit=%zu clear=%zu\n", lit, clear);
       CHECK(lit > 500 && clear > 1000);  // drew leaves/aurora without covering the video opaquely
+
+      // particles-only layer on a still wallpaper also stays transparent so multiple layers stack cleanly
+      FilterWidget layer2;
+      WidgetConfig wcfg2;
+      wcfg2.id = "filter-2";
+      wcfg2.type = "filter";
+      wcfg2.options.insert_or_assign("style", "custom");
+      wcfg2.options.insert_or_assign("pt_leaves", true);
+      wcfg2.options.insert_or_assign("pt_leaves_amount", 3.0);
+      layer2.configure(wcfg2, pal);
+      for (int k = 0; k < 20; ++k) {
+        TickContext tc;
+        tc.now = 100.0 + k / 30.0;
+        tc.dt = 1.0 / 30.0;
+        layer2.tick(tc);
+      }
+      GLuint fbo2 = 0, tex2 = 0;
+      glGenTextures(1, &tex2);
+      glBindTexture(GL_TEXTURE_2D, tex2);
+      glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, 320, 180, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
+      glGenFramebuffers(1, &fbo2);
+      glBindFramebuffer(GL_FRAMEBUFFER, fbo2);
+      glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, tex2, 0);
+      glViewport(0, 0, 320, 180);
+      glClearColor(0, 0, 0, 0);
+      glClear(GL_COLOR_BUFFER_BIT);
+      DrawContext dc2;
+      dc2.w = 320;
+      dc2.h = 180;
+      dc2.outputW = 320;
+      dc2.outputH = 180;
+      dc2.scale = 1;
+      dc2.now = 101.0;
+      dc2.movingWallpaper = false;
+      dc2.wallpaper = png;
+      layer2.draw(dc2);
+      std::vector<std::uint8_t> px2(320 * 180 * 4);
+      glReadPixels(0, 0, 320, 180, GL_RGBA, GL_UNSIGNED_BYTE, px2.data());
+      glBindFramebuffer(GL_FRAMEBUFFER, 0);
+      glDeleteFramebuffers(1, &fbo2);
+      glDeleteTextures(1, &tex2);
+      size_t lit2 = 0, clear2 = 0;
+      for (size_t i = 0; i < px2.size(); i += 4) {
+        if (px2[i + 3] > 10) ++lit2;
+        if (px2[i + 3] == 0) ++clear2;
+      }
+      CHECK(lit2 > 500 && clear2 > 30000);
     }
   } else {
     std::fputs("no surfaceless EGL: GL part skipped\n", stderr);
