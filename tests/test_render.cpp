@@ -1755,6 +1755,22 @@ int main(int argc, char** argv) {
         }
     CHECK(topLit < 40 && (gnOrn.h - 1 - botLit) < 40);
     CHECK(std::abs(topLit - (gnOrn.h - 1 - botLit)) < 16);
+    // ornament_scale, ornament_thickness and ornament_color visibly affect the ornament
+    ClockConfig oc = base;
+    oc.ornament = "japanese";
+    oc.ornamentLayout = "top_bottom";
+    const Image ocDef = renderClock(oc, 420, 220, pal, 1790457462);
+    oc.ornamentScale = 1.8;
+    const Image ocBig = renderClock(oc, 420, 220, pal, 1790457462);
+    oc.ornamentScale = 1.0;
+    oc.ornamentThickness = 2.0;
+    const Image ocThick = renderClock(oc, 420, 220, pal, 1790457462);
+    oc.ornamentThickness = 1.0;
+    oc.ornamentColor = "#ff2244";
+    const Image ocRed = renderClock(oc, 420, 220, pal, 1790457462);
+    CHECK(imageDiff(ocDef, ocBig) > 1.0);
+    CHECK(imageDiff(ocDef, ocThick) > 0.4);
+    CHECK(imageDiff(ocDef, ocRed) > 0.5);
   }
 
   return TEST_RESULT();

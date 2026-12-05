@@ -96,6 +96,9 @@ Ryoku's clock faces and date strips.
 | `ornament` | `none`, `chinese`, `japanese`, `korean`, `medieval`, `islamic`, `egyptian`, `greek`, `roman` | `"none"` | Ornament |
 | `ornament_layout` | `frame`, `corners`, `top_bottom`, `top`, `bottom` | `"frame"` | Ornament layout |
 | `ornament_detail` | `minimal`, `balanced`, `ornate` | `"balanced"` | Ornament detail |
+| `ornament_scale` | 0.5 – 2.5 | `1` | Ornament size × |
+| `ornament_thickness` | 0.5 – 2.5 | `1` | Ornament thickness × |
+| `ornament_color` | palette role (`primary`, `secondary`, `tertiary`, `on_surface`, …) or `#rrggbb` | `"auto"` | Ornament colour |
 | `date` | `none`, `inline`, `badge`, `stacked` | `"inline"` | Date |
 | `clock_24h` | `true` / `false` | `true` | 24-hour |
 | `seconds` | `true` / `false` | `false` | Seconds |

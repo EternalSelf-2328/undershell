@@ -698,6 +698,7 @@ std::string Config::defaultBlock(const std::string& type, const std::string& id,
     b += "ornament = \"none\"        # none chinese japanese korean medieval islamic egyptian greek roman\n"
          "ornament_layout = \"frame\"  # frame corners top_bottom top bottom\n"
          "ornament_detail = \"balanced\"  # minimal balanced ornate\n"
+         "ornament_scale = 1.0\nornament_thickness = 1.0\nornament_color = \"auto\"\n"
          "date = \"inline\"          # none inline badge stacked\n"
          "clock_24h = true\nseconds = false\n"
          "accent = \"primary\"        # auto primary secondary tertiary brand mono custom\n"

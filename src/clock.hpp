@@ -20,6 +20,9 @@ struct ClockConfig {
   std::string ornament = "none";  // none chinese japanese korean medieval islamic egyptian greek roman
   std::string ornamentLayout = "frame";  // frame corners top_bottom top bottom
   std::string ornamentDetail = "balanced";  // minimal balanced ornate
+  std::string ornamentColor = "auto";  // auto accent ink primary secondary tertiary on_surface #hex
+  double ornamentScale = 1.0;
+  double ornamentThickness = 1.0;
   bool clock24 = true;
   bool seconds = false;
   std::string accent = "primary";  // auto primary secondary tertiary brand mono custom

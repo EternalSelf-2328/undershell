@@ -300,6 +300,12 @@ int main() {
           shows("clock", "face = 'digital'\nornament = 'japanese'", "ornament_layout"));
     CHECK(!shows("clock", "face = 'japanese'", "ornament_layout") &&
           shows("clock", "face = 'japanese'\nornament = 'roman'", "ornament_layout"));
+    CHECK(!shows("clock", "face = 'digital'", "ornament_scale") &&
+          shows("clock", "face = 'digital'\nornament = 'greek'", "ornament_scale") &&
+          shows("clock", "face = 'digital'\nornament = 'greek'", "ornament_thickness") &&
+          shows("clock", "face = 'digital'\nornament = 'greek'", "ornament_color"));
+    CHECK(!shows("clock", "face = 'digital'\ndate = 'none'\nink = '#ffffff'\naccent = 'custom'\naccent_color = '#ff0000'", "colors_from"));
+    CHECK(shows("clock", "face = 'digital'\ndate = 'none'\nink = 'on_surface'\naccent = 'custom'\naccent_color = '#ff0000'", "colors_from"));
     CHECK(shows("clock", "face = 'japanese'", "ornament_detail") &&
           shows("clock", "face = 'roman'", "ornament_detail"));
     CHECK(!shows("clock", "face = 'roman'", "clock_24h") && !shows("clock", "face = 'roman'", "seconds"));

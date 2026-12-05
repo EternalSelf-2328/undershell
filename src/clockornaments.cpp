@@ -752,7 +752,8 @@ void drawTopOrBottomOrnament(std::vector<ClockWidget::Item>& art, const std::str
 }  // namespace
 
 void applyClockOrnament(ClockWidget::Scene& sc, const std::string& style, const std::string& detail,
-                        Color ink, Color accent, const std::string& layout) {
+                        Color ink, Color accent, const std::string& layout,
+                        float scale, float thickness) {
   if (style.empty() || style == "none" || sc.w <= 0 || sc.h <= 0 || sc.items.empty()) return;
   if (!isCulturalClockFace(style)) return;
 
@@ -831,8 +832,10 @@ void applyClockOrnament(ClockWidget::Scene& sc, const std::string& style, const 
 
   const int lvl = detailLevel(detail);
   const float minDim = std::min(sc.w, sc.h);
-  const float u = std::clamp(minDim * 0.095F, 10.0F, 34.0F);
-  const float sw = std::clamp(u * 0.12F, 1.5F, 3.8F);
+  const float scaleClamped = std::clamp(scale, 0.5F, 2.5F);
+  const float thickClamped = std::clamp(thickness, 0.5F, 2.5F);
+  const float u = std::clamp(minDim * 0.095F, 10.0F, 34.0F) * scaleClamped;
+  const float sw = std::clamp(std::clamp(minDim * 0.095F, 10.0F, 34.0F) * 0.12F, 1.5F, 3.8F) * thickClamped;
 
   if (layout == "corners" || layout == "top_bottom" || layout == "top" || layout == "bottom") {
     const bool isCorners = (layout == "corners");

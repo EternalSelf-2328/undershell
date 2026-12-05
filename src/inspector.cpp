@@ -210,7 +210,7 @@ bool optionApplies(const WidgetConfig& c, const std::string& key) {
   if (c.type == "clock") {
     const std::string face = o["face"].value_or(std::string("digital"));
     // the date strip under the face takes the accent, the ink and the words
-    const bool strip = face != "stacked" && o["date"].value_or(std::string("inline")) != "none";
+    const bool strip = face != "stacked" && face != "medieval" && o["date"].value_or(std::string("inline")) != "none";
     // an editable structure paints its parts in the colours they name
     const ClockStructure* cs = clockStructure(face);
     auto partsIn = [&](const char* colour) {
@@ -221,8 +221,14 @@ bool optionApplies(const WidgetConfig& c, const std::string& key) {
     };
     const bool hasOrnament = o["ornament"].value_or(std::string("none")) != "none";
     const bool cultural = in(face, {"chinese", "japanese", "korean", "medieval", "islamic", "egyptian", "greek", "roman"});
-    const bool accented = strip || hasOrnament || cultural || face == "flip" || partsIn("accent") || (!cs && face != "bighour");  // flip's cards are edged in it
-    if (key == "ornament_layout") return hasOrnament;
+    const std::string ornColor = o["ornament_color"].value_or(std::string("auto"));
+    const bool ornUsesAccent = hasOrnament && (ornColor == "auto" || ornColor == "accent");
+    const bool ornUsesInk = hasOrnament && (ornColor == "auto" || ornColor == "ink");
+    const bool accented = strip || ornUsesAccent || cultural || face == "flip" || partsIn("accent") || (!cs && face != "bighour");  // flip's cards are edged in it
+    const std::string accentVal = o["accent"].value_or(std::string("primary"));
+    const bool inkNeeded = !cs || strip || ornUsesInk || partsIn("ink") || (accented && accentVal == "mono");
+    if (key == "ornament_layout" || key == "ornament_scale" || key == "ornament_thickness" || key == "ornament_color")
+      return hasOrnament;
     if (key == "ornament_detail") return hasOrnament || cultural;
     if (key == "date") return face != "stacked" && face != "medieval";
     if (key == "seconds")
@@ -230,8 +236,20 @@ bool optionApplies(const WidgetConfig& c, const std::string& key) {
                        "islamic", "egyptian", "greek"});
     if (key == "clock_24h") return face != "analog" && face != "roman";
     if (key == "accent") return accented;
-    if (key == "accent_color") return accented && o["accent"].value_or(std::string("primary")) == "custom";
-    if (key == "ink") return !cs || strip || partsIn("ink");
+    if (key == "accent_color") return accented && accentVal == "custom";
+    if (key == "ink") return inkNeeded;
+    if (key == "colors_from") {
+      auto isRole = [](const std::string& v) { return !v.empty() && v[0] != '#' && v != "card" && v != "ink" && v != "accent" && v != "auto"; };
+      const bool inkRole = inkNeeded && isRole(o["ink"].value_or(std::string("on_surface")));
+      const bool accRole = accented && (in(accentVal, {"primary", "secondary", "tertiary", "auto"}) ||
+                                        (accentVal == "custom" && isRole(o["accent_color"].value_or(std::string("#e2342a")))));
+      const bool ornRole = hasOrnament && isRole(ornColor);
+      bool partRole = false;
+      if (cs)
+        for (const auto& e : clockElements(o, *cs))
+          if (e.show && isRole(e.color)) partRole = true;
+      return inkRole || accRole || ornRole || partRole;
+    }
     if (key == "language") return strip || in(face, {"bighour", "metal", "stacked", "goodnight", "medieval"});  // weekdays, months, greetings
     if (key == "weather") return face == "metal";
     if (key == "fahrenheit") return face == "metal" && o["weather"].value_or(true);
@@ -1045,7 +1063,7 @@ std::vector<PropSpec> inspectorSchema(const Widget& w, const std::string& expand
   };
   auto section = [&](const std::string& k) {
     if (w.cfg.type == "shape" && k == "fill") return 0;
-    if (in(k, {"color_mode", "color", "color2", "colors_from", "accent", "accent_color", "ink", "accent_source", "fire_colors", "muzzle_colors", "electric_colors", "sfx_colors", "neon_color", "alert", "fill", "angle", "outline_color", "shadow_color", "glow_color", "extrude_color"})) return 1;
+    if (in(k, {"color_mode", "color", "color2", "colors_from", "accent", "accent_color", "ornament_color", "ink", "accent_source", "fire_colors", "muzzle_colors", "electric_colors", "sfx_colors", "neon_color", "alert", "fill", "angle", "outline_color", "shadow_color", "glow_color", "extrude_color"})) return 1;
     if (in(k, {"gain", "smoothing", "idle", "halo_pulse", "halo_breathe", "halo_hits", "halo_waves", "fps", "react"})) return 2;
     if (in(k, {"clock_24h", "seconds", "language", "weather", "fahrenheit", "show_lyrics", "viz", "fallback", "offset", "first_day", "weekends",
                "week_numbers", "show_cpu", "show_ram", "show_gpu", "show_temp", "show_net", "show_disk", "show_battery", "disk_path",
@@ -1657,6 +1675,10 @@ void App::applyProp(Widget& w, const std::string& key, const std::string& tomlVa
   if (w.impl) w.impl->configure(w.cfg, paletteFor(w));
   w.needsRender = true;
   w.drewEmpty = false;
+  // close the colour picker if the option it was editing no longer applies (or the face/style changed)
+  if (!m_colorPickFor.empty() && m_selected == &w &&
+      (key == "face" || key == "style" || !optionApplies(w.cfg, m_colorPickFor)))
+    closeColorPick();
   // pins are output points: the file keeps them in the block's own space
   Config::setKey(m_configPath, w.cfg.id, key,
                  key == "pin"    ? pinText(toStored(w).pin)
@@ -2503,11 +2525,12 @@ void App::openColorPick(Widget& w, const PropSpec& p) {
   }
   m_fontPickFor.clear();
   // start from what the row shows now (a palette role, a clock's own ink, a hex)
+  const NoctaliaState& pal = paletteFor(w);
   const std::string v = valueText(w.cfg.options, p);
   const Color c = v == "card"                ? Color{0.02F, 0.02F, 0.025F, 1}
-                  : v == "accent" && w.impl ? w.impl->accent()
-                  : v == "ink" ? m_noctalia.state().color(w.cfg.options["ink"].value_or(std::string("on_surface")))
-                               : m_noctalia.state().color(v, Color::fromHex("#e2342a"));
+                  : (v == "accent" || v == "auto") && w.impl ? w.impl->accent()
+                  : v == "ink" ? pal.color(w.cfg.options["ink"].value_or(std::string("on_surface")))
+                               : pal.color(v, Color::fromHex("#e2342a"));
   m_colorPickFor = p.key;
   m_cp = toHsv(c);
   m_cpHex.clear();
@@ -3439,6 +3462,7 @@ bool App::uiPress(int index, double x) {
     setProp(*w, p.key, valueText(w->cfg.options, p) == "true" ? "false" : "true");
   } else if (c.type == UiControl::Swatch) {
     setProp(*w, p.key, "\"" + c.value + "\"");
+    if (m_colorPickFor == p.key) closeColorPick();
   } else if (c.type == UiControl::Slider) {
     m_drag = Drag::Slider;
     m_sliderControl = index;
@@ -4354,11 +4378,12 @@ void App::drawUi(EditSurface& e) {
               const float sx = P.x + 14 + k * (size + gap), sy = y + 26;
               listed = listed || sws[k] == v;
               if (sws[k] == v) cv.circle(sx + size / 2, sy + size / 2, size / 2 + 3, Color{0, 0, 0, 0}, 1.8F, ink);
-              // a clock's own inks by name, else the palette
+              // a clock's own inks by name, else the widget's active palette (theme or cover)
+              const NoctaliaState& pal = paletteFor(*w);
               const Color sc = sws[k] == "card"   ? Color{0.02F, 0.02F, 0.025F, 1}
-                               : sws[k] == "accent" ? w->impl->accent()
-                               : sws[k] == "ink"  ? m_noctalia.state().color(w->cfg.options["ink"].value_or(std::string("on_surface")))
-                                                  : m_noctalia.state().color(sws[k]);
+                               : (sws[k] == "accent" || sws[k] == "auto") ? w->impl->accent()
+                               : sws[k] == "ink"  ? pal.color(w->cfg.options["ink"].value_or(std::string("on_surface")))
+                                                  : pal.color(sws[k]);
               cv.circle(sx + size / 2, sy + size / 2, size / 2, sc, 1, line);
             }
             // the picker: your own colour when it is one, else a "+"

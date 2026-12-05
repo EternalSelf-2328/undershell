@@ -227,6 +227,9 @@ ClockConfig ClockConfig::fromTable(const toml::table& t) {
   c.ornament = t["ornament"].value_or(c.ornament);
   c.ornamentLayout = t["ornament_layout"].value_or(c.ornamentLayout);
   c.ornamentDetail = t["ornament_detail"].value_or(c.ornamentDetail);
+  c.ornamentColor = t["ornament_color"].value_or(c.ornamentColor);
+  c.ornamentScale = std::clamp(t["ornament_scale"].value_or(c.ornamentScale), 0.5, 2.5);
+  c.ornamentThickness = std::clamp(t["ornament_thickness"].value_or(c.ornamentThickness), 0.5, 2.5);
   c.clock24 = t["clock_24h"].value_or(c.clock24);
   c.seconds = t["seconds"].value_or(c.seconds);
   c.accent = t["accent"].value_or(c.accent);
@@ -261,7 +264,7 @@ void ClockWidget::configure(const ClockConfig& cfg, const NoctaliaState& noct) {
   m_ink = noct.color(cfg.ink, Color::fromHex("#f4f1ea"));
   if (cfg.accent == "brand") m_accent = Color::fromHex("#e2342a");
   else if (cfg.accent == "mono") m_accent = m_ink;
-  else if (cfg.accent == "custom") m_accent = noct.color(cfg.accentColor);
+  else if (cfg.accent == "custom") m_accent = noct.color(cfg.accentColor, Color::fromHex("#e2342a"));
   else if (cfg.accent == "auto") {  // the wallpaper's own accent: the theme's when the wallpaper made it, ours over the picture
     m_accent = noct.color("primary", Color::fromHex("#e2342a"));
     Color wall;
@@ -1476,7 +1479,13 @@ ClockWidget::Scene ClockWidget::build(std::time_t now) {
   else faceDigital(b, t);
 
   auto finish = [&](Scene sc) {
-    applyClockOrnament(sc, m_cfg.ornament, m_cfg.ornamentDetail, m_ink, m_accent, m_cfg.ornamentLayout);
+    Color ornInk = m_ink, ornAcc = m_accent;
+    if (m_cfg.ornamentColor == "accent") ornInk = ornAcc = m_accent;
+    else if (m_cfg.ornamentColor == "ink") ornInk = ornAcc = m_ink;
+    else if (!m_cfg.ornamentColor.empty() && m_cfg.ornamentColor != "auto")
+      ornInk = ornAcc = m_noct.color(m_cfg.ornamentColor, m_accent);
+    applyClockOrnament(sc, m_cfg.ornament, m_cfg.ornamentDetail, ornInk, ornAcc, m_cfg.ornamentLayout,
+                       static_cast<float>(m_cfg.ornamentScale), static_cast<float>(m_cfg.ornamentThickness));
     return sc;
   };
   if (m_cfg.date == "none" || f == "stacked" || f == "medieval") return finish(std::move(face));  // stacked & medieval carry their own date

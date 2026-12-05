@@ -20,8 +20,11 @@ const std::vector<std::string>& culturalClockStyles();
 // Does nothing when `style` is empty or "none".
 // `layout`: "frame", "corners", "top_bottom", "top", "bottom".
 // `detail`: "minimal", "balanced", "ornate".
+// `scale`: scales motif/padding size (default 1.0).
+// `thickness`: scales stroke width (default 1.0).
 void applyClockOrnament(ClockWidget::Scene& sc, const std::string& style, const std::string& detail,
-                        Color ink, Color accent, const std::string& layout = "frame");
+                        Color ink, Color accent, const std::string& layout = "frame",
+                        float scale = 1.0F, float thickness = 1.0F);
 
 // Helper geometry primitives used by both ornaments and dedicated cultural faces.
 namespace clock_art {
