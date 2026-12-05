@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "clockornaments.hpp"
+#include "text.hpp"
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 #include <numbers>
 
 namespace undershell {
@@ -751,8 +753,81 @@ void drawTopOrBottomOrnament(std::vector<ClockWidget::Item>& art, const std::str
 
 void applyClockOrnament(ClockWidget::Scene& sc, const std::string& style, const std::string& detail,
                         Color ink, Color accent, const std::string& layout) {
-  if (style.empty() || style == "none" || sc.w <= 0 || sc.h <= 0) return;
+  if (style.empty() || style == "none" || sc.w <= 0 || sc.h <= 0 || sc.items.empty()) return;
   if (!isCulturalClockFace(style)) return;
+
+  // Trim any internal empty padding of the underlying face (e.g. goodnight's fixed
+  // W0/H0 card when rules or elements are hidden) so ornaments sit tightly and
+  // symmetrically around the actual visible clock content.
+  float minX = std::numeric_limits<float>::max();
+  float minY = std::numeric_limits<float>::max();
+  float maxX = std::numeric_limits<float>::lowest();
+  float maxY = std::numeric_limits<float>::lowest();
+  for (const auto& it : sc.items) {
+    float x0 = 0, y0 = 0, x1 = 0, y1 = 0;
+    switch (it.kind) {
+      case ClockWidget::Item::Text: {
+        if (it.text.empty()) continue;
+        const TextRenderer::Ink ti = TextRenderer::measureInk(it.text, it.style);
+        const float cy = it.y + ti.boxH * 0.5F;
+        const float ta = cy + (it.y + ti.y - cy) * it.sy;
+        const float tb = cy + (it.y + ti.y + ti.h - cy) * it.sy;
+        x0 = it.x + ti.x;
+        x1 = it.x + ti.x + ti.w;
+        y0 = std::min(ta, tb);
+        y1 = std::max(ta, tb);
+        break;
+      }
+      case ClockWidget::Item::Rect: {
+        const float hs = it.strokeW * 0.5F;
+        x0 = it.x - hs;
+        y0 = it.y - hs;
+        x1 = it.x + it.w + hs;
+        y1 = it.y + it.h + hs;
+        break;
+      }
+      case ClockWidget::Item::Circle: {
+        const float r = it.r + it.strokeW * 0.5F;
+        x0 = it.x - r;
+        y0 = it.y - r;
+        x1 = it.x + r;
+        y1 = it.y + r;
+        break;
+      }
+      case ClockWidget::Item::Segment: {
+        const float hw = it.w * 0.5F;
+        x0 = std::min(it.x, it.x2) - hw;
+        y0 = std::min(it.y, it.y2) - hw;
+        x1 = std::max(it.x, it.x2) + hw;
+        y1 = std::max(it.y, it.y2) + hw;
+        break;
+      }
+      case ClockWidget::Item::Arc: {
+        const float r = it.r + it.w * 0.5F;
+        x0 = it.x - r;
+        y0 = it.y - r;
+        x1 = it.x + r;
+        y1 = it.y + r;
+        break;
+      }
+    }
+    minX = std::min(minX, x0);
+    minY = std::min(minY, y0);
+    maxX = std::max(maxX, x1);
+    maxY = std::max(maxY, y1);
+  }
+  if (maxX > minX && maxY > minY) {
+    for (auto& it : sc.items) {
+      it.x -= minX;
+      it.y -= minY;
+      if (it.kind == ClockWidget::Item::Segment) {
+        it.x2 -= minX;
+        it.y2 -= minY;
+      }
+    }
+    sc.w = maxX - minX;
+    sc.h = maxY - minY;
+  }
 
   const int lvl = detailLevel(detail);
   const float minDim = std::min(sc.w, sc.h);

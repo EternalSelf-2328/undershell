@@ -1736,6 +1736,25 @@ int main(int argc, char** argv) {
     gn.lineSpacing = 2.0;
     const Image gnWide = renderClock(gn, 216, 384, pal, 1790457462);
     CHECK(imageDiff(gnTight, gnWide) > 2.0);
+    // goodnight with hidden rules + top_bottom ornament must stay vertically centered
+    toml::table gnOpts;
+    gnOpts.insert_or_assign("face", "goodnight");
+    gnOpts.insert_or_assign("date", "none");
+    gnOpts.insert_or_assign("language", "en");
+    gnOpts.insert_or_assign("ornament", "japanese");
+    gnOpts.insert_or_assign("ornament_layout", "top_bottom");
+    gnOpts.insert_or_assign("goodnight_rule_top_show", false);
+    gnOpts.insert_or_assign("goodnight_rule_bottom_show", false);
+    const Image gnOrn = renderWidget("clock", gnOpts, 260, 420, pal, 1790457462);
+    int topLit = gnOrn.h, botLit = -1;
+    for (int y = 0; y < gnOrn.h; ++y)
+      for (int x = 0; x < gnOrn.w; ++x)
+        if (gnOrn.rgba[(static_cast<size_t>(y) * gnOrn.w + x) * 4 + 3] > 20) {
+          topLit = std::min(topLit, y);
+          botLit = std::max(botLit, y);
+        }
+    CHECK(topLit < 40 && (gnOrn.h - 1 - botLit) < 40);
+    CHECK(std::abs(topLit - (gnOrn.h - 1 - botLit)) < 16);
   }
 
   return TEST_RESULT();
