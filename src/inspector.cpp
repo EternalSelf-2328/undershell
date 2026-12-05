@@ -221,12 +221,9 @@ bool optionApplies(const WidgetConfig& c, const std::string& key) {
     };
     const bool hasOrnament = o["ornament"].value_or(std::string("none")) != "none";
     const bool cultural = in(face, {"chinese", "japanese", "korean", "medieval", "islamic", "egyptian", "greek", "roman"});
-    const std::string ornColor = o["ornament_color"].value_or(std::string("auto"));
-    const bool ornUsesAccent = hasOrnament && (ornColor == "auto" || ornColor == "accent");
-    const bool ornUsesInk = hasOrnament && (ornColor == "auto" || ornColor == "ink");
-    const bool accented = strip || ornUsesAccent || cultural || face == "flip" || partsIn("accent") || (!cs && face != "bighour");  // flip's cards are edged in it
+    const bool accented = strip || hasOrnament || cultural || face == "flip" || partsIn("accent") || (!cs && face != "bighour");  // flip's cards are edged in it
     const std::string accentVal = o["accent"].value_or(std::string("primary"));
-    const bool inkNeeded = !cs || strip || ornUsesInk || partsIn("ink") || (accented && accentVal == "mono");
+    const bool inkNeeded = !cs || strip || hasOrnament || partsIn("ink") || (accented && accentVal == "mono");
     if (key == "ornament_layout" || key == "ornament_scale" || key == "ornament_thickness" || key == "ornament_color")
       return hasOrnament;
     if (key == "ornament_detail") return hasOrnament || cultural;
@@ -238,18 +235,6 @@ bool optionApplies(const WidgetConfig& c, const std::string& key) {
     if (key == "accent") return accented;
     if (key == "accent_color") return accented && accentVal == "custom";
     if (key == "ink") return inkNeeded;
-    if (key == "colors_from") {
-      auto isRole = [](const std::string& v) { return !v.empty() && v[0] != '#' && v != "card" && v != "ink" && v != "accent" && v != "auto"; };
-      const bool inkRole = inkNeeded && isRole(o["ink"].value_or(std::string("on_surface")));
-      const bool accRole = accented && (in(accentVal, {"primary", "secondary", "tertiary", "auto"}) ||
-                                        (accentVal == "custom" && isRole(o["accent_color"].value_or(std::string("#e2342a")))));
-      const bool ornRole = hasOrnament && isRole(ornColor);
-      bool partRole = false;
-      if (cs)
-        for (const auto& e : clockElements(o, *cs))
-          if (e.show && isRole(e.color)) partRole = true;
-      return inkRole || accRole || ornRole || partRole;
-    }
     if (key == "language") return strip || in(face, {"bighour", "metal", "stacked", "goodnight", "medieval"});  // weekdays, months, greetings
     if (key == "weather") return face == "metal";
     if (key == "fahrenheit") return face == "metal" && o["weather"].value_or(true);
