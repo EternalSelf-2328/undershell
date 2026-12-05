@@ -928,6 +928,75 @@ int main(int argc, char** argv) {
     const Span two = inkOf(card(lng, "stacked", "left", 300, 220));
     const Span one = inkOf(card(lng, "line", "left", 300, 220));
     CHECK(two.y1 - two.y0 > 3 * (one.y1 - one.y0));
+    // fixed-height overflow modes keep full height instead of shrinking to width,
+    // and animated modes scroll horizontally over time
+    auto cardOv = [&](const char* ov, double t) {
+      toml::table o;
+      o.insert("layout", "text");
+      o.insert("plate", "none");
+      o.insert("text_form", "line");
+      o.insert("text_overflow", ov);
+      return renderNowPlaying(&lng, 300, 90, pal, t, &o);
+    };
+    const Span fitSpan = inkOf(cardOv("fit", 500));
+    const Span clipSpan = inkOf(cardOv("clip", 500));
+    CHECK((clipSpan.y1 - clipSpan.y0) > (fitSpan.y1 - fitSpan.y0) * 2);
+    for (const char* ov : {"marquee", "bounce", "slide", "wave"}) {
+      WidgetConfig wcfg;
+      wcfg.id = "np";
+      wcfg.type = "now_playing";
+      wcfg.width = 300;
+      wcfg.height = 90;
+      wcfg.options.insert("layout", "text");
+      wcfg.options.insert("plate", "none");
+      wcfg.options.insert("text_form", "line");
+      wcfg.options.insert("text_overflow", ov);
+      NowPlayingWidget np;
+      np.configure(wcfg, pal);
+      Jobs j(1);
+      MediaService ms(j);
+      ms.setStateForTest(lng);
+      TextRenderer tr;
+      auto snap = [&](double t) {
+        TickContext tc;
+        tc.now = t;
+        tc.dt = 1.0 / 30.0;
+        tc.media = &ms;
+        np.tick(tc);
+        GLuint fbo = 0, tex = 0;
+        glGenTextures(1, &tex);
+        glBindTexture(GL_TEXTURE_2D, tex);
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, 300, 90, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
+        glGenFramebuffers(1, &fbo);
+        glBindFramebuffer(GL_FRAMEBUFFER, fbo);
+        glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, tex, 0);
+        glViewport(0, 0, 300, 90);
+        glClearColor(0, 0, 0, 0);
+        glClear(GL_COLOR_BUFFER_BIT);
+        DrawContext dc;
+        dc.w = 300;
+        dc.h = 90;
+        dc.outputW = 300;
+        dc.outputH = 90;
+        dc.scale = 1;
+        dc.now = t;
+        dc.text = &tr;
+        dc.media = &ms;
+        np.draw(dc);
+        Image im{300, 90, std::vector<std::uint8_t>(300 * 90 * 4)};
+        glReadPixels(0, 0, 300, 90, GL_RGBA, GL_UNSIGNED_BYTE, im.rgba.data());
+        glBindFramebuffer(GL_FRAMEBUFFER, 0);
+        glDeleteFramebuffers(1, &fbo);
+        glDeleteTextures(1, &tex);
+        return im;
+      };
+      const Image a = snap(500.0);
+      TickContext tc;
+      tc.media = &ms;
+      CHECK(np.animating(tc));
+      const Image b = snap(502.2);
+      CHECK(imageDiff(a, b) > 0.01);
+    }
   }
 
   // the sheet with every piece but the track off draws no stray button in its corner

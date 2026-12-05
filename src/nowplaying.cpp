@@ -99,6 +99,8 @@ NowPlayingConfig NowPlayingConfig::fromTable(const toml::table& t) {
   c.textForm = t["text_form"].value_or(c.textForm);
   c.textAlign = t["text_align"].value_or(c.textAlign);
   c.textValign = t["text_valign"].value_or(c.textValign);
+  c.textOverflow = t["text_overflow"].value_or(c.textOverflow);
+  c.textScrollSpeed = std::clamp(t["text_scroll_speed"].value_or(c.textScrollSpeed), 0.2, 3.0);
   return c;
 }
 
@@ -235,7 +237,7 @@ void NowPlayingWidget::tick(const TickContext& ctx) {
 }
 
 bool NowPlayingWidget::animating(const TickContext& ctx) const {
-  if (m_cfg.layout == "text") return false;  // nothing on it moves; a new song redraws it
+  if (m_cfg.layout == "text") return m_textScrolls;
   const MediaService* m = ctx.media;
   const bool playing = m && m->state().present && m->state().playing;
   return playing || std::abs(m_glide) > 0.5F || m_morph < 1 || std::abs(m_morphVel) > 1e-4;
@@ -806,8 +808,18 @@ void NowPlayingWidget::drawText(Canvas& c, const MediaState& s, const Places& p)
 // Stacked, a long title takes two lines when that lets it be clearly larger;
 // on one line the artist follows the title after a dot, on the same baseline.
 void NowPlayingWidget::drawTrackOnly(Canvas& c, const MediaState& s, const Places& p) {
+  m_textScrolls = false;
   if (s.title.empty()) return;
   const bool artist = m_cfg.showArtist && !s.artist.empty();
+  const std::string trackKey = s.title + "\n" + (artist ? s.artist : std::string());
+  if (trackKey != m_scrollTrack) {
+    m_scrollTrack = trackKey;
+    m_scrollStart = m_paint.now;
+  }
+  const double elapsed = std::max(0.0, m_paint.now - m_scrollStart);
+  const bool fixedHeight = m_cfg.textOverflow != "fit";
+  const bool scrollAnim = m_cfg.textOverflow == "marquee" || m_cfg.textOverflow == "bounce" ||
+                          m_cfg.textOverflow == "slide" || m_cfg.textOverflow == "wave";
   const float pad = m_cfg.plate == "none" ? 0.0F : std::min(p.w, p.h) * 0.14F;  // off a plate's rounded edge
   const float aw = std::max(1.0F, p.w - 2 * pad), ah = std::max(1.0F, p.h - 2 * pad);
   const int align = m_cfg.textAlign == "center" ? 1 : m_cfg.textAlign == "right" ? 2 : 0;
@@ -824,6 +836,64 @@ void NowPlayingWidget::drawTrackOnly(Canvas& c, const MediaState& s, const Place
   auto blockX = [&](float bw) { return pad + (align == 1 ? (aw - bw) / 2 : align == 2 ? aw - bw : 0); };
   auto blockY = [&](float bh) {
     return pad + (m_cfg.textValign == "top" ? 0 : m_cfg.textValign == "bottom" ? ah - bh : (ah - bh) / 2);
+  };
+
+  struct ScrollPose {
+    float dx = 0, dy = 0, alpha = 1, gap = 0;
+    bool wrap = false;
+  };
+  auto scrollPose = [&](float contentW, float lineH) -> ScrollPose {
+    ScrollPose sp;
+    const float over = contentW - aw;
+    if (!fixedHeight || over <= 1.0F || m_cfg.textOverflow == "clip") return sp;
+    m_textScrolls = scrollAnim;
+    const double spd = std::max(14.0, 56.0 * std::clamp(m_cfg.textScrollSpeed, 0.2, 3.0));
+    auto smooth = [](double x) {
+      x = std::clamp(x, 0.0, 1.0);
+      return x * x * (3.0 - 2.0 * x);
+    };
+    if (m_cfg.textOverflow == "marquee") {
+      sp.gap = std::max(48.0F, lineH * 0.85F);
+      const double cycle = static_cast<double>(contentW + sp.gap);
+      sp.dx = -static_cast<float>(std::fmod(elapsed * spd, cycle));
+      sp.wrap = true;
+    } else if (m_cfg.textOverflow == "bounce") {
+      const double pause = 1.0 / std::clamp(m_cfg.textScrollSpeed, 0.4, 2.5);
+      const double travel = std::max(1.0, static_cast<double>(over) / spd);
+      const double half = pause + travel;
+      const double u = std::fmod(elapsed, 2.0 * half);
+      double t = 0;
+      if (u < pause) t = 0;
+      else if (u < half) t = smooth((u - pause) / travel);
+      else if (u < half + pause) t = 1;
+      else t = 1.0 - smooth((u - half - pause) / travel);
+      sp.dx = -over * static_cast<float>(t);
+    } else if (m_cfg.textOverflow == "slide") {
+      const double p0 = 0.85, p1 = 0.75, fade = 0.45;
+      const double travel = std::max(1.0, static_cast<double>(over) / spd);
+      const double total = fade + p0 + travel + p1 + fade;
+      const double u = std::fmod(elapsed, total);
+      if (u < fade) {
+        sp.dx = 0;
+        sp.alpha = static_cast<float>(smooth(u / fade));
+      } else if (u < fade + p0) {
+        sp.dx = 0;
+      } else if (u < fade + p0 + travel) {
+        sp.dx = -over * static_cast<float>(smooth((u - fade - p0) / travel));
+      } else if (u < fade + p0 + travel + p1) {
+        sp.dx = -over;
+      } else {
+        sp.dx = -over;
+        sp.alpha = static_cast<float>(1.0 - smooth((u - fade - p0 - travel - p1) / fade));
+      }
+    } else if (m_cfg.textOverflow == "wave") {
+      const double freq = spd / std::max(40.0, static_cast<double>(over));
+      const double t = 0.5 - 0.5 * std::cos(elapsed * freq * 1.4);
+      sp.dx = -over * static_cast<float>(t);
+      sp.dy = static_cast<float>(std::sin(elapsed * 2.4 * std::clamp(m_cfg.textScrollSpeed, 0.2, 3.0)) *
+                                 std::min(3.0F, lineH * 0.05F));
+    }
+    return sp;
   };
 
   if (m_cfg.textForm == "line") {
@@ -864,25 +934,35 @@ void NowPlayingWidget::drawTrackOnly(Canvas& c, const MediaState& s, const Place
     std::vector<Placed> placed;
     float l, r, t, b;
     lay(placed, l, r, t, b);
-    const float k = 0.98F * std::min(aw / std::max(1.0F, r - l), ah / std::max(1.0F, b - t));
+    const float kH = ah / std::max(1.0F, b - t);
+    const float k = 0.98F * (fixedHeight ? kH : std::min(aw / std::max(1.0F, r - l), kH));
     for (Run& run : runs) run.st.size *= k;
     lay(placed, l, r, t, b);  // again at the size drawn, which does not scale quite linearly
-    const float x0 = blockX(r - l) - l, base = blockY(b - t) - t;
-    for (size_t i = 0; i < runs.size(); ++i)
-      c.text(*runs[i].text, runs[i].st, x0 + placed[i].x, base - placed[i].baseline, tint(runs[i].col));
+    const float contentW = r - l, contentH = b - t;
+    const ScrollPose sp = scrollPose(contentW, contentH);
+    const float x0 = (fixedHeight && contentW > aw ? pad + sp.dx : blockX(contentW)) - l;
+    const float base = blockY(contentH) - t + sp.dy;
+    if (fixedHeight) c.clip(pad, 0, aw, p.h);
+    auto drawAt = [&](float offX) {
+      for (size_t i = 0; i < runs.size(); ++i)
+        c.text(*runs[i].text, runs[i].st, x0 + offX + placed[i].x, base - placed[i].baseline, tint(runs[i].col, sp.alpha));
+    };
+    drawAt(0);
+    if (sp.wrap) drawAt(contentW + sp.gap);
+    if (fixedHeight) c.clip();
     return;
   }
 
-  // stacked: the title (on one line or two) over the artist
+  // stacked: the title (on one line or two in fit mode) over the artist
   const float leadR = R * 0.14F;
   const Ink aR = artist ? TextRenderer::measureInk(s.artist, aS) : Ink{};
   auto scaleFor = [&](const TextStyle& ts) {
     const Ink tI = TextRenderer::measureInk(s.title, ts);
     const float bw = std::max(tI.w, aR.w), bh = tI.h + (artist ? leadR + aR.h : 0);
-    return std::min(aw / std::max(1.0F, bw), ah / std::max(1.0F, bh));
+    return fixedHeight ? (ah / std::max(1.0F, bh)) : std::min(aw / std::max(1.0F, bw), ah / std::max(1.0F, bh));
   };
   float k = scaleFor(tS);
-  if (s.title.find(' ') != std::string::npos) {
+  if (!fixedHeight && s.title.find(' ') != std::string::npos) {
     // two lines, broken at the space that leaves the wider of them narrowest
     // (a word is never split, and nothing is left over for a third line)
     float wrap = 1e9F;
@@ -909,10 +989,24 @@ void NowPlayingWidget::drawTrackOnly(Canvas& c, const MediaState& s, const Place
   const Ink aI = artist ? TextRenderer::measureInk(s.artist, aS) : Ink{};
   const float bw = std::max(tI.w, aI.w), bh = tI.h + (artist ? lead + aI.h : 0);
   const float bx = blockX(bw), by = blockY(bh);
-  // each line ranged in the block by what it paints
-  auto lineX = [&](const Ink& i) { return bx + (align == 1 ? (bw - i.w) / 2 : align == 2 ? bw - i.w : 0) - i.x; };
-  c.text(s.title, tS, lineX(tI), by - tI.y, tint(m_paint.ink));
-  if (artist) c.text(s.artist, aS, lineX(aI), by + tI.h + lead - aI.y, tint(m_paint.dim));
+  if (!fixedHeight) {
+    // each line ranged in the block by what it paints
+    auto lineX = [&](const Ink& i) { return bx + (align == 1 ? (bw - i.w) / 2 : align == 2 ? bw - i.w : 0) - i.x; };
+    c.text(s.title, tS, lineX(tI), by - tI.y, tint(m_paint.ink));
+    if (artist) c.text(s.artist, aS, lineX(aI), by + tI.h + lead - aI.y, tint(m_paint.dim));
+    return;
+  }
+  c.clip(pad, 0, aw, p.h);
+  auto drawLine = [&](const std::string& txt, const TextStyle& st, const Ink& ink, float yTop, Color col) {
+    const ScrollPose sp = scrollPose(ink.w, ink.h);
+    const float x = (ink.w > aw ? pad + sp.dx : blockX(ink.w)) - ink.x;
+    const float y = yTop - ink.y + sp.dy;
+    c.text(txt, st, x, y, tint(col, sp.alpha));
+    if (sp.wrap) c.text(txt, st, x + ink.w + sp.gap, y, tint(col, sp.alpha));
+  };
+  drawLine(s.title, tS, tI, by, m_paint.ink);
+  if (artist) drawLine(s.artist, aS, aI, by + tI.h + lead, m_paint.dim);
+  c.clip();
 }
 
 void NowPlayingWidget::drawRail(Canvas& c, const MediaState& s, const Places& p) {

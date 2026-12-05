@@ -73,7 +73,7 @@ std::string optionLabel(const std::string& value, bool es) {
       {"english", "Inglés"}, {"japanese", "Japonés"}, {"korean", "Coreano"}, {"chinese", "Chino"}, {"comic", "Cómic"},
       {"classic", "Clásicos"}, {"speedlines", "Líneas manga"}, {"focus", "Enfoque"},
       {"parallel", "Velocidad"}, {"rain", "Lluvia"}, {"ripples", "Ondas en el agua"}, {"water", "Agua"}, {"neon", "Neón"}, {"fireworks", "Fuegos artificiales"}, {"terminal", "Terminal"}, {"tv", "Televisión"}, {"static", "Estática"}, {"colorbars", "Carta de ajuste"},
-      {"nosignal", "Sin señal"}, {"media", "Tus videos"}, {"channels", "Canales"}, {"fill", "Llenar"}, {"fit", "Encajar"}, {"code", "Código"},
+      {"nosignal", "Sin señal"}, {"media", "Tus videos"}, {"channels", "Canales"}, {"fill", "Llenar"}, {"fit", "Encajar"}, {"clip", "Recortar"}, {"marquee", "Cinta"}, {"code", "Código"},
       {"spectrum", "Espectro"}, {"matrix", "Matrix"}, {"monitor", "Monitor del sistema"}, {"green", "Verde"}, {"amber", "Ámbar"}, {"peony", "Peonía"}, {"willow", "Sauce"}, {"heart", "Corazón"}, {"star", "Estrella"},
       {"bolt", "Rayo"}, {"note", "Nota"}, {"arrow", "Flecha"}, {"snow", "Nieve"}, {"petals", "Pétalos"}, {"black", "Negro"}, {"white", "Blanco"}, {"top", "Arriba"}, {"bottom", "Abajo"}, {"straight", "Recto"}, {"3", "3 × 3"}, {"4", "4 × 4"}, {"5", "5 × 5"},
       {"diamond", "Rombo"}, {"trapezoid", "Trapecio"}, {"parallelogram", "Paralelogramo"}, {"chevron", "Chevrón"},

@@ -46,6 +46,8 @@ struct NowPlayingConfig {
   std::string textForm = "stacked";    // stacked | line ("Title · Artist")
   std::string textAlign = "left";      // left | center | right
   std::string textValign = "center";   // top | center | bottom
+  std::string textOverflow = "fit";    // fit | clip | marquee | bounce | slide | wave
+  double textScrollSpeed = 1.0;        // 0.2 .. 3.0
 
   static NowPlayingConfig fromTable(const toml::table& t);
 };
@@ -145,6 +147,9 @@ private:
   std::vector<float> m_viz;           // 40 eased bands
   std::unordered_map<std::string, Canvas::Size> m_measures;
   bool m_wasPlaying = false;
+  bool m_textScrolls = false;
+  std::string m_scrollTrack;
+  double m_scrollStart = 0;
   // the cover's Material shape and its morph (a spring) between songs
   std::vector<float> m_shapeFrom, m_shapeTo, m_shapeNow;
   double m_morph = 1, m_morphVel = 0;

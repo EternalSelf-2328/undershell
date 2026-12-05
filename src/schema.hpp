@@ -145,6 +145,8 @@ inline const std::vector<PropSpec>& schemaFor(const std::string& type) {
       {K::Enum, "text_form", "Text form", "Forma del texto", {"stacked", "line"}, 0, 0, 0, 0, "stacked"},
       {K::Enum, "text_align", "Align", "Alinear", {"left", "center", "right"}, 0, 0, 0, 0, "left"},
       {K::Enum, "text_valign", "Vertical", "Vertical", {"top", "center", "bottom"}, 0, 0, 0, 0, "center"},
+      {K::Enum, "text_overflow", "Overflow", "Desborde", {"fit", "clip", "marquee", "bounce", "slide", "wave"}, 0, 0, 0, 0, "fit"},
+      {K::Number, "text_scroll_speed", "Scroll speed", "Vel. recorrido", {}, 0.2, 3.0, 0.1, 1.0, ""},
       {K::Enum, "plate", "Plate", "Fondo", {"cover", "glass", "none"}, 0, 0, 0, 0, "cover"},
       {K::Enum, "cover_shape", "Cover shape", "Forma de portada",
        {"rounded", "cycle", "circle", "cookie12Sided", "cookie9Sided", "cookie7Sided", "cookie6Sided", "cookie4Sided", "flower",

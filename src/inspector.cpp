@@ -351,7 +351,12 @@ bool optionApplies(const WidgetConfig& c, const std::string& key) {
       return layout != "text" && o["show_cover"].value_or(true) && !o["cover_file"].value_or(std::string()).empty();
     // the text layout is the track and nothing else: its fonts, the artist's
     // share of it, where it sits, and the plate
-    if (in(key, {"text_form", "text_align", "text_valign"})) return layout == "text";
+    if (in(key, {"text_form", "text_align", "text_valign", "text_overflow"})) return layout == "text";
+    if (key == "text_scroll_speed") {
+      if (layout != "text") return false;
+      const std::string ov = c.options["text_overflow"].value_or(std::string("fit"));
+      return in(ov, {"marquee", "bounce", "slide", "wave"});
+    }
     // the album's colour tints the plate, the rail, the play button and the sheet's lyrics and spectrum
     if (key == "accent_source") {
       if (layout == "poster" || o["plate"].value_or(std::string("cover")) == "cover") return true;

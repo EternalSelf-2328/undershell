@@ -238,6 +238,15 @@ int main() {
     CHECK(!shows("filter", "fx_waves = true\nfx_waves_mask = 'below'", "depth_level"));
     // the reflection: under a baseline at the bottom
     CHECK(shows("visualizer", "style = 'wave'", "reflection"));
+    // now_playing text-only overflow and scroll speed rules
+    CHECK(shows("now_playing", "layout = 'text'", "text_overflow"));
+    CHECK(!shows("now_playing", "layout = 'sheet'", "text_overflow"));
+    CHECK(!shows("now_playing", "layout = 'text'\ntext_overflow = 'fit'", "text_scroll_speed"));
+    CHECK(!shows("now_playing", "layout = 'text'\ntext_overflow = 'clip'", "text_scroll_speed"));
+    for (const char* ov : {"marquee", "bounce", "slide", "wave"}) {
+      const std::string opt = std::string("layout = 'text'\ntext_overflow = '") + ov + "'";
+      CHECK(shows("now_playing", opt.c_str(), "text_scroll_speed"));
+    }
     CHECK(!shows("visualizer", "style = 'wave'\ngrow = 'center'", "reflection"));
     CHECK(!shows("visualizer", "style = 'split'", "reflection") && !shows("visualizer", "style = 'line'", "reflection"));
     // Do not offer several names for the same split orientation, nor a
