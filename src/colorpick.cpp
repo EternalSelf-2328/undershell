@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "colorpick.hpp"
 
+#include "videoframe.hpp"
+
 #include <gdk-pixbuf/gdk-pixbuf.h>
 
 #include <algorithm>
@@ -141,7 +143,26 @@ bool sampleWallpaper(const std::string& path, int maxSide, WallpaperSample& out)
   GdkPixbuf* pb = gdk_pixbuf_new_from_file_at_scale(path.c_str(), maxSide, maxSide, TRUE, &err);
   if (!pb) {
     if (err) g_error_free(err);
-    return false;
+    int sw = 0, sh = 0;
+    if (!probeVideoSize(path, sw, sh) || sw <= 0 || sh <= 0) return false;
+    const double scale = std::min(1.0, static_cast<double>(std::max(1, maxSide)) / std::max(sw, sh));
+    const int rw = std::max(1, static_cast<int>(std::lround(sw * scale)));
+    const int rh = std::max(1, static_cast<int>(std::lround(sh * scale)));
+    std::vector<std::uint8_t> rgb;
+    int gotW = 0, gotH = 0;
+    if (!decodeVideoFrameRgb(path, rw, rh, -1.0, rgb, gotW, gotH) || gotW <= 0 || gotH <= 0) return false;
+    out.w = gotW;
+    out.h = gotH;
+    const size_t n = static_cast<size_t>(gotW) * static_cast<size_t>(gotH);
+    out.rgba.resize(n * 4);
+    for (size_t i = 0; i < n; ++i) {
+      out.rgba[i * 4 + 0] = rgb[i * 3 + 0];
+      out.rgba[i * 4 + 1] = rgb[i * 3 + 1];
+      out.rgba[i * 4 + 2] = rgb[i * 3 + 2];
+      out.rgba[i * 4 + 3] = 255;
+    }
+    out.dominant = dominantColors(out.rgba.data(), out.w, out.h, 8);
+    return true;
   }
   GdkPixbuf* rgba = gdk_pixbuf_get_has_alpha(pb) ? g_object_ref(pb) : gdk_pixbuf_add_alpha(pb, FALSE, 0, 0, 0);
   g_object_unref(pb);

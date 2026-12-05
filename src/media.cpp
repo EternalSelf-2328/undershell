@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "media.hpp"
 
+#include "videoframe.hpp"
+
 #include "net.hpp"
 
 #include <algorithm>
@@ -500,6 +502,21 @@ bool wallpaperAccent(const std::string& path, Color& out, const std::string& sch
       if (pb) {
         ok = accentOf(pb, found);
         g_object_unref(pb);
+      } else {
+        int sw = 0, sh = 0;
+        if (probeVideoSize(path, sw, sh) && sw > 0 && sh > 0) {
+          const double scale = std::min(1.0, 48.0 / std::max(sw, sh));
+          const int rw = std::max(1, static_cast<int>(std::lround(sw * scale)));
+          const int rh = std::max(1, static_cast<int>(std::lround(sh * scale)));
+          std::vector<std::uint8_t> rgb;
+          int gw = 0, gh = 0;
+          if (decodeVideoFrameRgb(path, rw, rh, -1.0, rgb, gw, gh) && gw > 0 && gh > 0) {
+            if (GdkPixbuf* vpb = gdk_pixbuf_new_from_data(rgb.data(), GDK_COLORSPACE_RGB, FALSE, 8, gw, gh, gw * 3, nullptr, nullptr)) {
+              ok = accentOf(vpb, found);
+              g_object_unref(vpb);
+            }
+          }
+        }
       }
     }
   }
