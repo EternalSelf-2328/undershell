@@ -1737,6 +1737,7 @@ std::string tipFor(App::UiControl::Type t, bool es) {
     case T::Redo: return es ? "Rehacer  (Ctrl+Shift+Z)" : "Redo  (Ctrl+Shift+Z)";
     case T::Magnet: return es ? "Imán: alinear con bordes, centro y otros widgets" : "Magnet: snap to edges, centre and widgets";
     case T::Grid: return es ? "Cuadrícula" : "Grid";
+    case T::CleanView: return es ? "Vista previa limpia  (Tab)" : "Clean preview  (Tab)";
     case T::Help: return es ? "Ajustes y atajos" : "Settings and shortcuts";
     case T::Collapse: return es ? "Minimizar / expandir" : "Fold / unfold";
     case T::Saves: return es ? "Escenas, reglas y perfiles" : "Scenes, rules and profiles";
@@ -1771,6 +1772,13 @@ void App::layoutUi(const EditSurface& e) {
   m_uiOutput = e.output;
   if (m_wallPatchPicking) return;
   const float W = static_cast<float>(e.w), H = static_cast<float>(e.h);
+  if (cleanPreview()) {
+    if (m_cleanPreview) {
+      const float pw = 166, ph = 34;
+      m_ui.push_back({UiControl::CleanView, {W - pw - 18, H - ph - 18, pw, ph}, -1, "restore"});
+    }
+    return;
+  }
   const TextStyle chipText{.family = "Space Grotesk", .size = 13, .weight = 600};
 
   // ── toolbar: a row (automatic, or placed by hand) or a column against a side ──
@@ -1789,7 +1797,8 @@ void App::layoutUi(const EditSurface& e) {
   std::vector<Item> items = {{UiControl::Plus, kBtn, ""},   {UiControl::Panel, kSep, "sep"},
                              {UiControl::Undo, kBtn, ""},   {UiControl::Redo, kBtn, ""},
                              {UiControl::Panel, kSep, "sep"}, {UiControl::Magnet, kBtn, ""},
-                             {UiControl::Grid, kBtn, ""},   {UiControl::Panel, kSep, "sep"},
+                             {UiControl::Grid, kBtn, ""},   {UiControl::CleanView, kBtn, ""},
+                             {UiControl::Panel, kSep, "sep"},
                              {UiControl::Saves, vertical || W < 560 ? kBtn : 104.0F, ""},  {UiControl::Walls, kBtn, ""},  {UiControl::Layers, kBtn, ""},
                              {UiControl::Paint, kBtn, ""},  {UiControl::Panel, kSep, "sep"}};
   // a chip per widget while they fit on a row (the Layers panel lists them all)
@@ -1921,31 +1930,67 @@ void App::layoutUi(const EditSurface& e) {
           break;
         }
     }
+    // Compact exact geometry & 1-click alignment section for non-fullscreen widgets
+    if (!w->impl->fullscreen() && !w->cfg.locked) {
+      PropSpec gh;
+      gh.kind = PropSpec::Header;
+      gh.key = "_geom_hdr";
+      gh.labelEn = "Geometry";
+      gh.labelEs = "Geometría";
+      m_inspSchema.push_back(gh);
+      PropSpec xywh;
+      xywh.kind = PropSpec::Action;
+      xywh.key = "_geom_xywh";
+      m_inspSchema.push_back(xywh);
+      PropSpec al;
+      al.kind = PropSpec::Action;
+      al.key = "_geom_align";
+      m_inspSchema.push_back(al);
+    }
     const auto& schema = m_inspSchema;
+    auto panelWFor = [&](const std::string& name, float defW, float minW, float maxW) {
+      if (auto it = m_panelSize.find(name); it != m_panelSize.end() && it->second.first > 0)
+        return std::clamp(it->second.first, minW, std::max(minW, maxW));
+      return defW;
+    };
+    auto panelHLimFor = [&](const std::string& name, float defMax, float minH, float maxH) {
+      if (auto it = m_panelSize.find(name); it != m_panelSize.end() && it->second.second > 0)
+        return std::clamp(it->second.second, minH, std::max(minH, maxH));
+      return defMax;
+    };
+    const float inspW = panelWFor("inspector", kPanelW, 260, std::min(560.0F, W - 24));
     // the rows start 6 px under the title (drawUi and the controls below):
-    // that and as much under the last row count too, or the last row (an
-    // effect's "+ Add effect", in every inspector) stays a few px under the
-    // footer, never wholly visible, and so never clickable, however far it scrolls
+    // that and as much under the last row count too, or the last row stays
+    // a few px under the footer, never wholly visible, and so never clickable
     float contentH = kHeadH + kFootH + 12;
-    for (const auto& p : schema) contentH += p.kind == PropSpec::Color ? kColorRowH : kRowH;
+    bool secFolded = false;
+    for (const auto& p : schema) {
+      if (p.kind == PropSpec::Header) {
+        secFolded = m_foldedSections.contains(w->cfg.type + ":" + p.labelEn);
+        contentH += kRowH;
+        continue;
+      }
+      if (secFolded) continue;
+      contentH += p.kind == PropSpec::Color ? kColorRowH : kRowH;
+    }
     const float top = m_areaTop;
-    const float maxH = m_areaBottom - top;
+    const float maxH = panelHLimFor("inspector", m_areaBottom - top, 180, m_areaBottom - top);
     const bool folded = m_collapsed.count("inspector") > 0;  // only the title shows
     const float panelH = folded ? kHeadH + 6 : std::min(contentH, maxH);
     const float placeH = std::min(contentH, maxH);  // placed as if open, so folding does not move it
     if (!folded) m_inspScroll = std::clamp(m_inspScroll, 0.0F, std::max(0.0F, contentH - placeH));
     float px, py;
     if (w->impl->fullscreen()) {  // a frame owns the screen: dock at the right
-      px = W - kPanelW - 24;
+      px = W - inspW - 24;
       py = top;
     } else {
       // beside what is seen (turned, warped or pinned), never over it
       const Box vb = visualBox(w->cfg);
       px = static_cast<float>(vb.x + vb.w) + 16;
-      if (px + kPanelW > W - 12) px = static_cast<float>(vb.x) - 16 - kPanelW;
-      if (px < 12) px = W - kPanelW - 16;
+      if (px + inspW > W - 12) px = static_cast<float>(vb.x) - 16 - inspW;
+      if (px < 12) px = W - inspW - 16;
       // never over the toolbar standing as a column at a side
-      px = std::clamp(px, m_areaLeft, std::max(m_areaLeft, m_areaRight - kPanelW));
+      px = std::clamp(px, m_areaLeft, std::max(m_areaLeft, m_areaRight - inspW));
       const bool clone = w->cfg.type == "shape" && w->cfg.options["fill"].value_or(std::string()) == "wallpaper_clone";
       py = clone ? top : std::clamp(static_cast<float>(vb.y), top, std::max(top, m_areaBottom - placeH));
       if (handPlaced(w->cfg)) {
@@ -1953,27 +1998,37 @@ void App::layoutUi(const EditSurface& e) {
         const double* hp = handlePoints(w->cfg);
         auto covers = [&](float x0) {
           for (int i = 0; i < handleCount(w->cfg); ++i)
-            if (hp[2 * i] > x0 - 20 && hp[2 * i] < x0 + kPanelW + 20 && hp[2 * i + 1] > py - 20 && hp[2 * i + 1] < py + placeH + 20)
+            if (hp[2 * i] > x0 - 20 && hp[2 * i] < x0 + inspW + 20 && hp[2 * i + 1] > py - 20 && hp[2 * i + 1] < py + placeH + 20)
               return true;
           return false;
         };
-        if (covers(px)) px = (vb.x + vb.w / 2.0F > W / 2) ? 16 : W - kPanelW - 16;
+        if (covers(px)) px = (vb.x + vb.w / 2.0F > W / 2) ? 16 : W - inspW - 16;
       }
     }
     if (auto it = m_panelPos.find("inspector"); it != m_panelPos.end()) {  // where the user put it
-      px = std::clamp(it->second.first, 0.0F, W - kPanelW);
+      px = std::clamp(it->second.first, 0.0F, std::max(0.0F, W - inspW));
       py = std::clamp(it->second.second, 0.0F, std::max(0.0F, H - panelH));  // folded, it may sit low
     }
-    m_ui.push_back({UiControl::Panel, {px, py, kPanelW, panelH}, -1, "inspector"});
-    m_ui.push_back({UiControl::PanelGrab, {px, py, kPanelW, kHeadH}, -1, "inspector"});  // drag by the title
-    m_ui.push_back({UiControl::Collapse, {px + kPanelW - 58, py + 11, 24, 24}, -1, "inspector"});
+    m_ui.push_back({UiControl::Panel, {px, py, inspW, panelH}, -1, "inspector"});
+    m_ui.push_back({UiControl::PanelGrab, {px, py, inspW, kHeadH}, -1, "inspector"});  // drag by the title
+    m_ui.push_back({UiControl::Collapse, {px + inspW - 58, py + 11, 24, 24}, -1, "inspector"});
     if (!folded) {
       float y = py + kHeadH - m_inspScroll + 6;  // same origin as drawUi
       auto visible = [&](const Rect& r) { return r.y >= py + kHeadH - 2 && r.y + r.h <= py + panelH - kFootH + 2; };
-      const float cx = px + kLabelW + 14, cw = kPanelW - kLabelW - 28;
+      const float cx = px + kLabelW + 14, cw = inspW - kLabelW - 28;
+      bool rowFolded = false;
       for (size_t i = 0; i < schema.size(); ++i) {
         const auto& p = schema[i];
         const int idx = static_cast<int>(i);
+        if (p.kind == PropSpec::Header) {
+          const std::string sk = w->cfg.type + ":" + p.labelEn;
+          rowFolded = m_foldedSections.contains(sk);
+          Rect hr{px + 10, y + 2, inspW - 20, kRowH - 4};
+          if (visible(hr)) m_ui.push_back({UiControl::SectionToggle, hr, idx, sk});
+          y += kRowH;
+          continue;
+        }
+        if (rowFolded) continue;
         if (p.kind == PropSpec::Enum) {
           Rect prev{cx, y + 4, 24, 22}, next{cx + cw - 24, y + 4, 24, 22};
           if (visible(prev)) {
@@ -1989,10 +2044,12 @@ void App::layoutUi(const EditSurface& e) {
           y += kRowH;
         } else if (p.kind == PropSpec::Number) {
           Rect sr{cx, y + 5, cw - 46, 20};
+          Rect nr{cx + cw - 44, y + 3, 44, 24};
           const bool locked = depthLocked() && std::string_view(p.key) == "depth_level";
-          if (visible(sr) && !locked) m_ui.push_back({UiControl::Slider, sr, idx});
-          y += kRowH;
-        } else if (p.kind == PropSpec::Header) {
+          if (visible(sr) && !locked) {
+            m_ui.push_back({UiControl::Slider, sr, idx});
+            m_ui.push_back({UiControl::NumberEdit, nr, idx, p.key});
+          }
           y += kRowH;
         } else if (p.kind == PropSpec::Element) {
           Rect show{cx + cw - 38, y + 5, 38, 20};
@@ -2013,12 +2070,28 @@ void App::layoutUi(const EditSurface& e) {
           Rect f{cx, y + 3, cw, 24};
           if (visible(f)) m_ui.push_back({UiControl::TextField, f, idx});
           y += kRowH;
+        } else if (p.kind == PropSpec::Action && p.key == "_geom_xywh") {
+          const float bw = (inspW - 32 - 18) / 4;
+          const char* keys[4] = {"_x", "_y", "_w", "_h"};
+          for (int k = 0; k < 4; ++k) {
+            Rect r{px + 16 + k * (bw + 6), y + 3, bw, 24};
+            if (visible(r)) m_ui.push_back({UiControl::NumberEdit, r, idx, keys[k]});
+          }
+          y += kRowH;
+        } else if (p.kind == PropSpec::Action && p.key == "_geom_align") {
+          const float bw = (inspW - 32 - 25) / 6;
+          const char* modes[6] = {"left", "center_h", "right", "top", "center_v", "bottom"};
+          for (int k = 0; k < 6; ++k) {
+            Rect r{px + 16 + k * (bw + 5), y + 3, bw, 24};
+            if (visible(r)) m_ui.push_back({UiControl::AlignBtn, r, idx, modes[k]});
+          }
+          y += kRowH;
         } else if (p.kind == PropSpec::Action && p.key.starts_with("_remove:")) {
-          Rect r{px + kPanelW - 16 - 76, y + 3, 76, 24};  // the name, then "Remove" at the end
+          Rect r{px + inspW - 16 - 76, y + 3, 76, 24};  // the name, then "Remove" at the end
           if (visible(r)) m_ui.push_back({UiControl::Action, r, idx});
           y += kRowH;
         } else if (p.kind == PropSpec::Action) {
-          Rect r{px + 16, y + 3, kPanelW - 32, 24};
+          Rect r{px + 16, y + 3, inspW - 32, 24};
           if (visible(r)) {
             if (p.options.size() == 2) {  // two buttons side by side
               const float half = (r.w - 8) / 2;
@@ -2030,13 +2103,13 @@ void App::layoutUi(const EditSurface& e) {
           }
           y += kRowH;
         } else if (p.kind == PropSpec::File) {
-          Rect x{px + kPanelW - 16 - 24, y + 3, 24, 24};
+          Rect x{px + inspW - 16 - 24, y + 3, 24, 24};
           if (p.def >= 0 && visible(x)) m_ui.push_back({UiControl::FileRemove, x, idx});
           y += kRowH;
         } else {
           const auto& sw = p.options.empty() ? colorSwatches() : p.options;
           const size_t slots = sw.size() + 1;  // the swatches, then the picker
-          const float size = 20, gap = (kPanelW - 28 - slots * size) / (slots - 1);
+          const float size = 20, gap = (inspW - 28 - slots * size) / (slots - 1);
           for (size_t k = 0; k < sw.size(); ++k) {
             Rect r{px + 14 + k * (size + gap), y + 26, size, size};
             if (visible(r)) m_ui.push_back({UiControl::Swatch, r, idx, sw[k]});
@@ -2047,11 +2120,27 @@ void App::layoutUi(const EditSurface& e) {
         }
       }
       const float fy = py + panelH - kFootH + 8;
-      m_ui.push_back({UiControl::Duplicate, {px + 14, fy, (kPanelW - 38) / 2, 30}});
-      m_ui.push_back({UiControl::Delete, {px + 24 + (kPanelW - 38) / 2, fy, (kPanelW - 38) / 2, 30}});
-      addScrollBar("inspector", {px + kPanelW - 8, py + kHeadH + 4, 5, panelH - kHeadH - kFootH - 8}, contentH - kHeadH - kFootH,
+      m_ui.push_back({UiControl::Duplicate, {px + 14, fy, (inspW - 38) / 2, 30}});
+      m_ui.push_back({UiControl::Delete, {px + 24 + (inspW - 38) / 2, fy, (inspW - 38) / 2, 30}});
+      addScrollBar("inspector", {px + inspW - 8, py + kHeadH + 4, 5, panelH - kHeadH - kFootH - 8}, contentH - kHeadH - kFootH,
                    placeH - kHeadH - kFootH, m_inspScroll);
+      // resize handles: right edge (1), bottom edge (2), corner (3)
+      m_ui.push_back({UiControl::PanelResize, {px + inspW - 6, py + kHeadH, 8, std::max(0.0F, panelH - kHeadH - 14)}, 1, "inspector"});
+      m_ui.push_back({UiControl::PanelResize, {px + 14, py + panelH - 6, std::max(0.0F, inspW - 28), 8}, 2, "inspector"});
+      m_ui.push_back({UiControl::PanelResize, {px + inspW - 14, py + panelH - 14, 16, 16}, 3, "inspector"});
     }
+  }
+
+  // ── floating alignment bar when multiple widgets are selected ──
+  if (multiSelected() && !m_paintMode) {
+    const char* modes[8] = {"left", "hcenter", "right", "top", "vcenter", "bottom", "same_w", "same_h"};
+    const float bw = 42, gap = 5, padX = 10;
+    const float aw = 8 * bw + 7 * gap + 2 * padX, ah = 36;
+    const float ax = std::clamp((W - aw) / 2, 12.0F, std::max(12.0F, W - aw - 12));
+    const float ay = m_barBelow ? std::max(14.0F, m_barY - ah - 10) : m_areaTop;
+    m_ui.push_back({UiControl::Panel, {ax, ay, aw, ah}, -1, "alignbar"});
+    for (int k = 0; k < 8; ++k)
+      m_ui.push_back({UiControl::AlignBtn, {ax + padX + k * (bw + gap), ay + 6, bw, 24}, -1, modes[k]});
   }
 
   // ── layers panel (docked left, or right of the inspector's side) ──
@@ -2059,7 +2148,13 @@ void App::layoutUi(const EditSurface& e) {
     const auto rows = layerItems(e.output);
     const float top = m_areaTop;
     const int n = static_cast<int>(rows.size());
-    m_layerRows = std::max(3, static_cast<int>((m_areaBottom - top - kLayersHead - kLayersFoot - 8) / kLayerPitch));
+    float layW = kLayersW;
+    float layMaxH = m_areaBottom - top;
+    if (auto it = m_panelSize.find("layers"); it != m_panelSize.end()) {
+      if (it->second.first > 0) layW = std::clamp(it->second.first, 240.0F, std::min(520.0F, W - 24));
+      if (it->second.second > 0) layMaxH = std::clamp(it->second.second, 180.0F, m_areaBottom - top);
+    }
+    m_layerRows = std::max(3, static_cast<int>((layMaxH - kLayersHead - kLayersFoot - 8) / kLayerPitch));
     m_layersScroll = std::clamp(m_layersScroll, 0, std::max(0, n - m_layerRows));
     const int shown = std::min(m_layerRows, n - m_layersScroll);
     const bool folded = m_collapsed.count("layers") > 0;
@@ -2067,33 +2162,36 @@ void App::layoutUi(const EditSurface& e) {
                             : kLayersHead + std::max(1, shown) * kLayerPitch + 8 + kLayersFoot + (m_layersScroll + shown < n ? 18.0F : 0.0F);
     float px = 24, py = top;
     for (const UiControl& c : m_ui)
-      if (c.type == UiControl::Panel && c.value == "inspector" && c.r.x < px + kLayersW && px < c.r.x + c.r.w)
-        px = W - kLayersW - 24;
+      if (c.type == UiControl::Panel && c.value == "inspector" && c.r.x < px + layW && px < c.r.x + c.r.w)
+        px = W - layW - 24;
     if (auto it = m_panelPos.find("layers"); it != m_panelPos.end()) {
-      px = std::clamp(it->second.first, 0.0F, W - kLayersW);
+      px = std::clamp(it->second.first, 0.0F, std::max(0.0F, W - layW));
       py = std::clamp(it->second.second, 0.0F, std::max(0.0F, H - ph));
     }
-    m_ui.push_back({UiControl::Panel, {px, py, kLayersW, ph}, -1, "layers"});
-    m_ui.push_back({UiControl::PanelGrab, {px, py, kLayersW, kLayersHead}, -1, "layers"});
-    m_ui.push_back({UiControl::Collapse, {px + kLayersW - 58, py + 13, 24, 24}, -1, "layers"});
+    m_ui.push_back({UiControl::Panel, {px, py, layW, ph}, -1, "layers"});
+    m_ui.push_back({UiControl::PanelGrab, {px, py, layW, kLayersHead}, -1, "layers"});
+    m_ui.push_back({UiControl::Collapse, {px + layW - 58, py + 13, 24, 24}, -1, "layers"});
     if (!folded) {
       float y = py + kLayersHead;
       for (int k = 0; k < shown; ++k) {
         const int i = m_layersScroll + k;
         const LayerItem& it = rows[static_cast<size_t>(i)];
         const std::string key = it.w ? "w:" + it.w->cfg.id : "g:" + it.group;
-        const Rect row{px + 8, y, kLayersW - 16, kLayerRowH};
+        const Rect row{px + 8, y, layW - 16, kLayerRowH};
         m_ui.push_back({UiControl::LayerRow, row, i, key});
         if (!it.w) m_ui.push_back({UiControl::LayerFold, {row.x + 2, row.y + 4, 24, 24}, i, key});
         m_ui.push_back({UiControl::LayerEye, {row.x + row.w - 56, row.y + 4, 24, 24}, i, key});
         m_ui.push_back({UiControl::LayerLock, {row.x + row.w - 28, row.y + 4, 24, 24}, i, key});
         y += kLayerPitch;
       }
-      const float fy = py + ph - kLayersFoot + 8, bw = (kLayersW - 28 - 18) / 4;
+      const float fy = py + ph - kLayersFoot + 8, bw = (layW - 28 - 18) / 4;
       const UiControl::Type foot[] = {UiControl::LayerGroup, UiControl::LayerUngroup, UiControl::LayerUp, UiControl::LayerDown};
       for (int k = 0; k < 4; ++k) m_ui.push_back({foot[k], {px + 14 + k * (bw + 6), fy, bw, 32}});
-      addScrollBar("layers", {px + kLayersW - 7, py + kLayersHead, 5, std::max(1, shown) * kLayerPitch - 2}, static_cast<float>(n),
+      addScrollBar("layers", {px + layW - 7, py + kLayersHead, 5, std::max(1, shown) * kLayerPitch - 2}, static_cast<float>(n),
                    static_cast<float>(m_layerRows), static_cast<float>(m_layersScroll));
+      m_ui.push_back({UiControl::PanelResize, {px + layW - 6, py + kLayersHead, 8, std::max(0.0F, ph - kLayersHead - 14)}, 1, "layers"});
+      m_ui.push_back({UiControl::PanelResize, {px + 14, py + ph - 6, std::max(0.0F, layW - 28), 8}, 2, "layers"});
+      m_ui.push_back({UiControl::PanelResize, {px + layW - 14, py + ph - 14, 16, 16}, 3, "layers"});
     }
   }
 
@@ -2723,6 +2821,57 @@ bool App::uiPress(int index, double x) {
   if (c.type != UiControl::SaveDelete) m_confirmDelete.clear();
   if (c.type != UiControl::PaintClear) m_confirmClear = false;
   switch (c.type) {
+    case UiControl::CleanView:
+      m_cleanPreview = !m_cleanPreview;
+      markEditDirty();
+      return true;
+    case UiControl::PanelResize: {
+      const double now = nowSeconds();
+      if (now - m_panelResizeClickAt < 0.35 && m_panelResizeName == c.value) {
+        m_panelSize.erase(c.value);
+        m_panelResizeClickAt = 0;
+        savePanelPlaces();
+        markEditDirty();
+        return true;
+      }
+      m_panelResizeClickAt = now;
+      m_panelResizeName = c.value;
+      m_panelResizeEdge = c.prop;
+      m_pressX = m_px;
+      m_pressY = m_py;
+      m_panelResizeW = kPanelW;
+      m_panelResizeH = 420;
+      for (const UiControl& p : m_ui)
+        if (p.type == UiControl::Panel && p.value == c.value) {
+          m_panelResizeW = p.r.w;
+          m_panelResizeH = p.r.h;
+          break;
+        }
+      m_drag = Drag::PanelResize;
+      setCursor(c.prop == 1 ? "ew-resize" : c.prop == 2 ? "ns-resize" : "nwse-resize");
+      return true;
+    }
+    case UiControl::SectionToggle:
+      if (!m_foldedSections.erase(c.value)) m_foldedSections.insert(c.value);
+      markEditDirty();
+      return true;
+    case UiControl::NumberEdit:
+      if (w) {
+        commitNumEdit();
+        m_numEditFor = w->cfg.id;
+        m_numEditKey = c.value;
+        if (c.value == "_x") m_numEditText = std::to_string(w->cfg.x);
+        else if (c.value == "_y") m_numEditText = std::to_string(w->cfg.y);
+        else if (c.value == "_w") m_numEditText = std::to_string(w->cfg.width);
+        else if (c.value == "_h") m_numEditText = std::to_string(w->cfg.height);
+        else if (c.prop >= 0 && c.prop < static_cast<int>(m_inspSchema.size()))
+          m_numEditText = valueText(w->cfg.options, m_inspSchema[static_cast<size_t>(c.prop)]);
+        markEditDirty();
+      }
+      return true;
+    case UiControl::AlignBtn:
+      alignWidgets(c.value);
+      return true;
     case UiControl::Paint:
       if (!depthLocked()) setPaintMode(!m_paintMode);  // no depth to paint under a scene wallpaper
       return true;
@@ -3875,8 +4024,16 @@ void App::drawUi(EditSurface& e) {
       }
       case UiControl::Magnet:
       case UiControl::Grid:
+      case UiControl::CleanView:
+        if (c.value == "restore") {
+          cv.roundRect(c.r.x, c.r.y, c.r.w, c.r.h, c.r.h / 2, hot ? withAlphaC(accent, 0.35F) : plate, 1, withAlphaC(accent, 0.7F));
+          icon(cv, "eye", c.r.x + 17, cy, accent);
+          cv.text(es ? "Volver al editor" : "Back to editor", strong, c.r.x + 30, cy - 9, ink);
+          break;
+        }
+        [[fallthrough]];
       case UiControl::Saves:
-        if (c.r.w > c.r.h) {
+        if (c.type == UiControl::Saves && c.r.w > c.r.h) {
           cv.roundRect(c.r.x, c.r.y, c.r.w, c.r.h, c.r.h / 2, m_savesOpen ? withAlphaC(accent, 0.22F) : (hot ? raised : Color{0, 0, 0, 0}));
           icon(cv, "scene", c.r.x + 18, cy, m_savesOpen ? accent : ink);
           cv.text(es ? "Escenas" : "Scenes", strong, c.r.x + 34, cy - 9, ink);
@@ -3890,6 +4047,7 @@ void App::drawUi(EditSurface& e) {
         const bool on = c.type == UiControl::Walls ? m_wallsOpen
                         : c.type == UiControl::Magnet ? m_snapOn
                         : c.type == UiControl::Grid ? m_gridOn
+                        : c.type == UiControl::CleanView ? m_cleanPreview
                         : c.type == UiControl::Help ? m_helpOpen
                         : c.type == UiControl::Saves ? m_savesOpen
                         : c.type == UiControl::Layers ? m_layersOpen
@@ -3900,6 +4058,7 @@ void App::drawUi(EditSurface& e) {
         icon(cv,
              c.type == UiControl::Magnet ? "magnet"
              : c.type == UiControl::Grid ? "grid"
+             : c.type == UiControl::CleanView ? "eye"
              : c.type == UiControl::Help ? "help"
              : c.type == UiControl::Saves ? "scene"
              : c.type == UiControl::Walls ? "image"
@@ -3935,6 +4094,35 @@ void App::drawUi(EditSurface& e) {
     if (hot && !tipFor(c.type, es).empty()) tipCtl = &c;
   }
 
+  // ── rubber-band selection box ──
+  if (m_drag == Drag::BoxSelect) {
+    const float x0 = static_cast<float>(std::min(m_boxX0, m_boxX1)), y0 = static_cast<float>(std::min(m_boxY0, m_boxY1));
+    const float bw = static_cast<float>(std::abs(m_boxX1 - m_boxX0)), bh = static_cast<float>(std::abs(m_boxY1 - m_boxY0));
+    if (bw >= 2 || bh >= 2)
+      cv.roundRect(x0, y0, bw, bh, 4, withAlphaC(accent, 0.14F), 1.5F, withAlphaC(accent, 0.85F));
+  }
+
+  // ── floating alignment bar (multi-selection) ──
+  for (const UiControl& c : m_ui)
+    if (c.type == UiControl::Panel && c.value == "alignbar") plateAt(c.r, 12);
+  auto alignLabel = [&](const std::string& mode) -> std::string {
+    if (mode == "left") return es ? "Izq" : "Left";
+    if (mode == "hcenter" || mode == "center_h") return es ? "C.H" : "MidH";
+    if (mode == "right") return es ? "Der" : "Rgt";
+    if (mode == "top") return es ? "Arr" : "Top";
+    if (mode == "vcenter" || mode == "center_v") return es ? "C.V" : "MidV";
+    if (mode == "bottom") return es ? "Aba" : "Bot";
+    if (mode == "same_w") return es ? "=An" : "=W";
+    if (mode == "same_h") return es ? "=Al" : "=H";
+    return mode;
+  };
+  for (const UiControl& c : m_ui)
+    if (c.type == UiControl::AlignBtn && c.prop < 0) {
+      const bool hot = hovered(c);
+      cv.roundRect(c.r.x, c.r.y, c.r.w, c.r.h, 7, hot ? withAlphaC(accent, 0.28F) : raised, 1, hot ? accent : line);
+      fitCentered(alignLabel(c.value), mono, c.r.x + 2, c.r.y + c.r.h / 2, c.r.w - 4, hot ? ink : dim);
+    }
+
   // ── inspector ──
   Widget* w = m_selected;
   const UiControl* panel = nullptr;
@@ -3952,10 +4140,24 @@ void App::drawUi(EditSurface& e) {
 
       const auto& schema = m_inspSchema;
       float y = P.y + kHeadH - m_inspScroll + 6;
-      const float cx = P.x + kLabelW + 14, cw = kPanelW - kLabelW - 28;
+      const float cx = P.x + kLabelW + 14, cw = P.w - kLabelW - 28;
       const float top = P.y + kHeadH, bottom = P.y + P.h - kFootH + 2;
       cv.clip(P.x, top + 2, P.w, bottom - top - 4);
+      bool secFolded = false;
       for (const auto& p : schema) {
+        if (p.kind == PropSpec::Header) {
+          secFolded = m_foldedSections.contains(w->cfg.type + ":" + p.labelEn);
+          if (y + kRowH >= top && y <= bottom) {
+            cv.segment(P.x + 14, y + 4, P.x + P.w - 14, y + 4, 1, line, false);
+            const float ax = P.x + 20, ay = y + 17;
+            if (!secFolded) cv.triangle(ax - 4, ay - 2, ax + 4, ay - 2, ax, ay + 3, dim);
+            else cv.triangle(ax - 2, ay - 4, ax - 2, ay + 4, ax + 3, ay, accent);
+            cv.text(es ? p.labelEs : p.labelEn, strong, P.x + 30, y + 10, withAlphaC(ink, 0.9F));
+          }
+          y += kRowH;
+          continue;
+        }
+        if (secFolded) continue;
         const float rowH = p.kind == PropSpec::Color ? kColorRowH : kRowH;
         if (y + rowH >= top && y <= bottom) {
           const bool locked = depthLocked() && (std::string_view(p.key) == "depth" || std::string_view(p.key) == "depth_level");
@@ -3967,10 +4169,7 @@ void App::drawUi(EditSurface& e) {
                     locked ? withAlphaC(dim, 0.5F) : (p.indent ? withAlphaC(dim, 0.85F) : dim));
           }
           const std::string v = plainLabel ? valueText(w->cfg.options, p) : std::string();
-          if (p.kind == PropSpec::Header) {
-            cv.segment(P.x + 14, y + 4, P.x + P.w - 14, y + 4, 1, line, false);
-            cv.text(es ? p.labelEs : p.labelEn, strong, P.x + 16, y + 10, withAlphaC(ink, 0.9F));
-          } else if (p.kind == PropSpec::Element) {
+          if (p.kind == PropSpec::Element) {
             // ▸ name ............ ↑ ↓ [on]
             const bool open = m_elExpanded == p.key;
             bool shown = true;
@@ -4039,15 +4238,41 @@ void App::drawUi(EditSurface& e) {
             cv.roundRect(cx, y + 13, static_cast<float>(sw * t), 4, 2, accent);
             cv.circle(cx + static_cast<float>(sw * t), y + 15, 7, ink, 2, accent);
             // a depth plane of 0 means "[general] depth_threshold"
-          const bool autoPlane = std::string_view(p.key) == "depth_level" && numberOf(w->cfg.options, p) == 0;
-          cv.text(autoPlane ? std::string("auto") : v, mono, cx + sw + 10, y + 7, autoPlane ? dim : ink);
+            const bool typing = m_numEditFor == w->cfg.id && m_numEditKey == p.key;
+            const bool autoPlane = !typing && std::string_view(p.key) == "depth_level" && numberOf(w->cfg.options, p) == 0;
+            const std::string shown = typing ? m_numEditText + "|" : (autoPlane ? std::string("auto") : v);
+            if (typing) cv.roundRect(cx + sw + 4, y + 3, 44, 24, 6, Color{0, 0, 0, 0.35F}, 1.3F, accent);
+            cv.text(shown, mono, cx + sw + 8, y + 7, typing ? ink : (autoPlane ? dim : ink));
+          } else if (p.kind == PropSpec::Action && p.key == "_geom_xywh") {
+            const float bw = (P.w - 32 - 18) / 4;
+            const char* keys[4] = {"_x", "_y", "_w", "_h"};
+            const char* lbls[4] = {"X", "Y", "W", "H"};
+            const int vals[4] = {w->cfg.x, w->cfg.y, w->cfg.width, w->cfg.height};
+            for (int k = 0; k < 4; ++k) {
+              const float bx = P.x + 16 + k * (bw + 6);
+              const bool typing = m_numEditFor == w->cfg.id && m_numEditKey == keys[k];
+              cv.roundRect(bx, y + 3, bw, 24, 7, typing ? Color{0, 0, 0, 0.35F} : raised, typing ? 1.3F : 1, typing ? accent : line);
+              const std::string txt = typing ? m_numEditText + "|" : std::format("{}:{}", lbls[k], vals[k]);
+              fitCentered(txt, mono, bx + 2, y + 15, bw - 4, typing ? ink : dim);
+            }
+          } else if (p.kind == PropSpec::Action && p.key == "_geom_align") {
+            const float bw = (P.w - 32 - 25) / 6;
+            const char* modes[6] = {"left", "center_h", "right", "top", "center_v", "bottom"};
+            for (int k = 0; k < 6; ++k) {
+              const float bx = P.x + 16 + k * (bw + 5);
+              bool hot = false;
+              for (const UiControl& c : m_ui)
+                if (c.type == UiControl::AlignBtn && c.value == modes[k] && c.prop >= 0) hot = hovered(c);
+              cv.roundRect(bx, y + 3, bw, 24, 7, hot ? withAlphaC(accent, 0.25F) : raised, 1, hot ? accent : line);
+              fitCentered(alignLabel(modes[k]), mono, bx + 2, y + 15, bw - 4, hot ? ink : dim);
+            }
           } else if (p.kind == PropSpec::Action && p.key.starts_with("_remove:")) {
             // an effect (or particles) that is on: its name, and a button that takes it away
             const int idx = static_cast<int>(&p - &schema[0]);
             bool hot = false;
             for (const UiControl& c : m_ui)
               if (c.type == UiControl::Action && c.prop == idx) hot = hovered(c);
-            const float bx = P.x + kPanelW - 16 - 76;
+            const float bx = P.x + P.w - 16 - 76;
             fitText(es ? p.labelEs : p.labelEn, strong, P.x + 16, y + 6, bx - P.x - 24, ink);
             cv.roundRect(bx, y + 3, 76, 24, 8, hot ? Color{0.9F, 0.25F, 0.2F, 0.3F} : raised, 1, line);
             const std::string t = es ? "Quitar" : "Remove";
@@ -4062,7 +4287,7 @@ void App::drawUi(EditSurface& e) {
                                  (fetch && (m_depthGen.downloading() || m_depthGen.computing())) ||
                                  (vdepth && m_depthGen.videoComputing());
             const size_t n = p.options.size() == 2 ? 2 : 1;
-            const float bw = n == 2 ? (kPanelW - 40) / 2 : kPanelW - 32;
+            const float bw = n == 2 ? (P.w - 40) / 2 : P.w - 32;
             for (size_t k = 0; k < n; ++k) {
               const float bx = P.x + 16 + k * (bw + 8);
               const std::string value = n == 2 ? p.options[k] : std::string();
@@ -4104,7 +4329,7 @@ void App::drawUi(EditSurface& e) {
             const bool entry = p.def >= 0;
             const float lx = P.x + 22;
             if (entry) cv.circle(P.x + 18, y + 15, 2, withAlphaC(accent, 0.8F));
-            fitText(es ? p.labelEs : p.labelEn, label, entry ? lx + 4 : P.x + 16, y + 6, kPanelW - (entry ? 70 : 32),
+            fitText(es ? p.labelEs : p.labelEn, label, entry ? lx + 4 : P.x + 16, y + 6, P.w - (entry ? 70 : 32),
                     entry ? withAlphaC(ink, 0.85F) : withAlphaC(dim, 0.8F));
             if (entry)
               for (const UiControl& c : m_ui)
@@ -4117,7 +4342,7 @@ void App::drawUi(EditSurface& e) {
           } else {
             const auto& sws = p.options.empty() ? colorSwatches() : p.options;
             const size_t slots = sws.size() + 1;
-            const float size = 20, gap = (kPanelW - 28 - slots * size) / (slots - 1);
+            const float size = 20, gap = (P.w - 28 - slots * size) / (slots - 1);
             bool listed = false;
             for (size_t k = 0; k < sws.size(); ++k) {
               const float sx = P.x + 14 + k * (size + gap), sy = y + 26;
@@ -4906,6 +5131,14 @@ void App::drawUi(EditSurface& e) {
     const float bw = active ? 6 : 4, bx = s.track.x + s.track.w / 2 - bw / 2;
     cv.roundRect(bx, s.track.y, bw, s.track.h, bw / 2, withAlphaC(ink, active ? 0.10F : 0.05F));
     cv.roundRect(bx, ty, bw, th, bw / 2, active ? withAlphaC(accent, 0.9F) : withAlphaC(ink, 0.32F));
+  }
+  for (const UiControl& c : m_ui) {
+    if (c.type != UiControl::PanelResize || c.prop != 3) continue;
+    const bool hot = hovered(c) || (m_drag == Drag::PanelResize && m_panelResizeName == c.value);
+    const Color gc = hot ? accent : withAlphaC(ink, 0.32F);
+    const float x1 = c.r.x + c.r.w - 5, y1 = c.r.y + c.r.h - 5;
+    cv.segment(x1 - 8, y1, x1, y1 - 8, 1.4F, gc);
+    cv.segment(x1 - 4, y1, x1, y1 - 4, 1.4F, gc);
   }
 
   // ── fold buttons: a chevron up folds the panel to its title, down unfolds it ──

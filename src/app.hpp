@@ -335,7 +335,8 @@ public:
                 PaintSize, PaintSmart, PaintUndo, PaintClear, PaintSelect, PaintZoomIn, PaintZoomOut, PaintZoomReset, PaintTarget, Walls, WallTab, WallItem,
                 ElemExpand, ElemShow, ElemUp, ElemDown, FontPick, FontItem, FontClose, TextField, ScrollBar, PanelGrab, Language, Perf, Collapse, Action, FileRemove,
                 ColorMore, ColorClose, ColorSV, ColorHue, ColorHex, ColorDrop, ColorPreset, Layers, LayerRow, LayerEye,
-                LayerLock, LayerFold, LayerGroup, LayerUngroup, LayerUp, LayerDown, AddPick } type = Panel;
+                LayerLock, LayerFold, LayerGroup, LayerUngroup, LayerUp, LayerDown, AddPick,
+                CleanView, PanelResize, SectionToggle, NumberEdit, AlignBtn } type = Panel;
     Rect r;       // output coordinates
     int prop = -1;
     std::string value{};  // swatch colour / gallery type
@@ -532,7 +533,7 @@ private:
   EditSurface* m_pointerEdit = nullptr;  // editor surface under the pointer
   Widget* m_pointerWidget = nullptr;     // widget hovered / being dragged
   double m_px = 0, m_py = 0;             // pointer, output coordinates
-  enum class Drag { None, Move, Resize, Slider, Rotate, Panel, Pin, Layer, GroupResize, GroupRotate, Scroll } m_drag = Drag::None;
+  enum class Drag { None, Move, Resize, Slider, Rotate, Panel, PanelResize, Pin, Layer, GroupResize, GroupRotate, Scroll, BoxSelect } m_drag = Drag::None;
   // a panel's scroll bar (by panel: the controls are laid out again every
   // frame): its track, how much there is, how much shows, where it is
   struct ScrollInfo {
@@ -558,10 +559,25 @@ private:
   double m_pinStart[2 * WidgetConfig::kMeshMax * WidgetConfig::kMeshMax] = {};  // the points when the drag began
   Rect m_loupe;                  // the magnifier while placing a corner (output px)
   std::map<std::string, std::pair<float, float>> m_panelPos;  // panels the user moved (top-left)
+  std::map<std::string, std::pair<float, float>> m_panelSize; // panels the user resized (w, h; 0 = auto)
   std::set<std::string> m_collapsed;  // panels folded to their title (inspector, paint)
+  std::set<std::string> m_foldedSections;  // folded inspector sections ("<type>:<HeaderEn>")
+  bool m_cleanPreview = false, m_cleanPreviewHold = false;
+  [[nodiscard]] bool cleanPreview() const { return m_cleanPreview || m_cleanPreviewHold; }
   std::string m_panelDrag;                                    // the panel being dragged
   float m_panelGrabX = 0, m_panelGrabY = 0;
   double m_panelClickAt = 0;
+  std::string m_panelResizeName;
+  int m_panelResizeEdge = 0;  // 1 right, 2 bottom, 3 corner
+  float m_panelResizeW = 0, m_panelResizeH = 0;
+  double m_panelResizeClickAt = 0;
+  // click-to-type numeric editing (sliders and X/Y/W/H)
+  std::string m_numEditFor, m_numEditKey, m_numEditText;
+  bool numEditKey(uint32_t key);
+  void commitNumEdit();
+  void alignWidgets(const std::string& mode);
+  // rubber-band marquee selection (Drag::BoxSelect)
+  double m_boxX0 = 0, m_boxY0 = 0, m_boxX1 = 0, m_boxY1 = 0;
   double m_rotStart = 0, m_rotLast = 0, m_rotAcc = 0;  // rotate drag
   double m_sliderX = 0, m_sliderStart = 0;              // slider drag (Shift: fine)
   bool m_sliderFine = false;

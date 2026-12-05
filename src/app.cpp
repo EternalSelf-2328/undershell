@@ -1794,9 +1794,10 @@ void App::renderEdit(EditSurface& e) {
   glClearColor(0, 0, 0, 0);
   glClear(GL_COLOR_BUFFER_BIT);
   try {
-    if (!m_wallPatchPicking) m_overlay.draw(static_cast<float>(e.w), static_cast<float>(e.h), rects, hover, active, selected, accent,
-                   m_gridOn ? static_cast<float>(m_config.gridSize) : 0.0F, m_guidesV, m_guidesH, handle);
-    if (m_paintMode && e.output) {
+    if (!m_wallPatchPicking && !cleanPreview())
+      m_overlay.draw(static_cast<float>(e.w), static_cast<float>(e.h), rects, hover, active, selected, accent,
+                     m_gridOn ? static_cast<float>(m_config.gridSize) : 0.0F, m_guidesV, m_guidesH, handle);
+    if (m_paintMode && !cleanPreview() && e.output) {
       // depth mode: tint what would cover the selected widget
       m_depth.get(e.output->name);
       if (DepthMask* m = m_depth.paintable(e.output->name); m && m->field) {

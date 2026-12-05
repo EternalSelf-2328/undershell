@@ -468,6 +468,7 @@ bool App::keyAction(uint32_t key) {
     if (key == KEY_ESC) closeWallpaperPatch();
     return false;
   }
+  if (!m_numEditFor.empty()) return numEditKey(key);
   if (m_savesOpen && !m_sceneField.empty()) return sceneKey(key);
   if (!m_renaming.empty()) return textKey(key);
   if (!m_layerRenaming.empty()) return layerKey(key);
@@ -475,6 +476,11 @@ bool App::keyAction(uint32_t key) {
   if (!m_noteFor.empty()) return noteKey(key);
   if (!m_colorPickFor.empty()) return colorKey(key);
   if (!m_fontPickFor.empty()) return fontKey(key);
+  if (m_cleanPreview && key == KEY_ESC) {
+    m_cleanPreview = false;
+    markEditDirty();
+    return false;
+  }
   if (m_addPicker == "shape" && shapePickerKey(key)) return false;
   if (!m_addPicker.empty() && key == KEY_ESC) {  // the effect / particle picker first
     m_addPicker.clear();
@@ -597,6 +603,17 @@ bool App::keyAction(uint32_t key) {
 
 void App::onKey(uint32_t key, uint32_t state) {
   if (!m_edit) return;
+  const bool typing = !m_numEditFor.empty() || (m_savesOpen && !m_sceneField.empty()) || !m_renaming.empty() ||
+                      !m_layerRenaming.empty() || !m_fieldKey.empty() || !m_noteFor.empty() || !m_colorPickFor.empty() ||
+                      !m_fontPickFor.empty();
+  if (key == KEY_TAB && !typing) {
+    const bool down = state == WL_KEYBOARD_KEY_STATE_PRESSED;
+    if (m_cleanPreviewHold != down) {
+      m_cleanPreviewHold = down;
+      markEditDirty();
+    }
+    return;
+  }
   if (state == WL_KEYBOARD_KEY_STATE_PRESSED) {
     const bool repeats = keyAction(key);
     if (repeats && m_repeatRate > 0) {
@@ -660,17 +677,23 @@ void App::loadPanelPlaces() {
       for (const auto& [name, v] : *p)
         if (const auto* a = v.as_array(); a && a->size() == 2)
           m_panelPos[std::string(name.str())] = {static_cast<float>((*a)[0].value_or(0.0)), static_cast<float>((*a)[1].value_or(0.0))};
+    if (const auto* s = t["panel_sizes"].as_table())
+      for (const auto& [name, v] : *s)
+        if (const auto* a = v.as_array(); a && a->size() == 2)
+          m_panelSize[std::string(name.str())] = {static_cast<float>((*a)[0].value_or(0.0)), static_cast<float>((*a)[1].value_or(0.0))};
   } catch (const std::exception&) {
     // none yet, or unreadable: the automatic places
   }
 }
 
 void App::savePanelPlaces() const {
-  toml::table panels;
+  toml::table panels, sizes;
   for (const auto& [name, pos] : m_panelPos) panels.insert(name, toml::array{std::round(pos.first), std::round(pos.second)});
+  for (const auto& [name, sz] : m_panelSize) sizes.insert(name, toml::array{std::round(sz.first), std::round(sz.second)});
   toml::table t;
   t.insert("toolbar_side", m_barSide);
   t.insert("panels", panels);
+  if (!sizes.empty()) t.insert("panel_sizes", sizes);
   std::ostringstream out;
   out << "# where the editor's toolbar and panels were left (undershell rewrites this)\n" << t << "\n";
   std::error_code ec;
@@ -897,7 +920,13 @@ void App::onRepeatInfo(int32_t rate, int32_t delay) {
   m_repeatDelay = delay;
 }
 
-void App::onKeyboardLeave() { m_repeatKey = 0; }
+void App::onKeyboardLeave() {
+  m_repeatKey = 0;
+  if (m_cleanPreviewHold) {
+    m_cleanPreviewHold = false;
+    markEditDirty();
+  }
+}
 
 void App::editorTick(double now) {
   if (m_wallPatchRetryAt > 0 && now >= m_wallPatchRetryAt) {
@@ -1006,6 +1035,21 @@ void App::onPointerMotion(double x, double y) {
     markEditDirty();
     return;
   }
+  if (m_drag == Drag::PanelResize) {
+    const float maxW = m_pointerEdit ? static_cast<float>(m_pointerEdit->w) - 24 : 700.0F;
+    const float maxH = m_pointerEdit ? static_cast<float>(m_pointerEdit->h) - 24 : 700.0F;
+    auto& sz = m_panelSize[m_panelResizeName];
+    if (m_panelResizeEdge & 1) sz.first = std::clamp(m_panelResizeW + static_cast<float>(x - m_pressX), 240.0F, std::max(260.0F, maxW));
+    if (m_panelResizeEdge & 2) sz.second = std::clamp(m_panelResizeH + static_cast<float>(y - m_pressY), 180.0F, std::max(200.0F, maxH));
+    markEditDirty();
+    return;
+  }
+  if (m_drag == Drag::BoxSelect) {
+    m_boxX1 = x;
+    m_boxY1 = y;
+    markEditDirty();
+    return;
+  }
   if (m_paintMode && m_panning) {  // dragging the zoomed view
     m_viewX = m_panViewX - (x - m_panX) / m_zoom;
     m_viewY = m_panViewY - (y - m_panY) / m_zoom;
@@ -1023,8 +1067,13 @@ void App::onPointerMotion(double x, double y) {
       m_pointerWidget = nullptr;
       markEditDirty();
     }
-    const auto t = m_ui[static_cast<size_t>(hover)].type;
-    setCursor(t == UiControl::PanelGrab ? "grab" : t == UiControl::Panel ? "default" : "pointer");
+    const auto& hc = m_ui[static_cast<size_t>(hover)];
+    const auto t = hc.type;
+    setCursor(t == UiControl::PanelGrab   ? "grab"
+              : t == UiControl::PanelResize ? (hc.prop == 1 ? "ew-resize" : hc.prop == 2 ? "ns-resize" : "nwse-resize")
+              : t == UiControl::NumberEdit  ? "text"
+              : t == UiControl::Panel       ? "default"
+                                            : "pointer");
     return;
   }
   if (m_paintMode) {
@@ -1227,6 +1276,39 @@ void App::onPointerButton(uint32_t serial, uint32_t button, uint32_t state) {
     }
     return;
   }
+  if (m_drag == Drag::PanelResize) {
+    if (state == WL_POINTER_BUTTON_STATE_RELEASED) {
+      m_drag = Drag::None;
+      setCursor("default");
+      savePanelPlaces();
+      markEditDirty();
+    }
+    return;
+  }
+  if (m_drag == Drag::BoxSelect) {
+    if (state == WL_POINTER_BUTTON_STATE_RELEASED) {
+      m_drag = Drag::None;
+      const double x0 = std::min(m_boxX0, m_boxX1), x1 = std::max(m_boxX0, m_boxX1);
+      const double y0 = std::min(m_boxY0, m_boxY1), y1 = std::max(m_boxY0, m_boxY1);
+      if (m_pointerEdit && (x1 - x0 >= 6 || y1 - y0 >= 6)) {
+        std::vector<std::string> ids;
+        if (modActive(XKB_MOD_NAME_SHIFT)) {
+          for (Widget* sw : selection()) ids.push_back(sw->cfg.id);
+        }
+        for (const auto& ww : m_widgets) {
+          if (ww->output != m_pointerEdit->output || !ww->impl || ww->impl->fullscreen() || ww->cfg.hidden || ww->cfg.locked) continue;
+          const Box vb = visualBox(ww->cfg);
+          if (vb.x + vb.w >= x0 && vb.x <= x1 && vb.y + vb.h >= y0 && vb.y <= y1) {
+            if (std::ranges::find(ids, ww->cfg.id) == ids.end()) ids.push_back(ww->cfg.id);
+          }
+        }
+        if (!ids.empty()) selectIds(ids);
+      }
+      setCursor("default");
+      markEditDirty();
+    }
+    return;
+  }
   if (m_drag == Drag::Layer) {
     if (state == WL_POINTER_BUTTON_STATE_RELEASED) {
       m_drag = Drag::None;
@@ -1294,6 +1376,7 @@ void App::onPointerButton(uint32_t serial, uint32_t button, uint32_t state) {
     commitRename();
     commitLayerRename();
     commitField();
+    commitNumEdit();
     // commitLayerRename() may have replaced the layout and cleared m_pointerWidget
     w = m_pointerWidget;
     if (!w && m_pointerEdit) w = widgetAt(m_pointerEdit->output, m_px, m_py);
@@ -1324,7 +1407,13 @@ void App::onPointerButton(uint32_t serial, uint32_t button, uint32_t state) {
     m_lastWidgetClick = w ? w->cfg.id : std::string();
     m_lastWidgetClickAt = now;
     if (!w) {
-      selectOnly(nullptr);  // clicking empty space clears the selection
+      if (!cleanPreview()) {
+        if (!modActive(XKB_MOD_NAME_SHIFT)) selectOnly(nullptr);
+        m_drag = Drag::BoxSelect;
+        m_boxX0 = m_boxX1 = m_px;
+        m_boxY0 = m_boxY1 = m_py;
+        setCursor("crosshair");
+      }
       return;
     }
     if (twice && !multiSelected() && w->impl && w->impl->editable() && !w->cfg.locked) {  // a note: type on it
@@ -1534,7 +1623,7 @@ void App::drawEditorText(EditSurface& e) {
   };
   // labels: id · look · size (and position while dragging)
   TextStyle ls{.family = "JetBrains Mono", .size = 12, .weight = 600};
-  const bool zoomed = m_paintMode && m_zoom > 1.0001;  // the labels would sit over the wrong spot
+  const bool zoomed = (m_paintMode && m_zoom > 1.0001) || cleanPreview();  // hide labels while zoomed or in clean preview
   for (auto& w : m_widgets) {
     if (zoomed || w->output != e.output || !w->impl || w->impl->fullscreen() || !w->surface) continue;
     const bool sel = isSelected(w.get());
@@ -1570,6 +1659,150 @@ void App::drawEditorText(EditSurface& e) {
   }
   drawUi(e);
   m_text.collect(20);
+}
+
+bool App::numEditKey(uint32_t key) {
+  if (key == KEY_ENTER || key == KEY_KPENTER) {
+    commitNumEdit();
+    return false;
+  }
+  if (key == KEY_ESC) {
+    m_numEditFor.clear();
+    m_numEditKey.clear();
+    m_numEditText.clear();
+    markEditDirty();
+    return false;
+  }
+  if (key == KEY_BACKSPACE) {
+    if (!m_numEditText.empty()) m_numEditText.pop_back();
+    markEditDirty();
+    return true;
+  }
+  if (!m_xkbState || modActive(XKB_MOD_NAME_CTRL)) return false;
+  char buf[16] = {};
+  const int n = xkb_state_key_get_utf8(m_xkbState, key + 8, buf, sizeof buf);
+  if (n == 1 && m_numEditText.size() < 12) {
+    const char ch = buf[0];
+    const bool ok = (ch >= '0' && ch <= '9') || (ch == '-' && m_numEditText.empty()) ||
+                    ((ch == '.' || ch == ',') && m_numEditText.find('.') == std::string::npos);
+    if (ok) {
+      m_numEditText += (ch == ',') ? '.' : ch;
+      markEditDirty();
+      return true;
+    }
+  }
+  return false;
+}
+
+void App::commitNumEdit() {
+  if (m_numEditFor.empty()) return;
+  const std::string wid = m_numEditFor, key = m_numEditKey, txt = m_numEditText;
+  m_numEditFor.clear();
+  m_numEditKey.clear();
+  m_numEditText.clear();
+  Widget* w = nullptr;
+  for (auto& ww : m_widgets)
+    if (ww->cfg.id == wid) {
+      w = ww.get();
+      break;
+    }
+  if (!w || txt.empty()) {
+    markEditDirty();
+    return;
+  }
+  double v = 0;
+  try {
+    v = std::stod(txt);
+  } catch (const std::exception&) {
+    markEditDirty();
+    return;
+  }
+  if (!std::isfinite(v)) {
+    markEditDirty();
+    return;
+  }
+  if (key == "_x" || key == "_y" || key == "_w" || key == "_h") {
+    const int ox = w->cfg.x, oy = w->cfg.y, ow = w->cfg.width, oh = w->cfg.height;
+    int nx = ox, ny = oy, nw = ow, nh = oh;
+    if (key == "_x") nx = static_cast<int>(std::lround(v));
+    if (key == "_y") ny = static_cast<int>(std::lround(v));
+    if (key == "_w") nw = std::clamp(static_cast<int>(std::lround(v)), 24, 8192);
+    if (key == "_h") nh = std::clamp(static_cast<int>(std::lround(v)), 24, 8192);
+    if (nx != ox || ny != oy || nw != ow || nh != oh) {
+      pushUndo(*w, "geom");
+      if (nx != ox || ny != oy) moveWidget(*w, nx, ny);
+      if (nw != ow || nh != oh) resizeWidget(*w, nw, nh);
+      Config::saveGeometry(m_configPath, toStored(*w));
+    }
+    markEditDirty();
+    return;
+  }
+  for (const auto& p : m_inspSchema) {
+    if (p.key == key && p.kind == PropSpec::Number) {
+      v = std::clamp(v, p.min, p.max);
+      const std::string val = p.step >= 1 ? std::to_string(static_cast<int>(std::lround(v))) : std::format("{:.2f}", v);
+      m_lastOpKind.clear();
+      setProp(*w, p.key, val);
+      break;
+    }
+  }
+  markEditDirty();
+}
+
+void App::alignWidgets(const std::string& mode) {
+  std::vector<Widget*> list;
+  for (auto& ww : m_widgets)
+    if (isSelected(ww.get()) && ww->impl && !ww->impl->fullscreen() && !ww->cfg.locked) list.push_back(ww.get());
+  if (list.empty() && m_selected && m_selected->impl && !m_selected->impl->fullscreen() && !m_selected->cfg.locked)
+    list.push_back(m_selected);
+  if (list.empty()) return;
+  if (list.size() == 1) {
+    Widget& w = *list[0];
+    if (!w.output) return;
+    const int ow = w.output->logicalW(), oh = w.output->logicalH();
+    int nx = w.cfg.x, ny = w.cfg.y;
+    if (mode == "center_h" || mode == "hcenter") nx = (ow - w.cfg.width) / 2;
+    else if (mode == "center_v" || mode == "vcenter") ny = (oh - w.cfg.height) / 2;
+    else if (mode == "left") nx = 0;
+    else if (mode == "right") nx = ow - w.cfg.width;
+    else if (mode == "top") ny = 0;
+    else if (mode == "bottom") ny = oh - w.cfg.height;
+    if (nx != w.cfg.x || ny != w.cfg.y) {
+      pushUndo(w, "align");
+      moveWidget(w, nx, ny);
+      Config::saveGeometry(m_configPath, toStored(w));
+      markEditDirty();
+    }
+    return;
+  }
+  int minX = 1e9, maxR = -1e9, minY = 1e9, maxB = -1e9;
+  for (Widget* w : list) {
+    minX = std::min(minX, w->cfg.x);
+    maxR = std::max(maxR, w->cfg.x + w->cfg.width);
+    minY = std::min(minY, w->cfg.y);
+    maxB = std::max(maxB, w->cfg.y + w->cfg.height);
+  }
+  const int midX = (minX + maxR) / 2, midY = (minY + maxB) / 2;
+  const int refW = m_selected ? m_selected->cfg.width : list[0]->cfg.width;
+  const int refH = m_selected ? m_selected->cfg.height : list[0]->cfg.height;
+  for (Widget* w : list) {
+    int nx = w->cfg.x, ny = w->cfg.y, nw = w->cfg.width, nh = w->cfg.height;
+    if (mode == "left") nx = minX;
+    else if (mode == "hcenter" || mode == "center_h") nx = midX - nw / 2;
+    else if (mode == "right") nx = maxR - nw;
+    else if (mode == "top") ny = minY;
+    else if (mode == "vcenter" || mode == "center_v") ny = midY - nh / 2;
+    else if (mode == "bottom") ny = maxB - nh;
+    else if (mode == "same_w") nw = refW;
+    else if (mode == "same_h") nh = refH;
+    if (nx != w->cfg.x || ny != w->cfg.y || nw != w->cfg.width || nh != w->cfg.height) {
+      pushUndo(*w, "align");
+      if (nx != w->cfg.x || ny != w->cfg.y) moveWidget(*w, nx, ny);
+      if (nw != w->cfg.width || nh != w->cfg.height) resizeWidget(*w, nw, nh);
+      Config::saveGeometry(m_configPath, toStored(*w));
+    }
+  }
+  markEditDirty();
 }
 
 }  // namespace undershell
