@@ -58,6 +58,8 @@ struct FilterConfig {
 
 class FilterWidget final : public WidgetImpl {
 public:
+  FilterWidget() = default;
+  ~FilterWidget() override;
   void configure(const WidgetConfig& cfg, const NoctaliaState& noct) override;
   void tick(const TickContext& ctx) override;
   [[nodiscard]] bool wantsWeather() const override { return m_weather; }
@@ -95,6 +97,8 @@ public:
 private:
   [[nodiscard]] bool idle() const { return !m_forceWallpaper && m_cfg.neutral() && m_fx.empty() && m_pt.empty(); }
   void drawPicture(const WallPic& pic, const DrawContext& ctx, float opacity);
+  void drawMovingOverlay(const DrawContext& ctx);
+  void ensureDummyTex();
 
   void applyWeather();
 
@@ -111,6 +115,10 @@ private:
   EffectChain m_fx;
   ParticleField m_pt;
   WallpaperFade m_fade;
+  Program m_overlayProg;
+  GLuint m_dummyTex = 0;
+  std::string m_videoSizePath;
+  int m_videoW = 0, m_videoH = 0;
 };
 
 }  // namespace undershell

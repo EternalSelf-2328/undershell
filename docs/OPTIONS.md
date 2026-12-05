@@ -615,6 +615,10 @@ Over the wallpaper: `pt_<system> = true` turns one on; each has `pt_<system>_amo
 | `pt_snow` | Snow |
 | `pt_rain` | Rain |
 | `pt_petals` | Petals |
+| `pt_leaves` | Leaves |
+| `pt_feathers` | Feathers |
+| `pt_starfall` | Falling stars |
+| `pt_confetti` | Confetti |
 | `pt_fireflies` | Fireflies |
 | `pt_dust` | Floating dust |
 | `pt_embers` | Embers |

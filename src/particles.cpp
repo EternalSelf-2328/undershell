@@ -40,6 +40,18 @@ const Builtin kBuiltins[] = {
     {"petals",
 #include "pt/petals.inc"
     },
+    {"leaves",
+#include "pt/leaves.inc"
+    },
+    {"feathers",
+#include "pt/feathers.inc"
+    },
+    {"starfall",
+#include "pt/starfall.inc"
+    },
+    {"confetti",
+#include "pt/confetti.inc"
+    },
     {"fireflies",
 #include "pt/fireflies.inc"
     },
@@ -126,11 +138,12 @@ ParticleDef parseParticles(const std::string& id, const std::string& text) {
   d.additive = j.value("blend", std::string("alpha")) == "add";
   static const std::map<std::string, ParticleDef::Sprite> kSprites = {
       {"dot", ParticleDef::Dot},       {"glow", ParticleDef::Glow},     {"flake", ParticleDef::Flake}, {"streak", ParticleDef::Streak},
-      {"petal", ParticleDef::Petal},   {"bubble", ParticleDef::Bubble}, {"spark", ParticleDef::Spark}, {"leaf", ParticleDef::Leaf}};
+      {"petal", ParticleDef::Petal},   {"bubble", ParticleDef::Bubble}, {"spark", ParticleDef::Spark}, {"leaf", ParticleDef::Leaf},
+      {"feather", ParticleDef::Feather}, {"star", ParticleDef::Star},   {"confetti", ParticleDef::Confetti}};
   const std::string sprite = j.value("sprite", std::string("dot"));
   if (auto it = kSprites.find(sprite); it != kSprites.end()) d.sprite = it->second;
   else {
-    d.error = "\"sprite\" must be dot, glow, flake, streak, petal, bubble, spark or leaf";
+    d.error = "\"sprite\" must be dot, glow, flake, streak, petal, bubble, spark, leaf, feather, star or confetti";
     return d;
   }
   const json em = j.value("emitter", json::object());
@@ -646,6 +659,26 @@ float sprite(vec2 q) {
         return max(rim * 0.85, glint) + 0.07 * smoothstep(0.85, 0.0, r);
     }
     if (u_sprite == 6) return (1.0 - q.x * q.x) * exp(-q.y * q.y * 7.0);         // spark
+    if (u_sprite == 9) {                                                         // feather: curved plume with shaft & barbs
+        float cy = q.y - 0.14 * sin(q.x * 2.2);
+        float w = 0.36 * (1.0 - q.x * q.x) * (0.72 + 0.28 * smoothstep(-0.85, 0.2, q.x));
+        float notch = 1.0 - 0.28 * smoothstep(0.55, 0.95, abs(sin(q.x * 16.0))) * smoothstep(0.12, 0.35, abs(cy));
+        float body = smoothstep(w * notch, w * notch - 0.08, abs(cy));
+        float quill = smoothstep(0.045, 0.015, abs(cy)) * smoothstep(0.95, 0.7, abs(q.x));
+        return clamp(body * 0.85 + quill * 0.35, 0.0, 1.0);
+    }
+    if (u_sprite == 10) {                                                        // star: crisp 4-point sparkle
+        vec2 a = abs(q);
+        float d = pow(a.x, 0.55) + pow(a.y, 0.55);
+        float pts = smoothstep(0.92, 0.65, d);
+        float core = exp(-r * r * 9.0);
+        return clamp(max(pts, core), 0.0, 1.0);
+    }
+    if (u_sprite == 11) {                                                        // confetti: crisp tumbling ribbon
+        vec2 b = abs(q) - vec2(0.74, 0.36);
+        float d = max(b.x, b.y);
+        return smoothstep(0.08, -0.04, d) * (0.85 + 0.15 * (0.5 + 0.5 * q.x));
+    }
     float w = 0.48 * (1.0 - q.x * q.x);                                          // leaf, with its midrib
     return smoothstep(w, w - 0.08, abs(q.y)) * (1.0 - 0.35 * smoothstep(0.04, 0.0, abs(q.y)));
 }

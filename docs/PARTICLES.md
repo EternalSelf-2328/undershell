@@ -1,8 +1,9 @@
 # Writing your own particle systems
 
 The wallpaper widget (`type = "filter"`, "Wallpaper & effects" in the editor) can lay
-particles over the wallpaper: snow, rain, petals, fireflies, floating dust, embers,
-bubbles and sparks to the beat come with undershell. Each system is a JSON file;
+particles over the wallpaper: snow, rain, petals, leaves, feathers, falling stars,
+confetti, fireflies, floating dust, embers, bubbles and sparks to the beat come with
+undershell. Each system is a JSON file;
 yours go in `~/.config/undershell/particles/<name>.json` and show up in the editor's
 "Particles" section as soon as they are saved. The file name is the system's id
 (a–z, 0–9 and `_`, up to 24 characters); one with a built-in's name replaces it.
@@ -39,7 +40,7 @@ speeds in those pixels per second; angles in degrees, 0 pointing right and 90 do
 | `max` | how many at most (at the "high" performance level and amount 1) |
 | `rate` | how many are born per second |
 | `prewarm` | seconds simulated before the first frame, so snow is already falling |
-| `sprite` | `dot`, `glow`, `flake`, `streak`, `petal`, `bubble`, `spark` or `leaf` (drawn in the shader, no pictures) |
+| `sprite` | `dot`, `glow`, `flake`, `streak`, `petal`, `bubble`, `spark`, `leaf`, `feather`, `star` or `confetti` (drawn in the shader, no pictures) |
 | `blend` | `"alpha"` (default) or `"add"` (light that adds up: fireflies, sparks) |
 | `streak` | stretch each particle along its travel by this many seconds (rain, sparks) |
 | `react` | how much it follows the music by default (0–1), for the `audio` operator |

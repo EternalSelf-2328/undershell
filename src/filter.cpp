@@ -4,6 +4,9 @@
 
 #include "common.hpp"
 #include "perf.hpp"
+#include "videoframe.hpp"
+
+#include <EGL/egl.h>
 
 #include <algorithm>
 #include <cmath>
@@ -133,7 +136,43 @@ void main() {
     fragColor = vec4(c * (u_opacity * coverage), u_opacity * coverage);
 }
 )";
+
+// Transparent overlay pass for moving wallpapers (videos/scenes): composites
+// light-stage effects (aurora, mist, light rays), tint and vignette without
+// drawing a frozen still copy over the moving wallpaper.
+const char* kOverlayFrag = R"(#version 300 es
+precision highp float;
+in vec2 v_uv;
+out vec4 fragColor;
+uniform vec2 u_size;
+uniform sampler2D u_lights;
+uniform int u_hasLights;
+uniform vec4 u_tint;
+uniform float u_vignette, u_opacity;
+void main() {
+    vec4 outC = vec4(0.0);
+    if (u_tint.a > 0.0) {
+        float a = clamp(u_tint.a * 0.45, 0.0, 0.85);
+        outC = vec4(u_tint.rgb * a, a);
+    }
+    if (u_hasLights == 1) {
+        vec4 L = texture(u_lights, vec2(v_uv.x, 1.0 - v_uv.y));
+        outC = vec4(outC.rgb * (1.0 - L.a) + L.rgb, outC.a * (1.0 - L.a) + L.a);
+    }
+    if (u_vignette > 0.0) {
+        vec2 q = v_uv - 0.5;
+        q.x *= u_size.x / max(u_size.y, 1.0);
+        float v = clamp(u_vignette * smoothstep(0.3, 1.0, length(q) * 1.25), 0.0, 0.95);
+        outC = vec4(outC.rgb * (1.0 - v), outC.a * (1.0 - v) + v);
+    }
+    fragColor = outC * u_opacity;
+}
+)";
 }  // namespace
+
+FilterWidget::~FilterWidget() {
+  if (m_dummyTex && eglGetCurrentContext() != EGL_NO_CONTEXT) glDeleteTextures(1, &m_dummyTex);
+}
 
 const std::vector<std::string>& FilterWidget::styles() {
   static const std::vector<std::string> all = {"warm", "cool", "noir", "vintage", "dream", "night", "vivid", "faded", "duotone", "custom"};
@@ -291,8 +330,63 @@ void FilterWidget::tick(const TickContext& ctx) {
   m_pt.tick(ctx);
 }
 
+void FilterWidget::ensureDummyTex() {
+  if (m_dummyTex) return;
+  const unsigned char px[4] = {128, 128, 128, 255};
+  glGenTextures(1, &m_dummyTex);
+  glBindTexture(GL_TEXTURE_2D, m_dummyTex);
+  glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, 1, 1, 0, GL_RGBA, GL_UNSIGNED_BYTE, px);
+  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+}
+
+void FilterWidget::drawMovingOverlay(const DrawContext& ctx) {
+  if (ctx.wallpaper != m_videoSizePath) {
+    m_videoSizePath = ctx.wallpaper;
+    m_videoW = m_videoH = 0;
+    if (!ctx.wallpaper.empty()) probeVideoSize(ctx.wallpaper, m_videoW, m_videoH);
+  }
+  const float imgW = m_videoW > 0 ? static_cast<float>(m_videoW) : ctx.w;
+  const float imgH = m_videoH > 0 ? static_cast<float>(m_videoH) : ctx.h;
+  if (!m_fx.empty()) m_fx.build(kHead, kFit, kBody, kLights);
+  const bool lights = m_fx.hasLights();
+  if (lights) {
+    ensureDummyTex();
+    m_fx.drawLights(ctx, false, [&](const Program& prog) {
+      glActiveTexture(GL_TEXTURE0);
+      glBindTexture(GL_TEXTURE_2D, m_dummyTex);
+      glUniform1i(prog.uniform("u_fill"), ctx.fillMode);
+      glUniform2f(prog.uniform("u_size"), ctx.w, ctx.h);
+      glUniform2f(prog.uniform("u_img"), imgW, imgH);
+      glUniform1f(prog.uniform("u_aspect"), imgH > 0 ? imgW / imgH : 1.0F);
+    });
+  }
+  if (lights || m_cfg.vignette > 0 || m_cfg.tintAmount > 0) {
+    if (!m_overlayProg.valid()) m_overlayProg.create(kQuadVertexShader, kOverlayFrag, "filter-overlay");
+    glDisable(GL_BLEND);
+    glUseProgram(m_overlayProg.id());
+    if (lights) {
+      glActiveTexture(GL_TEXTURE3);
+      glBindTexture(GL_TEXTURE_2D, m_fx.lightTexture());
+    }
+    glUniform2f(m_overlayProg.uniform("u_size"), ctx.w, ctx.h);
+    glUniform1i(m_overlayProg.uniform("u_lights"), 3);
+    glUniform1i(m_overlayProg.uniform("u_hasLights"), lights ? 1 : 0);
+    glUniform4f(m_overlayProg.uniform("u_tint"), m_tintC.r, m_tintC.g, m_tintC.b, static_cast<float>(m_cfg.tintAmount));
+    glUniform1f(m_overlayProg.uniform("u_vignette"), static_cast<float>(m_cfg.vignette));
+    glUniform1f(m_overlayProg.uniform("u_opacity"), static_cast<float>(m_cfg.opacity));
+    drawUnitQuad();
+  }
+  m_pt.draw(ctx, imgW, imgH);
+}
+
 void FilterWidget::draw(const DrawContext& ctx) {
-  if (idle() || ctx.movingWallpaper || ctx.wallpaper.empty() || ctx.wallpaper.rfind("color:", 0) == 0) return;  // nothing to change, or nothing still to filter
+  if (idle()) return;
+  if (ctx.movingWallpaper) {
+    drawMovingOverlay(ctx);
+    return;
+  }
+  if (ctx.wallpaper.empty() || ctx.wallpaper.rfind("color:", 0) == 0) return;  // nothing still to filter
   const int maxSide = wallpaperTextureSide(ctx.outputW, ctx.outputH, ctx.scale);
   if (!m_fade.update(ctx.wallpaper, maxSide, ctx.now)) return;  // the old picture stays until the new one is in
   m_fx.build(kHead, kFit, kBody, kLights);

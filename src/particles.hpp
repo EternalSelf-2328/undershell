@@ -46,7 +46,7 @@ struct ParticleDef {
   int max = 200;          // at "high", amount 1
   float rate = 20;        // per second
   float prewarm = 0;      // seconds simulated before the first frame
-  enum Sprite { Dot, Glow, Flake, Streak, Petal, Bubble, Spark, Leaf, Texture } sprite = Dot;
+  enum Sprite { Dot, Glow, Flake, Streak, Petal, Bubble, Spark, Leaf, Texture, Feather, Star, Confetti } sprite = Dot;
   bool additive = false;
   float streak = 0;       // stretched along the velocity by this many seconds of travel
   float react = 0;        // default response to music

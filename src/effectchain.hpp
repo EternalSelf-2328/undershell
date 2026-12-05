@@ -53,6 +53,7 @@ public:
   void build(const char* head, const char* fit, const char* body, const char* lights);
   [[nodiscard]] const Program& program() const { return m_prog; }
   [[nodiscard]] bool hasLights() const { return m_lightProg.valid(); }
+  [[nodiscard]] GLuint lightTexture() const { return m_lightTex; }
   // Uses `prog` (0 main, 1 lights) and sets what the effects read: time,
   // music, quality, depth (unit 1), noise (2), the lights (3), the painted
   // masks (4), each effect's options. `flipY`: the picture is an off-screen

@@ -45,7 +45,7 @@ int main() {
 
   // the built-in systems: all well formed
   ParticleLibrary& lib = particleLibrary();
-  CHECK(lib.all().size() == 8);
+  CHECK(lib.all().size() == 12);
   std::set<std::string> ids;
   for (const auto& d : lib.all()) {
     if (!d.error.empty()) std::fprintf(stderr, "%s: %s\n", d.id.c_str(), d.error.c_str());
@@ -274,6 +274,57 @@ int main() {
     double maskL = 0, maskR = 0;
     sides(unpainted, 0.72F, maskL, maskR);
     CHECK(maskL > frontL * 0.97 && maskR > frontR * 0.97);
+
+    // moving wallpaper (video): particles and light effects still draw over a transparent surface
+    {
+      FilterWidget fw;
+      WidgetConfig wcfg;
+      wcfg.id = "filter";
+      wcfg.type = "filter";
+      wcfg.options.insert_or_assign("style", "custom");
+      wcfg.options.insert_or_assign("pt_leaves", true);
+      wcfg.options.insert_or_assign("pt_leaves_amount", 3.0);
+      wcfg.options.insert_or_assign("fx_aurora", true);
+      fw.configure(wcfg, pal);
+      for (int k = 0; k < 20; ++k) {
+        TickContext tc;
+        tc.now = 100.0 + k / 30.0;
+        tc.dt = 1.0 / 30.0;
+        fw.tick(tc);
+      }
+      GLuint fbo = 0, tex = 0;
+      glGenTextures(1, &tex);
+      glBindTexture(GL_TEXTURE_2D, tex);
+      glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, 320, 180, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
+      glGenFramebuffers(1, &fbo);
+      glBindFramebuffer(GL_FRAMEBUFFER, fbo);
+      glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, tex, 0);
+      glViewport(0, 0, 320, 180);
+      glClearColor(0, 0, 0, 0);
+      glClear(GL_COLOR_BUFFER_BIT);
+      DrawContext dc;
+      dc.w = 320;
+      dc.h = 180;
+      dc.outputW = 320;
+      dc.outputH = 180;
+      dc.scale = 1;
+      dc.now = 101.0;
+      dc.movingWallpaper = true;
+      dc.wallpaper = (dir / "fake.mp4").string();
+      fw.draw(dc);
+      std::vector<std::uint8_t> px(320 * 180 * 4);
+      glReadPixels(0, 0, 320, 180, GL_RGBA, GL_UNSIGNED_BYTE, px.data());
+      glBindFramebuffer(GL_FRAMEBUFFER, 0);
+      glDeleteFramebuffers(1, &fbo);
+      glDeleteTextures(1, &tex);
+      size_t lit = 0, clear = 0;
+      for (size_t i = 0; i < px.size(); i += 4) {
+        if (px[i] > 10 || px[i + 1] > 10 || px[i + 2] > 10 || px[i + 3] > 10) ++lit;
+        if (px[i + 3] < 200) ++clear;
+      }
+      std::fprintf(stderr, "moving overlay: lit=%zu clear=%zu\n", lit, clear);
+      CHECK(lit > 500 && clear > 1000);  // drew leaves/aurora without covering the video opaquely
+    }
   } else {
     std::fputs("no surfaceless EGL: GL part skipped\n", stderr);
   }
