@@ -3,6 +3,7 @@
 // (src/pt/*.inc) were written for undershell.
 #include "particles.hpp"
 
+#include "colorpick.hpp"
 #include "config.hpp"
 #include "effects.hpp"
 #include "perf.hpp"
@@ -322,7 +323,7 @@ std::vector<PropSpec> particleRows(const toml::table& opts, bool all) {
     rows.push_back(row({K::Number, particleKey(d.id, "speed"), "Speed", "Velocidad", {}, 0.1, 3, 0.05, 1}));
     rows.push_back(row({K::Number, particleKey(d.id, "size"), "Size", "Tamaño", {}, 0.25, 3, 0.05, 1}));
     rows.push_back(row({K::Number, particleKey(d.id, "wind"), "Wind", "Viento", {}, -1, 1, 0.05, 0}));
-    rows.push_back(row({K::Color, particleKey(d.id, "tint"), "Tint", "Teñido", {}, 0, 0, 0, 0, "#ffffff"}));
+    rows.push_back(row({K::Color, particleKey(d.id, "tint"), "Tint", "Teñido", {}, 0, 0, 0, 0, toHex(d.c0)}));
     rows.push_back(row({K::Number, particleKey(d.id, "react"), "With the music", "Con la música", {}, 0, 1, 0.05, d.react}));
     rows.push_back(row({K::Bool, particleKey(d.id, "behind"), "Behind the subject", "Tras la figura", {}, 0, 1, 1, 0}));
     PropSpec where{K::Enum, particleKey(d.id, "mask"), "Where", "Dónde", {"all", "above", "below", "paint1", "paint2", "paint3", "paint4"},
@@ -538,7 +539,12 @@ size_t ParticleSystem::fill(std::vector<float>& out, float aspect, const MusicLe
     if (colourChange) c = {c[0] + (end.r - c[0]) * t, c[1] + (end.g - c[1]) * t, c[2] + (end.b - c[2]) * t};
     float* o = &out[n * kFloats];
     o[0] = x, o[1] = y, o[2] = size, o[3] = m_rot[i];
-    o[4] = c[0] * m_set.tint.r * a, o[5] = c[1] * m_set.tint.g * a, o[6] = c[2] * m_set.tint.b * a, o[7] = a;
+    if (m_set.customTint) {
+      const float shade = 0.88F + 0.12F * (0.299F * c[0] + 0.587F * c[1] + 0.114F * c[2]);
+      o[4] = m_set.tint.r * shade * a, o[5] = m_set.tint.g * shade * a, o[6] = m_set.tint.b * shade * a, o[7] = a;
+    } else {
+      o[4] = c[0] * a, o[5] = c[1] * a, o[6] = c[2] * a, o[7] = a;
+    }
     o[8] = m_vx[i] + m_set.wind * 90 * near, o[9] = m_vy[i], o[10] = m_depth[i], o[11] = m_seed[i];
     if (m_def.frames > 1)  // a sprite sheet: the frame due at its age
       o[11] = static_cast<float>(static_cast<int>(m_age[i] / std::max(0.01F, m_def.sheetTime) * m_def.frames) % m_def.frames);
@@ -743,7 +749,10 @@ void ParticleField::configure(const toml::table& opts, const NoctaliaState& noct
     s.wind = num("wind", 0, -1, 1);
     s.react = num("react", d.react, 0, 1);
     s.split = num("split", 0.5, 0, 1);
-    s.tint = noct.color(opts[particleKey(d.id, "tint")].value_or(std::string("#ffffff")), Color{1, 1, 1, 1});
+    if (auto tv = opts[particleKey(d.id, "tint")].value<std::string>(); tv && !tv->empty()) {
+      s.customTint = true;
+      s.tint = noct.color(*tv, Color{1, 1, 1, 1});
+    }
     s.behind = opts[particleKey(d.id, "behind")].value_or(false);
     const std::string mask = opts[particleKey(d.id, "mask")].value_or(std::string("all"));
     const auto& modes = effectMaskModes();

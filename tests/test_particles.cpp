@@ -59,6 +59,31 @@ int main() {
   nonFinite.configure(toml::parse("pt_snow = true\npt_snow_amount = nan\n"), testPalette());
   CHECK(normal.count() > 0 && nonFinite.count() == normal.count());
 
+  // Custom tint recolours particles cleanly (even white or green on warm-coloured leaves)
+  {
+    const ParticleDef* leaves = lib.find("leaves");
+    CHECK(leaves != nullptr);
+    ParticleSettings sWhite, sGreen, sDef;
+    sWhite.customTint = true;
+    sWhite.tint = Color::fromHex("#ffffff");
+    sGreen.customTint = true;
+    sGreen.tint = Color::fromHex("#22cc44");
+    ParticleSystem psDef(*leaves, sDef, 42), psWhite(*leaves, sWhite, 42), psGreen(*leaves, sGreen, 42);
+    std::vector<float> bDef, bWhite, bGreen;
+    CHECK(psDef.fill(bDef, 16.0F / 9, {}) > 0);
+    CHECK(psWhite.fill(bWhite, 16.0F / 9, {}) > 0);
+    CHECK(psGreen.fill(bGreen, 16.0F / 9, {}) > 0);
+    auto rgbAt = [](const std::vector<float>& b) {
+      for (size_t i = 0; i + 11 < b.size(); i += 12)
+        if (b[i + 7] > 0.2F) return std::array<float, 3>{b[i + 4] / b[i + 7], b[i + 5] / b[i + 7], b[i + 6] / b[i + 7]};
+      return std::array<float, 3>{0, 0, 0};
+    };
+    const auto dRgb = rgbAt(bDef), wRgb = rgbAt(bWhite), gRgb = rgbAt(bGreen);
+    CHECK(dRgb[0] > dRgb[2] * 2.0F);  // default: warm autumn
+    CHECK(wRgb[0] > 0.85F && wRgb[1] > 0.85F && wRgb[2] > 0.85F && std::abs(wRgb[0] - wRgb[2]) < 0.01F);  // white
+    CHECK(gRgb[1] > gRgb[0] * 3.0F && gRgb[1] > gRgb[2] * 2.0F);  // green
+  }
+
   // what the format refuses
   CHECK(!parseParticles("x", "{ nope").error.empty());
   CHECK(!parseParticles("x", R"({"sprite": "cube"})").error.empty());

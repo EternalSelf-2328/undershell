@@ -608,7 +608,7 @@ The same widget moves the wallpaper: `fx_<effect> = true` turns an effect on, an
 
 ### Particles
 
-Over the wallpaper: `pt_<system> = true` turns one on; each has `pt_<system>_amount` (0.1 – 3), `_speed` (0.1 – 3), `_size` (0.25 – 3), `_wind` (-1 – 1), `_tint` (a colour that multiplies its own), `_react` (0 – 1, with the music), `_behind` (`true`: the wallpaper's subject hides those beyond it) and `_mask` (`all`, `above`, `below`, `paint1` … `paint4`, with `_split` for the line). Your own systems: `~/.config/undershell/particles/<name>.json` (see [PARTICLES.md](PARTICLES.md)).
+Over the wallpaper: `pt_<system> = true` turns one on; each has `pt_<system>_amount` (0.1 – 3), `_speed` (0.1 – 3), `_size` (0.25 – 3), `_wind` (-1 – 1), `_tint` (recolours the particles; default keeps their own palette), `_react` (0 – 1, with the music), `_behind` (`true`: the wallpaper's subject hides those beyond it) and `_mask` (`all`, `above`, `below`, `paint1` … `paint4`, with `_split` for the line). Your own systems: `~/.config/undershell/particles/<name>.json` (see [PARTICLES.md](PARTICLES.md)).
 
 | System | |
 |---|---|

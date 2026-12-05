@@ -96,6 +96,7 @@ inline std::string particleKey(const std::string& id, const std::string& opt) { 
 struct ParticleSettings {
   float amount = 1, speed = 1, size = 1, wind = 0, react = 0, split = 0.5F;
   Color tint{1, 1, 1, 1};
+  bool customTint = false;
   bool behind = false;
   int mask = 0;  // effectMaskModes(): all, above, below, paint1..4 are offered
 };
