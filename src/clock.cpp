@@ -225,6 +225,7 @@ ClockConfig ClockConfig::fromTable(const toml::table& t) {
   c.face = t["face"].value_or(c.face);
   c.date = t["date"].value_or(c.date);
   c.ornament = t["ornament"].value_or(c.ornament);
+  c.ornamentLayout = t["ornament_layout"].value_or(c.ornamentLayout);
   c.ornamentDetail = t["ornament_detail"].value_or(c.ornamentDetail);
   c.clock24 = t["clock_24h"].value_or(c.clock24);
   c.seconds = t["seconds"].value_or(c.seconds);
@@ -234,6 +235,7 @@ ClockConfig ClockConfig::fromTable(const toml::table& t) {
   c.language = t["language"].value_or(c.language);
   c.weather = t["weather"].value_or(c.weather);
   c.fahrenheit = t["fahrenheit"].value_or(c.fahrenheit);
+  c.lineSpacing = std::clamp(t["line_spacing"].value_or(c.lineSpacing), 0.3, 3.0);
   c.opacity = std::clamp(t["opacity"].value_or(c.opacity), 0.0, 1.0);
   return c;
 }
@@ -437,11 +439,12 @@ static void faceDigital(FaceBuilder& b, const Parts& t) {
       colH += z.h;
       colW = std::max(colW, z.w);
     }
-    colH += 4 * (col.size() - 1);
+    const float rowGap = 4.0F * static_cast<float>(b.cfg.lineSpacing);
+    colH += rowGap * (col.size() - 1);
     float y = (hmH - colH) / 2;
     for (size_t i = 0; i < col.size(); ++i) {
       b.text(col[i].first, col[i].second, x, y, cols[i]);
-      y += b.size(col[i].first, col[i].second).h + 4;
+      y += b.size(col[i].first, col[i].second).h + rowGap;
     }
     right = x + colW;
   }
@@ -456,7 +459,8 @@ static void faceMinimal(FaceBuilder& b, const Parts& t) {
   const std::string time = t.hh + ":" + t.mm;
   auto sz = b.size(time, ts);
   b.text(time, ts, 0, 0, b.ink);
-  float y = sz.h + 10;
+  const float ls = static_cast<float>(b.cfg.lineSpacing);
+  float y = sz.h + 10 * ls;
   const float ruleH = std::max(2.0F, 3.0F);
   b.rect(0, y, std::round(sz.w * 0.34F), ruleH, ruleH / 2, b.accent);
   y += ruleH;
@@ -464,7 +468,7 @@ static void faceMinimal(FaceBuilder& b, const Parts& t) {
                         (!b.cfg.clock24 ? std::string(t.ampm == "AM" ? "am" : "pm") : "");
   float w = sz.w;
   if (!caption.empty()) {
-    y += 10;
+    y += 10 * ls;
     auto cs = b.st(FONT, std::round(px * 0.22F), 500, 3);
     b.text(caption, cs, 0, y, b.inkDim);
     auto c = b.size(caption, cs);
@@ -649,8 +653,9 @@ static void faceMetal(FaceBuilder& b, const Parts& t, bool es) {
   }
   float y = 0, maxW = 0;
   bool first = true;
+  const float ls = static_cast<float>(b.cfg.lineSpacing);
   for (const auto& line : lines) {
-    if (!first) y += 12;
+    if (!first) y += 12 * ls;
     first = false;
     float x = 0, h = 0;
     for (size_t i = 0; i < line.size(); ++i) {
@@ -676,7 +681,7 @@ static void faceMetal(FaceBuilder& b, const Parts& t, bool es) {
 static void faceStacked(FaceBuilder& b, const Parts& t, bool es) {
   const auto els = clockElements(b.opts(), *clockStructure("stacked"));
   const std::string align = b.option("stacked_align", "center"), fmt = b.option("stacked_date_format", "long");
-  const float gap = static_cast<float>(b.number("stacked_gap", 5));
+  const float gap = static_cast<float>(b.number("stacked_gap", 5)) * static_cast<float>(b.cfg.lineSpacing);
   auto lower = [](const std::string& s) {
     gchar* l = g_utf8_strdown(s.c_str(), -1);
     std::string out(l);
@@ -722,7 +727,8 @@ static void faceStacked(FaceBuilder& b, const Parts& t, bool es) {
 // alphabet, or in a font. An editable structure: every element's font, size,
 // colour, case and place come from clockparts (defaults = Ryoku's design).
 static void faceGoodNight(FaceBuilder& b, const Parts& t, bool es) {
-  const float W0 = 431, H0 = 765, pad = 120, gap = 26;
+  const float ls = static_cast<float>(b.cfg.lineSpacing);
+  const float W0 = 431, H0 = 765, pad = 120, gap = 26 * ls;
   const auto elements = clockElements(b.opts(), *clockStructure("goodnight"));
   // a font chosen for the weekday means it is set in that font, unless the
   // drawn strokes were asked for explicitly
@@ -762,7 +768,7 @@ static void faceGoodNight(FaceBuilder& b, const Parts& t, bool es) {
       auto s = b.st(e);
       bool firstLine = true;
       for (const std::string& word : {cased(e, good), cased(e, part)}) {
-        if (!firstLine) y += 12;
+        if (!firstLine) y += 12 * ls;
         firstLine = false;
         auto z = b.size(word, s);
         b.text(word, s, (W - z.w) / 2, y, c);
@@ -979,14 +985,16 @@ static void drawCenteredTime(FaceBuilder& b, const Parts& t, float cx, float cy,
   auto subS = b.st(MONO, std::round(px * 0.24F), 600, 2);
   const Canvas::Size subZ = hasSub ? b.size(sub, subS) : Canvas::Size{};
 
+  const float ls = static_cast<float>(b.cfg.lineSpacing);
   if (stackSub || !hasSub) {
-    const float totalH = hmH + (hasSub ? 8.0F + subZ.h : 0.0F);
+    const float subGap = 8.0F * ls;
+    const float totalH = hmH + (hasSub ? subGap + subZ.h : 0.0F);
     const float y0 = cy - totalH * 0.5F;
     const float x0 = cx - hmW * 0.5F;
     b.text(t.hh, big, x0, y0, b.ink);
     b.text(":", big, x0 + s1.w, y0, b.accent);
     b.text(t.mm, big, x0 + s1.w + s2.w, y0, b.ink);
-    if (hasSub) b.text(sub, subS, cx - subZ.w * 0.5F, y0 + hmH + 8.0F, b.inkDim);
+    if (hasSub) b.text(sub, subS, cx - subZ.w * 0.5F, y0 + hmH + subGap, b.inkDim);
   } else {
     const float totalW = hmW + 12.0F + subZ.w;
     const float x0 = cx - totalW * 0.5F;
@@ -1061,13 +1069,19 @@ static void faceJapanese(FaceBuilder& b, const Parts& t) {
   }
 
   // Stacked vertical-rhythm time
+  const float ls = static_cast<float>(b.cfg.lineSpacing);
+  const float extra = (ls - 1.0F) * 26.0F;
+  const float Htot = std::max(380.0F, H + extra * 2.0F);
   auto hhS = b.st(FONT, 86, 300, 4);
   auto mmS = b.st(FONT, 86, 500, 4);
   auto hhZ = b.size(t.hh, hhS), mmZ = b.size(t.mm, mmS);
-  b.text(t.hh, hhS, cx - hhZ.w * 0.5F, 174, b.ink);
+  const float hhY = 174;
+  const float ruleY = 266 + extra;
+  const float mmY = 276 + extra * 1.5F;
+  b.text(t.hh, hhS, cx - hhZ.w * 0.5F, hhY, b.ink);
   // Crisp horizontal zen divider rule
-  b.rect(cx - 28, 266, 56, 2.5F, 1.2F, b.accent);
-  b.text(t.mm, mmS, cx - mmZ.w * 0.5F, 276, b.ink);
+  b.rect(cx - 28, ruleY, 56, 2.5F, 1.2F, b.accent);
+  b.text(t.mm, mmS, cx - mmZ.w * 0.5F, mmY, b.ink);
 
   // Optional seconds / AM-PM
   if (b.cfg.seconds || !b.cfg.clock24) {
@@ -1075,7 +1089,7 @@ static void faceJapanese(FaceBuilder& b, const Parts& t) {
                       (!b.cfg.clock24 ? t.ampm : "");
     auto subS = b.st(MONO, 20, 600, 3);
     auto subZ = b.size(sub, subS);
-    b.text(sub, subS, cx - subZ.w * 0.5F, 372, b.accent);
+    b.text(sub, subS, cx - subZ.w * 0.5F, 372 + extra * 2.0F, b.accent);
   }
 
   // Seigaiha wave arcs along the base in balanced/ornate
@@ -1084,12 +1098,12 @@ static void faceJapanese(FaceBuilder& b, const Parts& t) {
     const float r = 24.0F, step = 42.0F;
     const float sx = cx - (n - 1) * step * 0.5F;
     for (int i = 0; i < n; ++i) {
-      b.arc(sx + i * step, H - 10, r, 1.6F, -PI * 0.45F, PI * 0.45F, withAlpha(b.ink, 0.35F), false);
-      if (lvl >= 2) b.arc(sx + i * step, H - 10, r * 0.58F, 1.4F, -PI * 0.45F, PI * 0.45F, withAlpha(b.accent, 0.65F), false);
+      b.arc(sx + i * step, Htot - 10, r, 1.6F, -PI * 0.45F, PI * 0.45F, withAlpha(b.ink, 0.35F), false);
+      if (lvl >= 2) b.arc(sx + i * step, Htot - 10, r * 0.58F, 1.4F, -PI * 0.45F, PI * 0.45F, withAlpha(b.accent, 0.65F), false);
     }
   }
   b.sc.w = W;
-  b.sc.h = H;
+  b.sc.h = Htot;
 }
 
 // korean: hanok timber lattice window with taegeuk emblem & flanking trigram bars
@@ -1462,16 +1476,17 @@ ClockWidget::Scene ClockWidget::build(std::time_t now) {
   else faceDigital(b, t);
 
   auto finish = [&](Scene sc) {
-    applyClockOrnament(sc, m_cfg.ornament, m_cfg.ornamentDetail, m_ink, m_accent);
+    applyClockOrnament(sc, m_cfg.ornament, m_cfg.ornamentDetail, m_ink, m_accent, m_cfg.ornamentLayout);
     return sc;
   };
   if (m_cfg.date == "none" || f == "stacked" || f == "medieval") return finish(std::move(face));  // stacked & medieval carry their own date
   Scene date;
   dateStrip(b, t, date);
-  // the date strip centred under the face, 14 apart
+  // the date strip centred under the face, 14 * lineSpacing apart
   Scene all;
   all.w = std::max(face.w, date.w);
-  const float fx = (all.w - face.w) / 2, dx = (all.w - date.w) / 2, dy = face.h + 14;
+  const float fx = (all.w - face.w) / 2, dx = (all.w - date.w) / 2;
+  const float dy = face.h + 14.0F * static_cast<float>(m_cfg.lineSpacing);
   for (auto& it : face.items) {
     it.x += fx;
     it.x2 += fx;

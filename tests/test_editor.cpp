@@ -296,6 +296,10 @@ int main() {
     // cultural ornaments & dedicated cultural faces
     CHECK(!shows("clock", "face = 'digital'", "ornament_detail") &&
           shows("clock", "face = 'digital'\nornament = 'japanese'", "ornament_detail"));
+    CHECK(!shows("clock", "face = 'digital'", "ornament_layout") &&
+          shows("clock", "face = 'digital'\nornament = 'japanese'", "ornament_layout"));
+    CHECK(!shows("clock", "face = 'japanese'", "ornament_layout") &&
+          shows("clock", "face = 'japanese'\nornament = 'roman'", "ornament_layout"));
     CHECK(shows("clock", "face = 'japanese'", "ornament_detail") &&
           shows("clock", "face = 'roman'", "ornament_detail"));
     CHECK(!shows("clock", "face = 'roman'", "clock_24h") && !shows("clock", "face = 'roman'", "seconds"));

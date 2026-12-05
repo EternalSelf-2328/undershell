@@ -96,11 +96,11 @@ std::string optionLabel(const std::string& value, bool es) {
       {"portrait", "Vertical"}, {"cyber", "Cyber"}, {"upper", "MAYÚSCULAS"}, {"normal", "Normal"},
       {"ink", "Tinta"}, {"accent", "Acento"},
       {"medieval", "Medieval"}, {"islamic", "Medio Oriente"}, {"egyptian", "Egipcio"}, {"greek", "Griego"}, {"roman", "Romano"},
-      {"balanced", "Equilibrado"}, {"ornate", "Ornamentado"},
+      {"balanced", "Equilibrado"}, {"ornate", "Ornamentado"}, {"corners", "Esquinas"}, {"top_bottom", "Arriba y abajo"},
   };
   static const std::map<std::string_view, const char*> kEn = {
       {"bighour", "Big hour"}, {"goodnight", "Good night"}, {"en", "English"}, {"es", "Spanish"},
-      {"islamic", "Middle Eastern"},
+      {"islamic", "Middle Eastern"}, {"top_bottom", "Top & bottom"},
       {"clover4Leaf", "Clover 4"}, {"clover8Leaf", "Clover 8"}, {"cookie12Sided", "Cookie 12"}, {"cookie4Sided", "Cookie 4"},
       {"cookie6Sided", "Cookie 6"}, {"cookie7Sided", "Cookie 7"}, {"cookie9Sided", "Cookie 9"}, {"slash", "Slash /"},
       {"on_surface", "Text"}, {"pin", "Corners"}, {"muzzle", "Muzzle flash"}, {"electric", "Electricity"}, {"sfx", "Onomatopoeia"}, {"speedlines", "Speed lines"}, {"petals", "Sakura petals"}, {"ripples", "Ripples"}, {"neon", "Neon sign"}, {"fireworks", "Fireworks"}, {"monitor", "System monitor"}, {"tv", "TV"}, {"static", "Static"}, {"colorbars", "Colour bars"},

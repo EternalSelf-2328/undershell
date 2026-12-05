@@ -94,6 +94,7 @@ Ryoku's clock faces and date strips.
 |---|---|---|---|
 | `face` | `digital`, `minimal`, `analog`, `flip`, `rings`, `bighour`, `metal`, `goodnight`, `grand`, `column`, `outline`, `banner`, `stacked`, `chinese`, `japanese`, `korean`, `medieval`, `islamic`, `egyptian`, `greek`, `roman` | `"digital"` | Face |
 | `ornament` | `none`, `chinese`, `japanese`, `korean`, `medieval`, `islamic`, `egyptian`, `greek`, `roman` | `"none"` | Ornament |
+| `ornament_layout` | `frame`, `corners`, `top_bottom`, `top`, `bottom` | `"frame"` | Ornament layout |
 | `ornament_detail` | `minimal`, `balanced`, `ornate` | `"balanced"` | Ornament detail |
 | `date` | `none`, `inline`, `badge`, `stacked` | `"inline"` | Date |
 | `clock_24h` | `true` / `false` | `true` | 24-hour |
@@ -105,6 +106,7 @@ Ryoku's clock faces and date strips.
 | `weather` | `true` / `false` | `true` | Weather (metal) |
 | `fahrenheit` | `true` / `false` | `false` | Fahrenheit |
 | `colors_from` | `theme`, `cover` | `"theme"` | Colours from |
+| `line_spacing` | 0.3 – 3 | `1` | Line spacing × |
 | `opacity` | 0.1 – 1 | `1` | Opacity |
 | `rotation` | -180 – 180 | `0` | Rotation ° |
 | `depth` | `true` / `false` | `true` | Depth |

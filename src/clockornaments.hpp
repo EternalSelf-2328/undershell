@@ -16,11 +16,12 @@ bool isCulturalClockFace(const std::string& face);
 // All 8 cultural style identifiers (shared between `ornament` and cultural faces).
 const std::vector<std::string>& culturalClockStyles();
 
-// Wraps an existing clock Scene with a cultural ornamental frame/motif.
+// Wraps an existing clock Scene with a cultural ornamental frame or compact accent motifs.
 // Does nothing when `style` is empty or "none".
+// `layout`: "frame", "corners", "top_bottom", "top", "bottom".
 // `detail`: "minimal", "balanced", "ornate".
 void applyClockOrnament(ClockWidget::Scene& sc, const std::string& style, const std::string& detail,
-                        Color ink, Color accent);
+                        Color ink, Color accent, const std::string& layout = "frame");
 
 // Helper geometry primitives used by both ornaments and dedicated cultural faces.
 namespace clock_art {

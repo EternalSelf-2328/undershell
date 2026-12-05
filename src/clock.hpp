@@ -18,6 +18,7 @@ struct ClockConfig {
   std::string face = "digital";  // digital minimal analog flip rings bighour metal goodnight grand column outline banner stacked chinese japanese korean medieval islamic egyptian greek roman
   std::string date = "inline";   // none inline badge stacked
   std::string ornament = "none";  // none chinese japanese korean medieval islamic egyptian greek roman
+  std::string ornamentLayout = "frame";  // frame corners top_bottom top bottom
   std::string ornamentDetail = "balanced";  // minimal balanced ornate
   bool clock24 = true;
   bool seconds = false;
@@ -27,6 +28,7 @@ struct ClockConfig {
   std::string language = "system";  // system en es
   bool weather = true;
   bool fahrenheit = false;
+  double lineSpacing = 1.0;
   double opacity = 1.0;
 
   static ClockConfig fromTable(const toml::table& t);

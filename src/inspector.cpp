@@ -222,6 +222,7 @@ bool optionApplies(const WidgetConfig& c, const std::string& key) {
     const bool hasOrnament = o["ornament"].value_or(std::string("none")) != "none";
     const bool cultural = in(face, {"chinese", "japanese", "korean", "medieval", "islamic", "egyptian", "greek", "roman"});
     const bool accented = strip || hasOrnament || cultural || face == "flip" || partsIn("accent") || (!cs && face != "bighour");  // flip's cards are edged in it
+    if (key == "ornament_layout") return hasOrnament;
     if (key == "ornament_detail") return hasOrnament || cultural;
     if (key == "date") return face != "stacked" && face != "medieval";
     if (key == "seconds")

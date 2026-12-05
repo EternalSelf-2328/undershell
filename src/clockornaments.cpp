@@ -353,8 +353,404 @@ void roseWindow(std::vector<ClockWidget::Item>& out, float cx, float cy, float r
 
 // ── Cultural ornaments around any ClockWidget::Scene ────────────────────────
 
+namespace {
+
+// Draws a compact Korean trigram (3 parallel bars; `brokenMask` bit i = 1 -> split bar)
+void pushTrigram(std::vector<ClockWidget::Item>& out, float cx, float cy, float w, float gap,
+                 float sw, Color c, int brokenMask) {
+  const float hw = w * 0.5F;
+  const float split = w * 0.14F;
+  for (int i = 0; i < 3; ++i) {
+    const float y = cy + (i - 1) * gap;
+    if ((brokenMask >> i) & 1) {
+      pushSeg(out, cx - hw, y, cx - split, y, sw, c, false);
+      pushSeg(out, cx + split, y, cx + hw, y, sw, c, false);
+    } else {
+      pushSeg(out, cx - hw, y, cx + hw, y, sw, c, false);
+    }
+  }
+}
+
+// Draws a compact Egyptian lotus bud pointing along (dx, dy)
+void pushLotus(std::vector<ClockWidget::Item>& out, float x, float y, float dx, float dy,
+               float sz, float sw, Color ink, Color accent) {
+  const float len = std::hypot(dx, dy);
+  const float ux = len > 1e-4F ? dx / len : 0.0F;
+  const float uy = len > 1e-4F ? dy / len : -1.0F;
+  const float px = -uy, py = ux;
+  // Central petal
+  pushSeg(out, x, y, x + ux * sz, y + uy * sz, sw * 1.1F, accent, true);
+  // Left & right flared petals
+  pushSeg(out, x, y, x + (ux * 0.78F + px * 0.55F) * sz * 0.9F, y + (uy * 0.78F + py * 0.55F) * sz * 0.9F, sw * 0.9F, ink, true);
+  pushSeg(out, x, y, x + (ux * 0.78F - px * 0.55F) * sz * 0.9F, y + (uy * 0.78F - py * 0.55F) * sz * 0.9F, sw * 0.9F, ink, true);
+  // Base calyx bar
+  pushSeg(out, x - px * sz * 0.28F, y - py * sz * 0.28F, x + px * sz * 0.28F, y + py * sz * 0.28F, sw * 0.95F, accent, true);
+}
+
+// Draws a compact Egyptian Ankh centered at (cx, cy) with height h
+void pushAnkh(std::vector<ClockWidget::Item>& out, float cx, float cy, float h, float sw, Color c) {
+  const float loopR = h * 0.22F;
+  pushCircle(out, cx, cy - h * 0.28F, loopR, Color{0, 0, 0, 0}, sw, c);
+  pushSeg(out, cx, cy - h * 0.06F, cx, cy + h * 0.48F, sw, c, true);
+  pushSeg(out, cx - h * 0.34F, cy + h * 0.06F, cx + h * 0.34F, cy + h * 0.06F, sw, c, true);
+}
+
+// Draws a compact Greek key L-corner at (x, y) pointing inward by (dx, dy)
+void pushGreekCorner(std::vector<ClockWidget::Item>& out, float x, float y, float dx, float dy,
+                     float sz, float sw, Color c, int lvl) {
+  clock_art::polyline(out,
+                      {{x + dx * sz, y},
+                       {x, y},
+                       {x, y + dy * sz}},
+                      sw * 1.05F, c, false, false);
+  const float a = sz * 0.36F, b = sz * 0.68F;
+  if (lvl >= 1) {
+    clock_art::polyline(out,
+                        {{x + dx * sz, y + dy * a},
+                         {x + dx * a, y + dy * a},
+                         {x + dx * a, y + dy * sz}},
+                        sw * 0.85F, c, false, false);
+  }
+  if (lvl >= 2) {
+    clock_art::polyline(out,
+                        {{x + dx * b, y + dy * a},
+                         {x + dx * b, y + dy * b},
+                         {x + dx * a, y + dy * b}},
+                        sw * 0.75F, c, false, false);
+  }
+}
+
+// Draws a compact horizontal laurel spray centered at (cx, cy) spanning spanW
+void pushLaurelSpray(std::vector<ClockWidget::Item>& out, float cx, float cy, float spanW, float h,
+                     float sw, Color stemC, Color leafC, int lvl, bool archUp) {
+  const float half = spanW * 0.5F;
+  const int pairs = lvl == 0 ? 3 : lvl == 1 ? 5 : 7;
+  const float dirY = archUp ? -1.0F : 1.0F;
+  // Central medallion / keystone
+  if (archUp) pushDiamond(out, cx, cy + dirY * h * 0.25F, h * 0.45F, h * 0.36F, sw, leafC);
+  else pushCircle(out, cx, cy, h * 0.26F, leafC);
+  for (int side : {-1, 1}) {
+    const float sx = static_cast<float>(side);
+    std::vector<std::pair<float, float>> stem;
+    for (int i = 0; i <= pairs; ++i) {
+      const float t = static_cast<float>(i) / pairs;
+      const float px = cx + sx * (h * 0.45F + t * (half - h * 0.45F));
+      const float py = cy + dirY * std::sin(t * PI * 0.72F) * h * 0.32F;
+      stem.push_back({px, py});
+    }
+    clock_art::polyline(out, stem, sw * 0.85F, stemC, false, true);
+    for (int i = 1; i <= pairs; ++i) {
+      const float t = static_cast<float>(i) / pairs;
+      const float px = stem[i].first;
+      const float py = stem[i].second;
+      const float L = h * (0.48F - t * 0.14F);
+      pushSeg(out, px, py, px + sx * L * 0.65F, py - L * 0.65F, sw * 1.1F, leafC, true);
+      pushSeg(out, px, py, px + sx * L * 0.65F, py + L * 0.65F, sw * 1.1F, leafC, true);
+    }
+  }
+}
+
+// Draws a compact Chinese knot + cloud scrolls centered at (cx, cy)
+void pushChineseMotif(std::vector<ClockWidget::Item>& out, float cx, float cy, float spanW, float h,
+                      float sw, Color ink, Color accent, int lvl) {
+  const float half = spanW * 0.5F;
+  // Central pan-chang diamond knot
+  pushDiamond(out, cx, cy, h * 0.75F, h * 0.42F, sw * 1.05F, accent);
+  if (lvl >= 1) pushDiamond(out, cx, cy, h * 0.36F, h * 0.20F, sw * 0.8F, ink);
+  // Flanking horizontal bars + cloud curls
+  const float gap = h * 0.95F;
+  if (half > gap + h * 0.4F) {
+    for (int side : {-1, 1}) {
+      const float sx = static_cast<float>(side);
+      const float x0 = cx + sx * gap;
+      const float x1 = cx + sx * half;
+      pushSeg(out, x0, cy, x1, cy, sw * 0.9F, ink, false);
+      // Stepped huiwen end hook
+      pushSeg(out, x1, cy, x1, cy - h * 0.28F, sw * 0.85F, accent, false);
+      pushSeg(out, x1, cy - h * 0.28F, x1 - sx * h * 0.28F, cy - h * 0.28F, sw * 0.85F, accent, false);
+      if (lvl >= 1) {
+        // Cloud scroll arc
+        pushArc(out, x0 + sx * h * 0.45F, cy, h * 0.32F, sw * 0.8F, -PI * 0.5F, PI * 0.5F, accent, true);
+      }
+      if (lvl >= 2) {
+        pushArc(out, x0 + sx * h * 1.15F, cy, h * 0.26F, sw * 0.72F, PI * 0.5F, PI * 1.5F, ink, true);
+      }
+    }
+  }
+}
+
+// Draws a compact Islamic rub el hizb + crescent/filigree centered at (cx, cy)
+void pushIslamicMotif(std::vector<ClockWidget::Item>& out, float cx, float cy, float spanW, float h,
+                      float sw, Color ink, Color accent, int lvl, bool isTop) {
+  const float r = h * (lvl == 0 ? 0.42F : lvl == 1 ? 0.54F : 0.62F);
+  clock_art::rubElHizb(out, cx, cy, r, sw * 0.9F, accent, lvl >= 1, ink);
+  const float half = spanW * 0.5F;
+  const float gap = r * 1.45F;
+  if (half > gap + h * 0.35F) {
+    for (int side : {-1, 1}) {
+      const float sx = static_cast<float>(side);
+      const float x0 = cx + sx * gap;
+      const float x1 = cx + sx * half;
+      pushSeg(out, x0, cy, x1, cy, sw * 0.85F, ink, true);
+      pushDiamond(out, x1, cy, h * 0.22F, h * 0.22F, sw * 0.8F, accent);
+      if (lvl >= 1) {
+        const float mid = (x0 + x1) * 0.5F;
+        pushDiamond(out, mid, cy, h * 0.26F, h * 0.18F, sw * 0.78F, accent);
+      }
+      if (lvl >= 2) {
+        // Delicate crescent arc flanking the central star
+        const float cr = h * 0.30F;
+        pushArc(out, cx + sx * (r + cr * 0.9F), cy, cr, sw * 0.78F,
+                side < 0 ? (isTop ? PI * 0.2F : PI * 0.9F) : (isTop ? -PI * 0.9F : -PI * 0.2F),
+                side < 0 ? (isTop ? PI * 1.1F : PI * 1.8F) : (isTop ? 0.0F : PI * 0.7F), accent, true);
+      }
+    }
+  }
+}
+
+void drawCornersOrnament(std::vector<ClockWidget::Item>& art, const std::string& style, int lvl,
+                         float W, float H, float u, float sw, Color ink, Color accent) {
+  const Color inkSoft = withAlpha(ink, 0.76F);
+  const Color inkFaint = withAlpha(ink, 0.42F);
+  const float m = sw * 1.6F;
+  const float cs = u * (lvl == 0 ? 0.95F : lvl == 1 ? 1.35F : 1.7F);
+
+  if (style == "chinese") {
+    clock_art::chineseCorner(art, m, m, 1, 1, cs, sw * 1.15F, accent, lvl);
+    clock_art::chineseCorner(art, W - m, m, -1, 1, cs, sw * 1.15F, accent, lvl);
+    clock_art::chineseCorner(art, m, H - m, 1, -1, cs, sw * 1.15F, accent, lvl);
+    clock_art::chineseCorner(art, W - m, H - m, -1, -1, cs, sw * 1.15F, accent, lvl);
+    if (lvl >= 1) {
+      // Iconic small red/accent imperial seal tucked near top-right corner
+      const float s = u * 0.56F;
+      const float sx = W - m - cs * 0.35F - s, sy = m + cs * 0.32F;
+      pushRect(art, sx, sy, s, s, 1.8F, withAlpha(accent, 0.24F), sw * 0.85F, accent);
+      pushSeg(art, sx + s * 0.25F, sy + s * 0.5F, sx + s * 0.75F, sy + s * 0.5F, sw * 0.65F, accent, false);
+      pushSeg(art, sx + s * 0.5F, sy + s * 0.25F, sx + s * 0.5F, sy + s * 0.75F, sw * 0.65F, accent, false);
+    }
+  } else if (style == "japanese") {
+    // Shoji corner brackets + delicate seigaiha corner fan arcs
+    for (int sx : {-1, 1}) {
+      for (int sy : {-1, 1}) {
+        const float kx = sx < 0 ? m : W - m;
+        const float ky = sy < 0 ? m : H - m;
+        const float dx = static_cast<float>(-sx), dy = static_cast<float>(-sy);
+        clock_art::polyline(art, {{kx + dx * cs, ky}, {kx, ky}, {kx, ky + dy * cs}}, sw * 1.05F, inkSoft, false, false);
+        // Corner quarter-wave arc (seigaiha fan)
+        const float a0 = (sx < 0 && sy < 0) ? PI * 0.5F : (sx > 0 && sy < 0) ? PI : (sx > 0 && sy > 0) ? PI * 1.5F : 0.0F;
+        pushArc(art, kx, ky, cs * 0.55F, sw * 0.85F, a0, a0 + PI * 0.5F, accent, false);
+        if (lvl >= 1) pushArc(art, kx, ky, cs * 0.32F, sw * 0.7F, a0, a0 + PI * 0.5F, inkFaint, false);
+        if (lvl >= 2) pushCircle(art, kx + dx * cs * 0.2F, ky + dy * cs * 0.2F, sw * 1.1F, accent);
+      }
+    }
+  } else if (style == "korean") {
+    // Hanok extended joinery corners + the 4 iconic Taegeukgi trigrams (geon, ri, gam, gon)
+    const int masks[4] = {0b000, 0b010, 0b101, 0b111};
+    int idx = 0;
+    const float ext = u * 0.28F;
+    for (int sy : {-1, 1}) {
+      for (int sx : {-1, 1}) {
+        const float kx = sx < 0 ? m + ext : W - m - ext;
+        const float ky = sy < 0 ? m + ext : H - m - ext;
+        const float dx = static_cast<float>(-sx), dy = static_cast<float>(-sy);
+        pushSeg(art, kx - dx * ext, ky, kx + dx * cs * 0.9F, ky, sw * 1.1F, accent, false);
+        pushSeg(art, kx, ky - dy * ext, kx, ky + dy * cs * 0.9F, sw * 1.1F, accent, false);
+        if (lvl >= 1) {
+          pushTrigram(art, kx + dx * cs * 0.48F, ky + dy * cs * 0.48F, u * 0.56F, u * 0.18F,
+                      sw * 0.85F, lvl >= 2 ? accent : inkSoft, masks[idx]);
+        }
+        ++idx;
+      }
+    }
+  } else if (style == "medieval") {
+    // Gothic spear-point heraldic corners with diamonds & rivets
+    for (int sx : {-1, 1}) {
+      for (int sy : {-1, 1}) {
+        const float kx = sx < 0 ? m : W - m;
+        const float ky = sy < 0 ? m : H - m;
+        const float dx = static_cast<float>(-sx), dy = static_cast<float>(-sy);
+        clock_art::polyline(art, {{kx + dx * cs, ky}, {kx, ky}, {kx, ky + dy * cs}}, sw * 1.15F, inkSoft, false, false);
+        pushDiamond(art, kx + dx * u * 0.22F, ky + dy * u * 0.22F, u * 0.22F, u * 0.22F, sw * 0.9F, accent);
+        if (lvl >= 1) {
+          // Spear tips at bracket ends
+          pushDiamond(art, kx + dx * cs, ky, u * 0.18F, u * 0.12F, sw * 0.75F, accent);
+          pushDiamond(art, kx, ky + dy * cs, u * 0.12F, u * 0.18F, sw * 0.75F, accent);
+        }
+        if (lvl >= 2) {
+          pushSeg(art, kx + dx * cs * 0.55F, ky + dy * u * 0.24F, kx + dx * u * 0.24F, ky + dy * cs * 0.55F,
+                  sw * 0.75F, inkFaint, true);
+        }
+      }
+    }
+  } else if (style == "islamic") {
+    // Iconic 8-pointed rub el hizb stars at all 4 corners
+    const float sr = u * (lvl == 0 ? 0.48F : lvl == 1 ? 0.62F : 0.74F);
+    const float inset = m + sr;
+    for (float sx : {inset, W - inset}) {
+      for (float sy : {inset, H - inset}) {
+        clock_art::rubElHizb(art, sx, sy, sr, sw * 0.85F, accent, lvl >= 1, inkSoft);
+        if (lvl >= 2) {
+          const float dx = sx < W * 0.5F ? 1.0F : -1.0F;
+          const float dy = sy < H * 0.5F ? 1.0F : -1.0F;
+          pushSeg(art, sx + dx * sr * 1.15F, sy, sx + dx * sr * 1.75F, sy, sw * 0.75F, inkFaint, true);
+          pushSeg(art, sx, sy + dy * sr * 1.15F, sx, sy + dy * sr * 1.75F, sw * 0.75F, inkFaint, true);
+        }
+      }
+    }
+  } else if (style == "egyptian") {
+    // Stylized lotus buds blooming inward from stepped temple corners
+    for (int sx : {-1, 1}) {
+      for (int sy : {-1, 1}) {
+        const float kx = sx < 0 ? m : W - m;
+        const float ky = sy < 0 ? m : H - m;
+        const float dx = static_cast<float>(-sx), dy = static_cast<float>(-sy);
+        clock_art::polyline(art, {{kx + dx * cs * 0.85F, ky}, {kx, ky}, {kx, ky + dy * cs * 0.85F}},
+                            sw * 1.15F, inkSoft, false, false);
+        pushLotus(art, kx + dx * u * 0.18F, ky + dy * u * 0.18F, dx, dy, u * (lvl == 0 ? 0.55F : 0.75F),
+                  sw * 0.9F, inkSoft, accent);
+        if (lvl >= 2) {
+          pushCircle(art, kx + dx * cs * 0.85F, ky, sw * 1.1F, accent);
+          pushCircle(art, kx, ky + dy * cs * 0.85F, sw * 1.1F, accent);
+        }
+      }
+    }
+  } else if (style == "greek") {
+    // Crisp Greek key L-corners
+    pushGreekCorner(art, m, m, 1, 1, cs, sw, accent, lvl);
+    pushGreekCorner(art, W - m, m, -1, 1, cs, sw, accent, lvl);
+    pushGreekCorner(art, m, H - m, 1, -1, cs, sw, accent, lvl);
+    pushGreekCorner(art, W - m, H - m, -1, -1, cs, sw, accent, lvl);
+  } else if (style == "roman") {
+    // Curved laurel sprigs gently embracing the 4 corners
+    const float r = cs * 0.95F;
+    const int leaves = lvl == 0 ? 3 : lvl == 1 ? 4 : 5;
+    clock_art::laurelArc(art, m + r, m + r, r, r, PI * 1.52F, PI * 1.98F, leaves, sw * 0.85F, inkSoft, accent, lvl);
+    clock_art::laurelArc(art, W - m - r, m + r, r, r, PI * 0.48F, PI * 0.02F, leaves, sw * 0.85F, inkSoft, accent, lvl);
+    clock_art::laurelArc(art, m + r, H - m - r, r, r, PI * 1.48F, PI * 1.02F, leaves, sw * 0.85F, inkSoft, accent, lvl);
+    clock_art::laurelArc(art, W - m - r, H - m - r, r, r, PI * 0.52F, PI * 0.98F, leaves, sw * 0.85F, inkSoft, accent, lvl);
+  }
+}
+
+void drawTopOrBottomOrnament(std::vector<ClockWidget::Item>& art, const std::string& style, int lvl,
+                             float W, float yCenter, float bandH, float u, float sw,
+                             Color ink, Color accent, bool isTop) {
+  const Color inkSoft = withAlpha(ink, 0.78F);
+  const Color inkFaint = withAlpha(ink, 0.42F);
+  const float cx = W * 0.5F;
+  const float spanW = std::min(W * 0.76F, std::max(u * 5.2F, W - u * 1.6F));
+
+  if (style == "chinese") {
+    pushChineseMotif(art, cx, yCenter, spanW, bandH * 0.72F, sw, inkSoft, accent, lvl);
+  } else if (style == "japanese") {
+    if (isTop) {
+      const float th = bandH * 0.82F;
+      clock_art::toriiCrown(art, cx, yCenter - th * 0.5F, std::min(spanW, u * 6.5F), th, sw * 0.95F, inkSoft, accent, lvl);
+      if (lvl >= 1) pushCircle(art, cx, yCenter + th * 0.04F, u * 0.24F, withAlpha(accent, 0.26F), sw * 0.8F, accent);
+    } else {
+      // Seigaiha waves centered below
+      const int n = lvl == 0 ? 3 : lvl == 1 ? 5 : 7;
+      const float wr = u * 0.48F;
+      const float step = wr * 1.65F;
+      const float sx = cx - (n - 1) * step * 0.5F;
+      const float wy = yCenter + wr * 0.42F;
+      for (int i = 0; i < n; ++i) {
+        pushArc(art, sx + i * step, wy, wr, sw * 0.85F, -PI * 0.46F, PI * 0.46F, inkSoft, false);
+        if (lvl >= 1) pushArc(art, sx + i * step, wy, wr * 0.56F, sw * 0.7F, -PI * 0.46F, PI * 0.46F, accent, false);
+      }
+    }
+  } else if (style == "korean") {
+    if (isTop) {
+      const float r = u * (lvl == 0 ? 0.46F : lvl == 1 ? 0.58F : 0.66F);
+      clock_art::taegeuk(art, cx, yCenter, r, sw * 0.85F, inkSoft, accent);
+      if (lvl >= 1) {
+        pushTrigram(art, cx - r * 2.1F, yCenter, u * 0.64F, u * 0.19F, sw * 0.85F, accent, 0b000);
+        pushTrigram(art, cx + r * 2.1F, yCenter, u * 0.64F, u * 0.19F, sw * 0.85F, accent, 0b111);
+      }
+      if (lvl >= 2) {
+        pushSeg(art, cx - spanW * 0.5F, yCenter, cx - r * 3.0F, yCenter, sw * 0.8F, inkFaint, true);
+        pushSeg(art, cx + r * 3.0F, yCenter, cx + spanW * 0.5F, yCenter, sw * 0.8F, inkFaint, true);
+      }
+    } else {
+      // Balanced hanok eave bar + flanking trigrams
+      const float hw = spanW * 0.42F;
+      pushSeg(art, cx - hw, yCenter, cx + hw, yCenter, sw * 1.05F, inkSoft, true);
+      pushSeg(art, cx - hw * 0.35F, yCenter, cx + hw * 0.35F, yCenter, sw * 1.45F, accent, true);
+      // Upturned cheoma eave tips
+      pushSeg(art, cx - hw, yCenter, cx - hw - u * 0.32F, yCenter - u * 0.24F, sw * 1.0F, accent, true);
+      pushSeg(art, cx + hw, yCenter, cx + hw + u * 0.32F, yCenter - u * 0.24F, sw * 1.0F, accent, true);
+      if (lvl >= 1) {
+        pushTrigram(art, cx - hw * 0.68F, yCenter - u * 0.02F, u * 0.48F, u * 0.16F, sw * 0.75F, inkSoft, 0b010);
+        pushTrigram(art, cx + hw * 0.68F, yCenter - u * 0.02F, u * 0.48F, u * 0.16F, sw * 0.75F, inkSoft, 0b101);
+      }
+    }
+  } else if (style == "medieval") {
+    if (isTop) {
+      const float r = u * (lvl == 0 ? 0.46F : lvl == 1 ? 0.60F : 0.70F);
+      clock_art::roseWindow(art, cx, yCenter, r, sw * 0.82F, inkSoft, accent, lvl);
+      // Flanking gothic lance shafts with diamond tips
+      const float hw = spanW * 0.48F;
+      if (hw > r * 1.8F) {
+        for (int side : {-1, 1}) {
+          const float sx = static_cast<float>(side);
+          pushSeg(art, cx + sx * (r * 1.35F), yCenter, cx + sx * hw, yCenter, sw * 0.9F, inkSoft, false);
+          pushDiamond(art, cx + sx * hw, yCenter, u * 0.24F, u * 0.16F, sw * 0.85F, accent);
+        }
+      }
+    } else {
+      // Medieval manuscript heraldic divider
+      pushDiamond(art, cx, yCenter, u * 0.46F, u * 0.30F, sw * 1.05F, accent);
+      const float hw = spanW * 0.44F;
+      pushSeg(art, cx - hw, yCenter, cx - u * 0.56F, yCenter, sw * 0.95F, inkSoft, true);
+      pushSeg(art, cx + u * 0.56F, yCenter, cx + hw, yCenter, sw * 0.95F, inkSoft, true);
+      if (lvl >= 1) {
+        pushCircle(art, cx, yCenter, u * 0.11F, accent);
+        pushDiamond(art, cx - hw, yCenter, u * 0.20F, u * 0.14F, sw * 0.8F, accent);
+        pushDiamond(art, cx + hw, yCenter, u * 0.20F, u * 0.14F, sw * 0.8F, accent);
+      }
+    }
+  } else if (style == "islamic") {
+    pushIslamicMotif(art, cx, yCenter, spanW, bandH * 0.78F, sw, inkSoft, accent, lvl, isTop);
+  } else if (style == "egyptian") {
+    if (isTop) {
+      clock_art::wingedSun(art, cx, yCenter, spanW, u * (lvl == 0 ? 0.34F : 0.44F), accent, inkSoft, lvl);
+    } else {
+      // Iconic Ankh flanked by stepped temple bars & lotus buds
+      pushAnkh(art, cx, yCenter, bandH * 0.72F, sw * 0.95F, accent);
+      const float hw = spanW * 0.44F;
+      pushSeg(art, cx - hw, yCenter, cx - u * 0.62F, yCenter, sw * 1.0F, inkSoft, false);
+      pushSeg(art, cx + u * 0.62F, yCenter, cx + hw, yCenter, sw * 1.0F, inkSoft, false);
+      if (lvl >= 1) {
+        pushLotus(art, cx - hw, yCenter, -1, 0, u * 0.55F, sw * 0.85F, inkSoft, accent);
+        pushLotus(art, cx + hw, yCenter, 1, 0, u * 0.55F, sw * 0.85F, inkSoft, accent);
+      }
+    }
+  } else if (style == "greek") {
+    if (isTop) {
+      const float pedH = bandH * (lvl == 0 ? 0.65F : 0.52F);
+      const float entY = yCenter + (lvl >= 1 ? 0.0F : pedH * 0.45F);
+      const float hw = std::min(spanW * 0.5F, u * 6.5F);
+      clock_art::polyline(art, {{cx - hw, entY}, {cx, entY - pedH}, {cx + hw, entY}}, sw * 1.1F, inkSoft, true, false);
+      pushCircle(art, cx, entY - pedH * 0.42F, u * 0.20F, accent);
+      if (lvl >= 1) {
+        clock_art::greekMeander(art, cx - hw * 0.92F, cx + hw * 0.92F, entY + u * 0.36F, u * 0.38F, sw * 0.75F, accent);
+      }
+    } else {
+      const float mh = u * (lvl == 0 ? 0.34F : 0.44F);
+      clock_art::greekMeander(art, cx - spanW * 0.48F, cx + spanW * 0.48F, yCenter, mh, sw * 0.82F, accent);
+      if (lvl >= 2) {
+        pushSeg(art, cx - spanW * 0.5F, yCenter + mh * 0.72F, cx + spanW * 0.5F, yCenter + mh * 0.72F,
+                sw * 0.8F, inkFaint, false);
+      }
+    }
+  } else if (style == "roman") {
+    pushLaurelSpray(art, cx, yCenter, spanW, bandH * 0.68F, sw, inkSoft, accent, lvl, isTop);
+  }
+}
+
+}  // namespace
+
 void applyClockOrnament(ClockWidget::Scene& sc, const std::string& style, const std::string& detail,
-                        Color ink, Color accent) {
+                        Color ink, Color accent, const std::string& layout) {
   if (style.empty() || style == "none" || sc.w <= 0 || sc.h <= 0) return;
   if (!isCulturalClockFace(style)) return;
 
@@ -363,6 +759,41 @@ void applyClockOrnament(ClockWidget::Scene& sc, const std::string& style, const 
   const float u = std::clamp(minDim * 0.095F, 10.0F, 34.0F);
   const float sw = std::clamp(u * 0.12F, 1.5F, 3.8F);
 
+  if (layout == "corners" || layout == "top_bottom" || layout == "top" || layout == "bottom") {
+    const bool isCorners = (layout == "corners");
+    const bool hasTop = (layout == "top" || layout == "top_bottom");
+    const bool hasBot = (layout == "bottom" || layout == "top_bottom");
+    const float padX = isCorners ? u * (lvl == 0 ? 1.05F : lvl == 1 ? 1.45F : 1.85F) : u * 0.45F;
+    const float topBand = u * (lvl == 0 ? 1.35F : lvl == 1 ? 1.95F : 2.35F);
+    const float botBand = u * (lvl == 0 ? 1.25F : lvl == 1 ? 1.75F : 2.15F);
+    const float padTop = isCorners ? u * (lvl == 0 ? 0.95F : lvl == 1 ? 1.30F : 1.65F) : (hasTop ? topBand + u * 0.35F : u * 0.2F);
+    const float padBot = isCorners ? u * (lvl == 0 ? 0.95F : lvl == 1 ? 1.30F : 1.65F) : (hasBot ? botBand + u * 0.35F : u * 0.2F);
+
+    for (auto& it : sc.items) {
+      it.x += padX;
+      it.y += padTop;
+      if (it.kind == ClockWidget::Item::Segment) {
+        it.x2 += padX;
+        it.y2 += padTop;
+      }
+    }
+    const float W = sc.w + 2 * padX;
+    const float H = sc.h + padTop + padBot;
+    sc.w = W;
+    sc.h = H;
+
+    std::vector<ClockWidget::Item> art;
+    if (isCorners) {
+      drawCornersOrnament(art, style, lvl, W, H, u, sw, ink, accent);
+    } else {
+      if (hasTop) drawTopOrBottomOrnament(art, style, lvl, W, topBand * 0.52F, topBand, u, sw, ink, accent, true);
+      if (hasBot) drawTopOrBottomOrnament(art, style, lvl, W, H - botBand * 0.52F, botBand, u, sw, ink, accent, false);
+    }
+    sc.items.insert(sc.items.begin(), std::make_move_iterator(art.begin()), std::make_move_iterator(art.end()));
+    return;
+  }
+
+  // Default: full ornamental frame ("frame")
   // Per-style generous margins so ornaments never crowd the clock text
   float padX = u * (lvl == 0 ? 1.35F : lvl == 1 ? 2.1F : 2.75F);
   float padTop = u * (lvl == 0 ? 1.35F : lvl == 1 ? 2.2F : 2.95F);

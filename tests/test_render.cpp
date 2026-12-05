@@ -1697,6 +1697,24 @@ int main(int argc, char** argv) {
       CHECK(imageDiff(plain, minImg) > 1.5);
       CHECK(imageDiff(minImg, balImg) > 0.4);
       CHECK(imageDiff(balImg, ornImg) > 0.3);
+      // compact non-frame layouts: corners, top_bottom, top, bottom
+      ClockConfig lc = base;
+      lc.ornament = style;
+      lc.ornamentDetail = "balanced";
+      lc.ornamentLayout = "corners";
+      const Image cornersImg = renderClock(lc, 420, 220, pal, 1790457462);
+      lc.ornamentLayout = "top_bottom";
+      const Image tbImg = renderClock(lc, 420, 220, pal, 1790457462);
+      lc.ornamentLayout = "top";
+      const Image topImg = renderClock(lc, 420, 220, pal, 1790457462);
+      lc.ornamentLayout = "bottom";
+      const Image botImg = renderClock(lc, 420, 220, pal, 1790457462);
+      CHECK(imageDiff(plain, cornersImg) > 0.8);
+      CHECK(imageDiff(balImg, cornersImg) > 0.5);
+      CHECK(imageDiff(plain, tbImg) > 0.8);
+      CHECK(imageDiff(plain, topImg) > 0.5);
+      CHECK(imageDiff(plain, botImg) > 0.5);
+      CHECK(imageDiff(topImg, botImg) > 0.5);
     }
     // dedicated cultural face also responds to ornament_detail
     ClockConfig jp;
@@ -1708,6 +1726,16 @@ int main(int argc, char** argv) {
     jp.ornamentDetail = "ornate";
     const Image jpOrn = renderClock(jp, 240, 360, pal, 1790457462);
     CHECK(imageDiff(jpMin, jpOrn) > 0.5);
+    // line_spacing adjusts vertical spacing between clock elements
+    ClockConfig gn;
+    gn.face = "goodnight";
+    gn.date = "none";
+    gn.language = "en";
+    gn.lineSpacing = 0.5;
+    const Image gnTight = renderClock(gn, 216, 384, pal, 1790457462);
+    gn.lineSpacing = 2.0;
+    const Image gnWide = renderClock(gn, 216, 384, pal, 1790457462);
+    CHECK(imageDiff(gnTight, gnWide) > 2.0);
   }
 
   return TEST_RESULT();
