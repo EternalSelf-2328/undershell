@@ -668,7 +668,7 @@ void drawTopOrBottomOrnament(std::vector<ClockWidget::Item>& art, const std::str
         pushTrigram(art, cx - r * 2.1F, yCenter, u * 0.64F, u * 0.19F, sw * 0.85F, accent, 0b000);
         pushTrigram(art, cx + r * 2.1F, yCenter, u * 0.64F, u * 0.19F, sw * 0.85F, accent, 0b111);
       }
-      if (lvl >= 2) {
+      if (lvl >= 2 && spanW * 0.5F > r * 3.0F + sw) {
         pushSeg(art, cx - spanW * 0.5F, yCenter, cx - r * 3.0F, yCenter, sw * 0.8F, inkFaint, true);
         pushSeg(art, cx + r * 3.0F, yCenter, cx + spanW * 0.5F, yCenter, sw * 0.8F, inkFaint, true);
       }
@@ -1000,12 +1000,13 @@ void applyClockOrnament(ClockWidget::Scene& sc, const std::string& style, const 
       for (int sy : {-1, 1}) {
         const float kx = sx < 0 ? inset : W - inset;
         const float ky = sy < 0 ? inset : H - inset;
-        pushSeg(art, kx - sx * ext, ky, kx + sx * box, ky, sw * 1.15F, accent, false);
-        pushSeg(art, kx, ky - sy * ext, kx, ky + sy * box, sw * 1.15F, accent, false);
+        const float dx = static_cast<float>(-sx), dy = static_cast<float>(-sy);
+        pushSeg(art, kx - dx * ext, ky, kx + dx * box, ky, sw * 1.15F, accent, false);
+        pushSeg(art, kx, ky - dy * ext, kx, ky + dy * box, sw * 1.15F, accent, false);
         if (lvl >= 1) {
           // Inner changsal lattice corner square
-          const float ix = kx + sx * box * 0.55F;
-          const float iy = ky + sy * box * 0.55F;
+          const float ix = kx + dx * box * 0.55F;
+          const float iy = ky + dy * box * 0.55F;
           pushSeg(art, kx, iy, ix, iy, sw * 0.75F, inkFaint, false);
           pushSeg(art, ix, ky, ix, iy, sw * 0.75F, inkFaint, false);
         }
@@ -1213,6 +1214,60 @@ void applyClockOrnament(ClockWidget::Scene& sc, const std::string& style, const 
 
   // Insert ornaments behind the clock items so text always stays crisp on top
   sc.items.insert(sc.items.begin(), std::make_move_iterator(art.begin()), std::make_move_iterator(art.end()));
+
+  // Expand scene bounds if any ornament extends past [0, sc.w] x [0, sc.h] (e.g. high ornament_scale)
+  float bx0 = 0.0F, by0 = 0.0F, bx1 = sc.w, by1 = sc.h;
+  for (const auto& it : sc.items) {
+    switch (it.kind) {
+      case ClockWidget::Item::Text: break;
+      case ClockWidget::Item::Rect: {
+        const float hs = it.strokeW * 0.5F;
+        bx0 = std::min(bx0, it.x - hs);
+        by0 = std::min(by0, it.y - hs);
+        bx1 = std::max(bx1, it.x + it.w + hs);
+        by1 = std::max(by1, it.y + it.h + hs);
+        break;
+      }
+      case ClockWidget::Item::Circle: {
+        const float r = it.r + it.strokeW * 0.5F;
+        bx0 = std::min(bx0, it.x - r);
+        by0 = std::min(by0, it.y - r);
+        bx1 = std::max(bx1, it.x + r);
+        by1 = std::max(by1, it.y + r);
+        break;
+      }
+      case ClockWidget::Item::Segment: {
+        const float hw = it.w * 0.5F;
+        bx0 = std::min(bx0, std::min(it.x, it.x2) - hw);
+        by0 = std::min(by0, std::min(it.y, it.y2) - hw);
+        bx1 = std::max(bx1, std::max(it.x, it.x2) + hw);
+        by1 = std::max(by1, std::max(it.y, it.y2) + hw);
+        break;
+      }
+      case ClockWidget::Item::Arc: {
+        const float r = it.r + it.w * 0.5F;
+        bx0 = std::min(bx0, it.x - r);
+        by0 = std::min(by0, it.y - r);
+        bx1 = std::max(bx1, it.x + r);
+        by1 = std::max(by1, it.y + r);
+        break;
+      }
+    }
+  }
+  if (bx0 < 0.0F || by0 < 0.0F || bx1 > sc.w || by1 > sc.h) {
+    if (bx0 < 0.0F || by0 < 0.0F) {
+      for (auto& it : sc.items) {
+        it.x -= bx0;
+        it.y -= by0;
+        if (it.kind == ClockWidget::Item::Segment) {
+          it.x2 -= bx0;
+          it.y2 -= by0;
+        }
+      }
+    }
+    sc.w = bx1 - bx0;
+    sc.h = by1 - by0;
+  }
 }
 
 }  // namespace undershell

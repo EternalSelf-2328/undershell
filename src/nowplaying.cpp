@@ -140,6 +140,8 @@ bool NowPlayingWidget::coverMoves() const {
 
 double NowPlayingWidget::nextWakeup(double now) const {
   if (m_cfg.coverFile.empty()) return 1e18;
+  if (m_cfg.layout == "text" && m_cfg.plate != "cover") return 1e18;
+  if (m_cfg.coverFileUse == "missing" && m_media && m_media->state().cover && m_media->state().coverW > 0) return 1e18;
   if (!m_coverSrc) return now + 0.05;  // opened at the next draw
   if (!coverMoves()) return 1e18;      // paused with the music: no frames, no wake-ups
   const double in = m_coverSrc->nextFrameIn(1);
@@ -237,9 +239,9 @@ void NowPlayingWidget::tick(const TickContext& ctx) {
 }
 
 bool NowPlayingWidget::animating(const TickContext& ctx) const {
-  if (m_cfg.layout == "text") return m_textScrolls;
   const MediaService* m = ctx.media;
   const bool playing = m && m->state().present && m->state().playing;
+  if (m_cfg.layout == "text") return m_textScrolls && playing;
   return playing || std::abs(m_glide) > 0.5F || m_morph < 1 || std::abs(m_morphVel) > 1e-4;
 }
 
@@ -920,20 +922,19 @@ void NowPlayingWidget::drawTrackOnly(Canvas& c, const MediaState& s, const Place
       left = top = 1e9F;
       right = bottom = -1e9F;
       for (const Run& r : runs) {
-        float w, h, base;
-        TextRenderer::measure(*r.text, r.st, w, h, base);
         const Ink ink = TextRenderer::measureInk(*r.text, r.st);
-        out.push_back({x, base, ink});
+        out.push_back({x, ink.baseline, ink});
         left = std::min(left, x + ink.x);
         right = std::max(right, x + ink.x + ink.w);
-        top = std::min(top, ink.y - base);
-        bottom = std::max(bottom, ink.y + ink.h - base);
-        x += w;
+        top = std::min(top, ink.y - ink.baseline);
+        bottom = std::max(bottom, ink.y + ink.h - ink.baseline);
+        x += ink.boxW;
       }
     };
     std::vector<Placed> placed;
     float l, r, t, b;
     lay(placed, l, r, t, b);
+    if (b <= t + 0.5F || r <= l + 0.5F) return;
     const float kH = ah / std::max(1.0F, b - t);
     const float k = 0.98F * (fixedHeight ? kH : std::min(aw / std::max(1.0F, r - l), kH));
     for (Run& run : runs) run.st.size *= k;
@@ -1107,7 +1108,7 @@ void NowPlayingWidget::draw(const DrawContext& ctx) {
   m_k = std::min(ctx.w / p.w, ctx.h / p.h);
   m_ox = (ctx.w - p.w * m_k) / 2;
   m_oy = (ctx.h - p.h * m_k) / 2;
-  m_art = artFor(s, p, ctx.scale);
+  m_art = (m_cfg.layout == "text" && m_cfg.plate != "cover") ? Art{} : artFor(s, p, ctx.scale);
   Canvas& c = m_canvas;
   c.begin(ctx.w, ctx.h, ctx.scale, ctx.text);
   c.setTransform(m_k, m_ox, m_oy);
@@ -1160,6 +1161,7 @@ void NowPlayingWidget::draw(const DrawContext& ctx) {
   }
 
   if (!s.present) {
+    m_textScrolls = false;
     noteGlyph(c, p.w / 2, p.h / 2 - 14, 40, tint(m_paint.dim, 0.7F));
     const TextStyle ts{.family = FONT, .size = 13, .weight = 500};
     const std::string msg = m_paint.es ? "No suena nada" : "Nothing playing";

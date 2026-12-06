@@ -351,7 +351,7 @@ void FilterWidget::drawMovingOverlay(const DrawContext& ctx) {
   const float imgW = m_videoW > 0 ? static_cast<float>(m_videoW) : ctx.w;
   const float imgH = m_videoH > 0 ? static_cast<float>(m_videoH) : ctx.h;
   if (!m_fx.empty()) m_fx.build(kHead, kFit, kBody, kLights);
-  const bool lights = m_fx.hasLights();
+  const bool lights = !m_fx.empty() && m_fx.hasLights();
   if (lights) {
     ensureDummyTex();
     m_fx.drawLights(ctx, false, [&](const Program& prog) {
@@ -379,7 +379,7 @@ void FilterWidget::drawMovingOverlay(const DrawContext& ctx) {
     glUniform1f(m_overlayProg.uniform("u_opacity"), static_cast<float>(m_cfg.opacity));
     drawUnitQuad();
   }
-  m_pt.draw(ctx, imgW, imgH);
+  m_pt.draw(ctx, imgW, imgH, -1, true);
 }
 
 void FilterWidget::draw(const DrawContext& ctx) {

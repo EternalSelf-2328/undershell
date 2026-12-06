@@ -10,6 +10,7 @@
 
 #include <nlohmann/json.hpp>
 
+#include <EGL/egl.h>
 #include <algorithm>
 #include <cmath>
 #include <filesystem>
@@ -323,7 +324,7 @@ std::vector<PropSpec> particleRows(const toml::table& opts, bool all) {
     rows.push_back(row({K::Number, particleKey(d.id, "speed"), "Speed", "Velocidad", {}, 0.1, 3, 0.05, 1}));
     rows.push_back(row({K::Number, particleKey(d.id, "size"), "Size", "Tamaño", {}, 0.25, 3, 0.05, 1}));
     rows.push_back(row({K::Number, particleKey(d.id, "wind"), "Wind", "Viento", {}, -1, 1, 0.05, 0}));
-    rows.push_back(row({K::Color, particleKey(d.id, "tint"), "Tint", "Teñido", {}, 0, 0, 0, 0, toHex(d.c0)}));
+    rows.push_back(row({K::Color, particleKey(d.id, "tint"), "Tint", "Teñido", {}, 0, 0, 0, 0, "auto"}));
     rows.push_back(row({K::Number, particleKey(d.id, "react"), "With the music", "Con la música", {}, 0, 1, 0.05, d.react}));
     rows.push_back(row({K::Bool, particleKey(d.id, "behind"), "Behind the subject", "Tras la figura", {}, 0, 1, 1, 0}));
     PropSpec where{K::Enum, particleKey(d.id, "mask"), "Where", "Dónde", {"all", "above", "below", "paint1", "paint2", "paint3", "paint4"},
@@ -727,7 +728,7 @@ void main() {
 }  // namespace
 
 ParticleField::~ParticleField() {
-  if (m_vbo) glDeleteBuffers(1, &m_vbo);
+  if (m_vbo && eglGetCurrentContext() != EGL_NO_CONTEXT) glDeleteBuffers(1, &m_vbo);
 }
 
 void ParticleField::configure(const toml::table& opts, const NoctaliaState& noct) {
@@ -749,7 +750,7 @@ void ParticleField::configure(const toml::table& opts, const NoctaliaState& noct
     s.wind = num("wind", 0, -1, 1);
     s.react = num("react", d.react, 0, 1);
     s.split = num("split", 0.5, 0, 1);
-    if (auto tv = opts[particleKey(d.id, "tint")].value<std::string>(); tv && !tv->empty()) {
+    if (auto tv = opts[particleKey(d.id, "tint")].value<std::string>(); tv && !tv->empty() && *tv != "auto") {
       s.customTint = true;
       s.tint = noct.color(*tv, Color{1, 1, 1, 1});
     }
@@ -818,7 +819,7 @@ void ParticleField::tick(const TickContext& ctx) {
   for (auto& s : m_sys) s->advance(dt, m_aspect, m_music);
 }
 
-void ParticleField::draw(const DrawContext& ctx, float imgW, float imgH, int only) {
+void ParticleField::draw(const DrawContext& ctx, float imgW, float imgH, int only, bool transparentTarget) {
   if (m_sys.empty() || ctx.w <= 0 || ctx.h <= 0) return;
   if (!m_placed) m_aspect = ctx.w / ctx.h;
   if (!m_prog.valid()) m_prog.create(kVert, kFrag, "particles");
@@ -866,8 +867,12 @@ void ParticleField::draw(const DrawContext& ctx, float imgW, float imgH, int onl
     glUniform1f(m_prog.uniform("u_behind"), s->settings().behind ? 1.0F : 0.0F);
     glUniform1i(m_prog.uniform("u_mask"), s->settings().mask);
     glUniform1f(m_prog.uniform("u_split"), s->settings().split);
-    if (d.additive) glBlendFuncSeparate(GL_ONE, GL_ONE, GL_ZERO, GL_ONE);  // light adds; the coverage stays the picture's
-    else glBlendFuncSeparate(GL_ONE, GL_ONE_MINUS_SRC_ALPHA, GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
+    if (d.additive) {
+      if (transparentTarget) glBlendFuncSeparate(GL_ONE, GL_ONE, GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
+      else glBlendFuncSeparate(GL_ONE, GL_ONE, GL_ZERO, GL_ONE);  // light adds; the coverage stays the picture's
+    } else {
+      glBlendFuncSeparate(GL_ONE, GL_ONE_MINUS_SRC_ALPHA, GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
+    }
     glBindBuffer(GL_ARRAY_BUFFER, m_vbo);
     glBufferData(GL_ARRAY_BUFFER, static_cast<GLsizeiptr>(m_buf.size() * sizeof(float)), m_buf.data(), GL_STREAM_DRAW);
     const GLsizei stride = kFloats * sizeof(float);

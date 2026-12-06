@@ -1618,6 +1618,10 @@ void App::setEditMode(bool on) {
     if (widget->cfg.options["scene_preview"].value_or(-1.0) >= 0) widget->needsRender = true;
   m_drag = Drag::None;
   m_groupMove = false;
+  m_cleanPreview = false;
+  m_cleanPreviewHold = false;
+  commitNumEdit();
+  commitField();
   commitLayerRename();
   m_pointerWidget = nullptr;
   m_pointerEdit = nullptr;

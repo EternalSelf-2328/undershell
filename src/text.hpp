@@ -65,6 +65,7 @@ public:
   struct Ink {
     float x = 0, y = 0, w = 0, h = 0;  // painted area
     float boxW = 0, boxH = 0;          // logical box
+    float baseline = 0;                // baseline relative to logical box top
   };
   static Ink measureInk(const std::string& text, const TextStyle& style);
   // The glyphs' outlines as closed polylines, relative to the logical box's

@@ -224,6 +224,7 @@ TextRenderer::Ink TextRenderer::measureInk(const std::string& text, const TextSt
   PangoLayout* layout = makeLayout(cr, text, st);
   PangoRectangle ink, logical;
   pango_layout_get_extents(layout, &ink, &logical);
+  const int bl = pango_layout_get_baseline(layout);
   g_object_unref(layout);
   cairo_destroy(cr);
   cairo_surface_destroy(s);
@@ -235,6 +236,7 @@ TextRenderer::Ink TextRenderer::measureInk(const std::string& text, const TextSt
   r.h = px(ink.height) + 2 * st.stroke;
   r.boxW = px(logical.width);
   r.boxH = px(logical.height);
+  r.baseline = px(bl - logical.y);
   if (cache.size() > 512) cache.clear();
   cache.emplace(key, r);
   return r;

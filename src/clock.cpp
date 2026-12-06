@@ -780,8 +780,8 @@ static void faceGoodNight(FaceBuilder& b, const Parts& t, bool es) {
     } else if (id == "day") {
       // a font has accents; the drawn alphabet does not
       const std::string wk = e.upper ? upper(t.weekdayShort) : t.weekdayShort;
-      if (glyphDay) {
-        const std::string glyphsText = upper(stripAccents(t.weekdayShort));
+      const std::string glyphsText = upper(stripAccents(t.weekdayShort));
+      if (glyphDay && !glyphsText.empty()) {
         const float cell = e.spec->size * e.scale, dgap = e.spacing, lw = 11 * e.scale * (e.weight / 700.0F);
         const float kw = glyphsText.size() * cell + (glyphsText.size() - 1) * dgap;
         float kx = (W - kw) / 2;
@@ -1065,16 +1065,16 @@ static void faceJapanese(FaceBuilder& b, const Parts& t) {
   b.circle(cx, sunY, 32, withAlpha(b.accent, 0.24F), 2.2F, b.accent);
   if (lvl >= 2) b.circle(cx, sunY, 42, Color{0, 0, 0, 0}, 1.2F, withAlpha(b.ink, 0.28F));
 
-  // Subtle shoji side pillars
-  if (lvl >= 1) {
-    b.segment(36, 72, 36, H - 36, 1.8F, withAlpha(b.ink, 0.28F), false);
-    b.segment(W - 36, 72, W - 36, H - 36, 1.8F, withAlpha(b.ink, 0.28F), false);
-  }
-
   // Stacked vertical-rhythm time
   const float ls = static_cast<float>(b.cfg.lineSpacing);
   const float extra = (ls - 1.0F) * 26.0F;
   const float Htot = std::max(380.0F, H + extra * 2.0F);
+
+  // Subtle shoji side pillars
+  if (lvl >= 1) {
+    b.segment(36, 72, 36, Htot - 36, 1.8F, withAlpha(b.ink, 0.28F), false);
+    b.segment(W - 36, 72, W - 36, Htot - 36, 1.8F, withAlpha(b.ink, 0.28F), false);
+  }
   auto hhS = b.st(FONT, 86, 300, 4);
   auto mmS = b.st(FONT, 86, 500, 4);
   auto hhZ = b.size(t.hh, hhS), mmZ = b.size(t.mm, mmS);
@@ -1121,11 +1121,12 @@ static void faceKorean(FaceBuilder& b, const Parts& t) {
     for (int sy : {-1, 1}) {
       const float kx = sx < 0 ? inset : W - inset;
       const float ky = sy < 0 ? inset : H - inset;
-      b.segment(kx - sx * ext, ky, kx + sx * box, ky, sw * 1.1F, b.accent, false);
-      b.segment(kx, ky - sy * ext, kx, ky + sy * box, sw * 1.1F, b.accent, false);
+      const float dx = static_cast<float>(-sx), dy = static_cast<float>(-sy);
+      b.segment(kx - dx * ext, ky, kx + dx * box, ky, sw * 1.1F, b.accent, false);
+      b.segment(kx, ky - dy * ext, kx, ky + dy * box, sw * 1.1F, b.accent, false);
       if (lvl >= 1) {
-        b.segment(kx, ky + sy * 16, kx + sx * 16, ky + sy * 16, 1.6F, withAlpha(b.ink, 0.38F), false);
-        b.segment(kx + sx * 16, ky, kx + sx * 16, ky + sy * 16, 1.6F, withAlpha(b.ink, 0.38F), false);
+        b.segment(kx, ky + dy * 16, kx + dx * 16, ky + dy * 16, 1.6F, withAlpha(b.ink, 0.38F), false);
+        b.segment(kx + dx * 16, ky, kx + dx * 16, ky + dy * 16, 1.6F, withAlpha(b.ink, 0.38F), false);
       }
     }
   }
@@ -1517,7 +1518,8 @@ void ClockWidget::tick(const TickContext& ctx) { m_now = ctx.now; }
 bool ClockWidget::animating(const TickContext& ctx) const {
   (void)ctx;
   if (m_cfg.face != "flip") return false;
-  return true;  // the colon breathes; cards fold on change
+  if (m_opts["flip_pulse"].value_or(true)) return true;  // the colon breathes
+  return std::ranges::any_of(m_cards, [](const Card& c) { return c.start >= 0; });
 }
 
 double ClockWidget::nextWakeup(double now) const {

@@ -476,9 +476,11 @@ bool App::keyAction(uint32_t key) {
   if (!m_noteFor.empty()) return noteKey(key);
   if (!m_colorPickFor.empty()) return colorKey(key);
   if (!m_fontPickFor.empty()) return fontKey(key);
-  if (m_cleanPreview && key == KEY_ESC) {
-    m_cleanPreview = false;
-    markEditDirty();
+  if (cleanPreview()) {
+    if (m_cleanPreview && key == KEY_ESC) {
+      m_cleanPreview = false;
+      markEditDirty();
+    }
     return false;
   }
   if (m_addPicker == "shape" && shapePickerKey(key)) return false;
@@ -606,7 +608,7 @@ void App::onKey(uint32_t key, uint32_t state) {
   const bool typing = !m_numEditFor.empty() || (m_savesOpen && !m_sceneField.empty()) || !m_renaming.empty() ||
                       !m_layerRenaming.empty() || !m_fieldKey.empty() || !m_noteFor.empty() || !m_colorPickFor.empty() ||
                       !m_fontPickFor.empty();
-  if (key == KEY_TAB && !typing) {
+  if (key == KEY_SPACE && !typing && !m_paintMode && !m_helpOpen && !m_galleryOpen && !m_savesOpen) {
     const bool down = state == WL_KEYBOARD_KEY_STATE_PRESSED;
     if (m_cleanPreviewHold != down) {
       m_cleanPreviewHold = down;
@@ -1236,6 +1238,28 @@ void App::onPointerButton(uint32_t serial, uint32_t button, uint32_t state) {
     return;
   }
   if (button == BTN_RIGHT && state == WL_POINTER_BUTTON_STATE_PRESSED) {
+    if (m_cleanPreview) {
+      m_cleanPreview = false;
+      markEditDirty();
+      return;
+    }
+    if (m_drag == Drag::BoxSelect) {
+      m_drag = Drag::None;
+      setCursor("default");
+      markEditDirty();
+      return;
+    }
+    if (!m_colorPickFor.empty() || !m_fontPickFor.empty() || !m_addPicker.empty() || m_galleryOpen || m_helpOpen || m_savesOpen) {
+      closeColorPick();
+      m_fontPickFor.clear();
+      m_addPicker.clear();
+      m_galleryOpen = m_helpOpen = m_savesOpen = false;
+      m_sceneDraft.reset();
+      m_sceneField.clear();
+      m_confirmDelete.clear();
+      markEditDirty();
+      return;
+    }
     if (m_paintMode) setPaintMode(false);  // leaves depth mode first
     else setEditMode(false);
     return;
@@ -1344,6 +1368,7 @@ void App::onPointerButton(uint32_t serial, uint32_t button, uint32_t state) {
     markEditDirty();
     return;
   }
+  if (cleanPreview()) return;
   if (m_paintMode) {
     double wx = 0, wy = 0;
     paintWorld(m_pointerEdit->output, m_px, m_py, wx, wy);
@@ -1383,8 +1408,8 @@ void App::onPointerButton(uint32_t serial, uint32_t button, uint32_t state) {
     m_pointerWidget = w;
     if (!m_noteFor.empty() && !(w && w->cfg.id == m_noteFor)) endNote();  // a click on the note keeps typing
     markEditDirty();
-    if (modActive(XKB_MOD_NAME_SHIFT)) {  // Shift+click: in or out of the selection (empty space keeps it)
-      if (w) toggleSelected(w);
+    if (modActive(XKB_MOD_NAME_SHIFT) && w) {  // Shift+click on widget: toggle in/out of selection
+      toggleSelected(w);
       return;
     }
     if (m_selected && m_selected->output == m_pointerEdit->output && multiSelected()) {
@@ -1543,7 +1568,7 @@ void App::onPointerButton(uint32_t serial, uint32_t button, uint32_t state) {
 // wheel over a widget in the editor: step through its looks (visualizer
 // styles, clock faces)
 void App::onScroll(double value) {
-  if (!m_edit || m_wallPatchPicking || m_drag != Drag::None) return;
+  if (!m_edit || m_wallPatchPicking || m_drag != Drag::None || cleanPreview()) return;
   m_scrollAcc += value;
   if (std::abs(m_scrollAcc) < 10.0) return;  // one wheel notch
   const int step = m_scrollAcc > 0 ? 1 : -1;
@@ -1722,17 +1747,37 @@ void App::commitNumEdit() {
     return;
   }
   if (key == "_x" || key == "_y" || key == "_w" || key == "_h") {
+    if (w->cfg.locked || (w->impl && w->impl->fullscreen())) {
+      markEditDirty();
+      return;
+    }
     const int ox = w->cfg.x, oy = w->cfg.y, ow = w->cfg.width, oh = w->cfg.height;
     int nx = ox, ny = oy, nw = ow, nh = oh;
     if (key == "_x") nx = static_cast<int>(std::lround(v));
     if (key == "_y") ny = static_cast<int>(std::lround(v));
     if (key == "_w") nw = std::clamp(static_cast<int>(std::lround(v)), 24, 8192);
     if (key == "_h") nh = std::clamp(static_cast<int>(std::lround(v)), 24, 8192);
+    if (w->output) {
+      const int maxX = std::max(0, static_cast<int>(w->output->logicalW()) - nw);
+      const int maxY = std::max(0, static_cast<int>(w->output->logicalH()) - nh);
+      nx = std::clamp(nx, 0, maxX);
+      ny = std::clamp(ny, 0, maxY);
+    }
     if (nx != ox || ny != oy || nw != ow || nh != oh) {
       pushUndo(*w, "geom");
-      if (nx != ox || ny != oy) moveWidget(*w, nx, ny);
+      if (handPlaced(w->cfg) && (nx != ox || ny != oy)) {
+        const double dx = nx - ox, dy = ny - oy;
+        double* p = handlePoints(w->cfg);
+        for (int i = 0; i < handleCount(w->cfg); ++i) p[2 * i] += dx, p[2 * i + 1] += dy;
+        w->cfg.x = nx;
+        w->cfg.y = ny;
+        placeLayer(*w);
+        w->needsRender = true;
+      } else if (nx != ox || ny != oy) {
+        moveWidget(*w, nx, ny);
+      }
       if (nw != ow || nh != oh) resizeWidget(*w, nw, nh);
-      Config::saveGeometry(m_configPath, toStored(*w));
+      persist(*w);
     }
     markEditDirty();
     return;
@@ -1740,7 +1785,7 @@ void App::commitNumEdit() {
   for (const auto& p : m_inspSchema) {
     if (p.key == key && p.kind == PropSpec::Number) {
       v = std::clamp(v, p.min, p.max);
-      const std::string val = p.step >= 1 ? std::to_string(static_cast<int>(std::lround(v))) : std::format("{:.2f}", v);
+      const std::string val = p.integer ? std::to_string(static_cast<int>(std::lround(v))) : std::format("{:.2f}", v);
       m_lastOpKind.clear();
       setProp(*w, p.key, val);
       break;
@@ -1756,52 +1801,85 @@ void App::alignWidgets(const std::string& mode) {
   if (list.empty() && m_selected && m_selected->impl && !m_selected->impl->fullscreen() && !m_selected->cfg.locked)
     list.push_back(m_selected);
   if (list.empty()) return;
+  auto applyMove = [&](Widget& w, int nx, int ny) {
+    const int dx = nx - w.cfg.x, dy = ny - w.cfg.y;
+    if (handPlaced(w.cfg)) {
+      double* p = handlePoints(w.cfg);
+      for (int i = 0; i < handleCount(w.cfg); ++i) p[2 * i] += dx, p[2 * i + 1] += dy;
+      w.cfg.x = nx;
+      w.cfg.y = ny;
+      placeLayer(w);
+      w.needsRender = true;
+    } else {
+      moveWidget(w, nx, ny);
+    }
+  };
   if (list.size() == 1) {
     Widget& w = *list[0];
     if (!w.output) return;
     const int ow = w.output->logicalW(), oh = w.output->logicalH();
-    int nx = w.cfg.x, ny = w.cfg.y;
-    if (mode == "center_h" || mode == "hcenter") nx = (ow - w.cfg.width) / 2;
-    else if (mode == "center_v" || mode == "vcenter") ny = (oh - w.cfg.height) / 2;
-    else if (mode == "left") nx = 0;
-    else if (mode == "right") nx = ow - w.cfg.width;
-    else if (mode == "top") ny = 0;
-    else if (mode == "bottom") ny = oh - w.cfg.height;
+    const Box vb = visualBox(w.cfg);
+    int dx = 0, dy = 0;
+    if (mode == "center_h" || mode == "hcenter") dx = static_cast<int>(std::lround((ow - vb.w) / 2 - vb.x));
+    else if (mode == "center_v" || mode == "vcenter") dy = static_cast<int>(std::lround((oh - vb.h) / 2 - vb.y));
+    else if (mode == "left") dx = static_cast<int>(std::lround(-vb.x));
+    else if (mode == "right") dx = static_cast<int>(std::lround(ow - vb.w - vb.x));
+    else if (mode == "top") dy = static_cast<int>(std::lround(-vb.y));
+    else if (mode == "bottom") dy = static_cast<int>(std::lround(oh - vb.h - vb.y));
+    const int nx = std::clamp(w.cfg.x + dx, 0, std::max(0, ow - w.cfg.width));
+    const int ny = std::clamp(w.cfg.y + dy, 0, std::max(0, oh - w.cfg.height));
     if (nx != w.cfg.x || ny != w.cfg.y) {
       pushUndo(w, "align");
-      moveWidget(w, nx, ny);
-      Config::saveGeometry(m_configPath, toStored(w));
+      applyMove(w, nx, ny);
+      persist(w);
       markEditDirty();
     }
     return;
   }
   int minX = 1e9, maxR = -1e9, minY = 1e9, maxB = -1e9;
   for (Widget* w : list) {
-    minX = std::min(minX, w->cfg.x);
-    maxR = std::max(maxR, w->cfg.x + w->cfg.width);
-    minY = std::min(minY, w->cfg.y);
-    maxB = std::max(maxB, w->cfg.y + w->cfg.height);
+    const Box vb = visualBox(w->cfg);
+    minX = std::min(minX, vb.x);
+    maxR = std::max(maxR, vb.x + vb.w);
+    minY = std::min(minY, vb.y);
+    maxB = std::max(maxB, vb.y + vb.h);
   }
   const int midX = (minX + maxR) / 2, midY = (minY + maxB) / 2;
   const int refW = m_selected ? m_selected->cfg.width : list[0]->cfg.width;
   const int refH = m_selected ? m_selected->cfg.height : list[0]->cfg.height;
+  struct Target {
+    Widget* w;
+    int nx, ny, nw, nh;
+  };
+  std::vector<Target> changes;
   for (Widget* w : list) {
+    const Box vb = visualBox(w->cfg);
     int nx = w->cfg.x, ny = w->cfg.y, nw = w->cfg.width, nh = w->cfg.height;
-    if (mode == "left") nx = minX;
-    else if (mode == "hcenter" || mode == "center_h") nx = midX - nw / 2;
-    else if (mode == "right") nx = maxR - nw;
-    else if (mode == "top") ny = minY;
-    else if (mode == "vcenter" || mode == "center_v") ny = midY - nh / 2;
-    else if (mode == "bottom") ny = maxB - nh;
+    if (mode == "left") nx += static_cast<int>(std::lround(minX - vb.x));
+    else if (mode == "hcenter" || mode == "center_h") nx += static_cast<int>(std::lround(midX - (vb.x + vb.w / 2)));
+    else if (mode == "right") nx += static_cast<int>(std::lround(maxR - (vb.x + vb.w)));
+    else if (mode == "top") ny += static_cast<int>(std::lround(minY - vb.y));
+    else if (mode == "vcenter" || mode == "center_v") ny += static_cast<int>(std::lround(midY - (vb.y + vb.h / 2)));
+    else if (mode == "bottom") ny += static_cast<int>(std::lround(maxB - (vb.y + vb.h)));
     else if (mode == "same_w") nw = refW;
     else if (mode == "same_h") nh = refH;
-    if (nx != w->cfg.x || ny != w->cfg.y || nw != w->cfg.width || nh != w->cfg.height) {
-      pushUndo(*w, "align");
-      if (nx != w->cfg.x || ny != w->cfg.y) moveWidget(*w, nx, ny);
-      if (nw != w->cfg.width || nh != w->cfg.height) resizeWidget(*w, nw, nh);
-      Config::saveGeometry(m_configPath, toStored(*w));
-    }
+    if (nx != w->cfg.x || ny != w->cfg.y || nw != w->cfg.width || nh != w->cfg.height) changes.push_back({w, nx, ny, nw, nh});
   }
+  if (changes.empty()) return;
+  EditOp op;
+  op.kind = "layout";
+  op.block = Config::widgetBlocks(readFile(m_configPath));
+  m_undo.push_back(std::move(op));
+  m_redo.clear();
+  m_lastOpKind.clear();
+  std::vector<Widget*> moved;
+  moved.reserve(changes.size());
+  for (const auto& t : changes) {
+    if (t.nx != t.w->cfg.x || t.ny != t.w->cfg.y) applyMove(*t.w, t.nx, t.ny);
+    if (t.nw != t.w->cfg.width || t.nh != t.w->cfg.height) resizeWidget(*t.w, t.nw, t.nh);
+    moved.push_back(t.w);
+  }
+  writeGeometry(moved);
   markEditDirty();
 }
 

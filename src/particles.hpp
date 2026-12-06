@@ -164,7 +164,7 @@ public:
   void tick(const TickContext& ctx);
   // over what is drawn, in the surface's logical px; `img` and `fill` place
   // the picture (for the depth field and the masks)
-  void draw(const DrawContext& ctx, float imgW, float imgH, int only = -1);  // only: one system by index
+  void draw(const DrawContext& ctx, float imgW, float imgH, int only = -1, bool transparentTarget = false);  // only: one system by index
   [[nodiscard]] size_t count() const;
 
 private:

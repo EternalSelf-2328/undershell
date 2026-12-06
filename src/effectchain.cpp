@@ -5,6 +5,7 @@
 #include "common.hpp"
 #include "perf.hpp"
 
+#include <EGL/egl.h>
 #include <algorithm>
 #include <cmath>
 #include <format>
@@ -12,6 +13,7 @@
 namespace undershell {
 
 EffectChain::~EffectChain() {
+  if (eglGetCurrentContext() == EGL_NO_CONTEXT) return;
   if (m_noise) glDeleteTextures(1, &m_noise);
   if (m_lightTex) glDeleteTextures(1, &m_lightTex);
   if (m_lightFbo) glDeleteFramebuffers(1, &m_lightFbo);
