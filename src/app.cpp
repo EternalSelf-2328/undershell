@@ -252,6 +252,9 @@ static const wl_seat_listener kSeat = {seatCaps, seatName};
 App::App() = default;
 
 App::~App() {
+  m_depthGen.cancel();
+  m_jobs.stop();
+  m_sourceJobs.stop();
   stopSaver();
   for (auto& e : m_editSurfaces) destroyEditSurface(*e);
   for (auto& w : m_widgets) destroySurface(*w);
@@ -2007,8 +2010,8 @@ std::string App::handleCommand(const std::string& cmd) {
       return "error: control characters are not allowed in a value";
     // what a widget is, and the command it may run, change only in the file
     if (key == "id" || key == "type" || key == "music_app") return "error: " + key + " can only be changed in the config file";
-    if (m_motion && (key == "depth" || key == "depth_level"))
-      return "error: depth is locked while a video or scene is the wallpaper";
+    if (depthLocked() && (key == "depth" || key == "depth_level"))
+      return "error: depth is locked while a scene is the wallpaper";
     // a number TOML reads as one, true/false, or else a string (quotes optional), escaped
     auto isNumber = [](const std::string& v) {
       try {

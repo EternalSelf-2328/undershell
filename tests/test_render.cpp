@@ -1745,7 +1745,7 @@ int main(int argc, char** argv) {
     gnOpts.insert_or_assign("ornament_layout", "top_bottom");
     gnOpts.insert_or_assign("goodnight_rule_top_show", false);
     gnOpts.insert_or_assign("goodnight_rule_bottom_show", false);
-    const Image gnOrn = renderWidget("clock", gnOpts, 260, 420, pal, 1790457462);
+    const Image gnOrn = renderClock(ClockConfig::fromTable(gnOpts), 260, 420, pal, 1790457462, &gnOpts);
     int topLit = gnOrn.h, botLit = -1;
     for (int y = 0; y < gnOrn.h; ++y)
       for (int x = 0; x < gnOrn.w; ++x)

@@ -56,6 +56,8 @@ public:
   [[nodiscard]] size_t queued() const { return m_queue.size(); }
   // On-demand dynamic depth track (.usvd) for a video wallpaper.
   bool computeVideo(const std::string& video, const std::string& sha, int fps = 6, int inputSize = 252);
+  void cancelVideo();  // stops an in-flight dynamic depth build (if any)
+  void cancel();       // stops any active helper/download (for shutdown)
   [[nodiscard]] bool videoComputing() const { return m_videoRunning; }
   [[nodiscard]] const std::string& videoComputingPath() const { return m_videoPath; }
   [[nodiscard]] double videoProgress() const { return m_videoProgress.load(); }
@@ -90,6 +92,9 @@ private:
   std::string m_videoPath;
   std::atomic<double> m_videoProgress{0};
   std::atomic<int> m_videoDone{0}, m_videoTotal{0};
+  std::atomic<int> m_videoPid{0};
+  std::atomic<bool> m_videoCancel{false};
+  std::atomic<bool> m_shuttingDown{false};
   std::string m_videoError;
   std::set<std::string> m_keep;
   std::set<std::string> m_failed;   // shas the helper could not do (not retried until restart or a new model)

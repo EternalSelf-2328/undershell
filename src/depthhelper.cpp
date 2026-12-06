@@ -167,7 +167,18 @@ int runVideoTrack(int argc, char** argv) {
             if (d[i] < mn) mn = d[i];
             if (d[i] > mx) mx = d[i];
           }
-          if (!std::isfinite(mn) || !std::isfinite(mx) || mx <= mn) return false;
+          if (!std::isfinite(mn) || !std::isfinite(mx)) return false;
+          if (mx <= mn) {
+            // Flat frame (e.g. solid black fade): reuse previous frame or neutral flat depth
+            TrackFrame tf;
+            tf.pts = static_cast<float>(ptsSec);
+            if (!frames.empty()) tf.pixels = frames.back().pixels;
+            else tf.pixels.assign(plane, 0);
+            frames.push_back(std::move(tf));
+            std::printf("progress %zu/%d\n", frames.size(), std::max<int>(estTotal, static_cast<int>(frames.size())));
+            std::fflush(stdout);
+            return true;
+          }
           if (!haveRange) {
             smoothMn = mn;
             smoothMx = mx;
@@ -202,10 +213,16 @@ int runVideoTrack(int argc, char** argv) {
 
   const float finalDur = static_cast<float>(measuredDur > 0 ? measuredDur : (frames.back().pts + 1.0 / fps));
   const std::string tmp = out + ".part";
-  if (!writeUsvd(tmp, mw, mh, sw, sh, finalDur, frames)) return 5;
   std::error_code ec;
+  if (!writeUsvd(tmp, mw, mh, sw, sh, finalDur, frames)) {
+    std::filesystem::remove(tmp, ec);
+    return 5;
+  }
   std::filesystem::rename(tmp, out, ec);
-  if (ec) return 5;
+  if (ec) {
+    std::filesystem::remove(tmp, ec);
+    return 5;
+  }
   const double secs = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
   std::printf("%zu frames %dx%d from %dx%d (%.1f s clip) in %.1f s\n", frames.size(), mw, mh, sw, sh, finalDur, secs);
   return 0;
@@ -307,10 +324,16 @@ int main(int argc, char** argv) {
   }
   for (float& v : depth) v = (v - mn) / (mx - mn);
   const std::string tmp = out + ".part";
-  if (!writeNpy(tmp, depth, mw, mh)) return 5;
   std::error_code ec;
+  if (!writeNpy(tmp, depth, mw, mh)) {
+    std::filesystem::remove(tmp, ec);
+    return 5;
+  }
   std::filesystem::rename(tmp, out, ec);
-  if (ec) return 5;
+  if (ec) {
+    std::filesystem::remove(tmp, ec);
+    return 5;
+  }
   const double secs = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
   std::printf("%dx%d from %dx%d in %.1f s\n", mw, mh, sw, sh, secs);
   return 0;

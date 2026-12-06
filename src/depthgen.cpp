@@ -5,7 +5,10 @@
 #include "jobs.hpp"
 
 #include <curl/curl.h>
+#include <fcntl.h>
 #include <glib.h>
+#include <poll.h>
+#include <signal.h>
 #include <sys/wait.h>
 #include <unistd.h>
 
@@ -74,25 +77,38 @@ bool trustedModel(const std::string& path) {
   return ok;
 }
 
+struct DownloadProgress {
+  std::atomic<double>* progress;
+  std::atomic<bool>* stop;
+};
+
 int onProgress(void* ud, curl_off_t total, curl_off_t now, curl_off_t, curl_off_t) {
+  auto* ctx = static_cast<DownloadProgress*>(ud);
+  if (ctx->stop && ctx->stop->load()) return 1;
   const double t = total > 0 ? static_cast<double>(total) : static_cast<double>(DepthGen::kModelSize);
-  static_cast<std::atomic<double>*>(ud)->store(std::clamp(static_cast<double>(now) / t, 0.0, 1.0));
+  ctx->progress->store(std::clamp(static_cast<double>(now) / t, 0.0, 1.0));
   return 0;
 }
 
 }  // namespace
 
 void DepthGen::prune(const std::set<std::string>& keep, size_t others) {
-  std::vector<std::pair<fs::file_time_type, fs::path>> maps;
+  std::vector<std::pair<fs::file_time_type, fs::path>> maps, tracks;
   std::error_code ec;
   for (auto& e : fs::directory_iterator(cacheDir(), ec)) {
-    if (e.path().extension() != ".npy") continue;
+    const auto ext = e.path().extension();
+    if (ext != ".npy" && ext != ".usvd") continue;
     const std::string name = e.path().filename().string();
     if (keep.contains(name.substr(0, name.find('-')))) continue;
-    maps.emplace_back(e.last_write_time(ec), e.path());
+    if (ext == ".npy") maps.emplace_back(e.last_write_time(ec), e.path());
+    else tracks.emplace_back(e.last_write_time(ec), e.path());
   }
-  std::sort(maps.begin(), maps.end(), [](auto& a, auto& b) { return a.first > b.first; });
+  auto newer = [](auto& a, auto& b) { return a.first > b.first; };
+  std::sort(maps.begin(), maps.end(), newer);
   for (size_t i = others; i < maps.size(); ++i) fs::remove(maps[i].second, ec);
+  std::sort(tracks.begin(), tracks.end(), newer);
+  const size_t keepTracks = std::max<size_t>(4, others / 2);
+  for (size_t i = keepTracks; i < tracks.size(); ++i) fs::remove(tracks[i].second, ec);
 }
 
 std::string DepthGen::helperPath() {
@@ -183,11 +199,23 @@ bool DepthGen::removeUsvd(const std::string& sha) {
   return removed;
 }
 
+void DepthGen::cancelVideo() {
+  m_videoCancel.store(true);
+  const int pid = m_videoPid.load();
+  if (pid > 0) ::kill(static_cast<pid_t>(pid), SIGTERM);
+}
+
+void DepthGen::cancel() {
+  m_shuttingDown.store(true);
+  cancelVideo();
+}
+
 bool DepthGen::computeVideo(const std::string& video, const std::string& sha, int fps, int inputSize) {
   if (m_videoRunning || video.empty() || sha.empty() || !m_jobs || !canRun()) return false;
   fps = std::clamp(fps, 1, 24);
   inputSize = std::clamp(inputSize, 140, 518);
   m_videoRunning = true;
+  m_videoCancel.store(false);
   m_videoPath = video;
   m_videoProgress = 0;
   m_videoDone = 0;
@@ -215,42 +243,119 @@ bool DepthGen::computeVideo(const std::string& video, const std::string& sha, in
                                                   nullptr, &pid, nullptr, &outFd, &errFd, &gerr);
     std::string said, errText;
     bool ok = false;
+    bool cancelled = false;
     if (!spawned) {
       errText = gerr ? gerr->message : "spawn failed";
       if (gerr) g_error_free(gerr);
     } else {
+      m_videoPid.store(static_cast<int>(pid));
+      auto setNonBlock = [](int fd) {
+        const int fl = fcntl(fd, F_GETFL, 0);
+        if (fl >= 0) fcntl(fd, F_SETFL, fl | O_NONBLOCK);
+      };
+      setNonBlock(outFd);
+      setNonBlock(errFd);
       std::string buf;
       char chunk[512];
-      ssize_t n = 0;
-      while ((n = ::read(outFd, chunk, sizeof(chunk))) > 0) {
-        buf.append(chunk, static_cast<size_t>(n));
-        for (size_t nl; (nl = buf.find('\n')) != std::string::npos;) {
-          std::string line = buf.substr(0, nl);
-          buf.erase(0, nl + 1);
-          int done = 0, total = 0;
-          if (std::sscanf(line.c_str(), "progress %d/%d", &done, &total) == 2 && total > 0) {
-            m_videoDone = done;
-            m_videoTotal = total;
-            m_videoProgress = std::clamp(static_cast<double>(done) / static_cast<double>(total), 0.0, 1.0);
-          } else if (!line.empty()) {
-            said = line;
+      bool outOpen = true, errOpen = true;
+      bool termSent = false;
+      while (outOpen || errOpen) {
+        if ((m_videoCancel.load() || m_shuttingDown.load()) && !termSent) {
+          termSent = true;
+          cancelled = true;
+          ::kill(static_cast<pid_t>(pid), SIGTERM);
+        }
+        pollfd fds[2];
+        nfds_t nfds = 0;
+        int outIdx = -1, errIdx = -1;
+        if (outOpen) {
+          outIdx = static_cast<int>(nfds);
+          fds[nfds++] = {outFd, POLLIN, 0};
+        }
+        if (errOpen) {
+          errIdx = static_cast<int>(nfds);
+          fds[nfds++] = {errFd, POLLIN, 0};
+        }
+        const int pr = ::poll(fds, nfds, 100);
+        if (pr < 0) {
+          if (errno == EINTR) continue;
+          break;
+        }
+        if (pr == 0) continue;
+        if (outIdx >= 0 && (fds[outIdx].revents & (POLLIN | POLLHUP | POLLERR))) {
+          for (;;) {
+            const ssize_t n = ::read(outFd, chunk, sizeof(chunk));
+            if (n > 0) {
+              buf.append(chunk, static_cast<size_t>(n));
+              for (size_t nl; (nl = buf.find('\n')) != std::string::npos;) {
+                std::string line = buf.substr(0, nl);
+                buf.erase(0, nl + 1);
+                int done = 0, total = 0;
+                if (std::sscanf(line.c_str(), "progress %d/%d", &done, &total) == 2 && total > 0) {
+                  m_videoDone = done;
+                  m_videoTotal = total;
+                  m_videoProgress = std::clamp(static_cast<double>(done) / static_cast<double>(total), 0.0, 1.0);
+                } else if (!line.empty()) {
+                  said = line;
+                }
+              }
+            } else if (n == 0) {
+              outOpen = false;
+              break;
+            } else if (errno == EINTR) {
+              continue;
+            } else if (errno == EAGAIN || errno == EWOULDBLOCK) {
+              break;
+            } else {
+              outOpen = false;
+              break;
+            }
+          }
+        }
+        if (errIdx >= 0 && (fds[errIdx].revents & (POLLIN | POLLHUP | POLLERR))) {
+          for (;;) {
+            const ssize_t n = ::read(errFd, chunk, sizeof(chunk));
+            if (n > 0) {
+              if (errText.size() < 4096) errText.append(chunk, static_cast<size_t>(n));
+            } else if (n == 0) {
+              errOpen = false;
+              break;
+            } else if (errno == EINTR) {
+              continue;
+            } else if (errno == EAGAIN || errno == EWOULDBLOCK) {
+              break;
+            } else {
+              errOpen = false;
+              break;
+            }
           }
         }
       }
       if (!buf.empty()) said = buf;
-      while ((n = ::read(errFd, chunk, sizeof(chunk))) > 0) errText.append(chunk, static_cast<size_t>(n));
       ::close(outFd);
       ::close(errFd);
       int status = 0;
       while (::waitpid(pid, &status, 0) < 0 && errno == EINTR) {}
+      m_videoPid.store(0);
       g_spawn_close_pid(pid);
-      ok = WIFEXITED(status) && WEXITSTATUS(status) == 0 && fs::exists(out, ec);
+      ok = !cancelled && WIFEXITED(status) && WEXITSTATUS(status) == 0 && fs::exists(out, ec);
+      if (cancelled) {
+        fs::remove(out + ".part", ec);
+      } else if (ok) {
+        for (auto& e : fs::directory_iterator(cacheDir(), ec)) {
+          const std::string name = e.path().filename().string();
+          if (name.starts_with(sha + "-") && name.ends_with(".usvd") && e.path() != fs::path(out)) fs::remove(e.path(), ec);
+        }
+      }
     }
     while (!errText.empty() && (errText.back() == '\n' || errText.back() == ' ')) errText.pop_back();
     while (!said.empty() && (said.back() == '\n' || said.back() == ' ')) said.pop_back();
-    return [this, ok, video, said, errText]() {
+    return [this, ok, cancelled, video, said, errText]() {
       m_videoRunning = false;
-      if (ok) {
+      if (cancelled) {
+        m_videoError.clear();
+        US_INFO("depth: dynamic video depth cancelled for {}", fs::path(video).filename().string());
+      } else if (ok) {
         m_videoProgress = 1.0;
         m_videoError.clear();
         US_INFO("depth: dynamic video depth for {} ready ({})", fs::path(video).filename().string(), said);
@@ -284,9 +389,10 @@ bool DepthGen::download() {
       curl_easy_setopt(c, CURLOPT_FOLLOWLOCATION, 1L);
       curl_easy_setopt(c, CURLOPT_FAILONERROR, 1L);
       curl_easy_setopt(c, CURLOPT_WRITEDATA, f);
+      DownloadProgress progCtx{&m_progress, &m_shuttingDown};
       curl_easy_setopt(c, CURLOPT_NOPROGRESS, 0L);
       curl_easy_setopt(c, CURLOPT_XFERINFOFUNCTION, onProgress);
-      curl_easy_setopt(c, CURLOPT_XFERINFODATA, &m_progress);
+      curl_easy_setopt(c, CURLOPT_XFERINFODATA, &progCtx);
       curl_easy_setopt(c, CURLOPT_USERAGENT, "undershell (https://github.com/EternalSelf-2328/undershell)");
       curl_easy_setopt(c, CURLOPT_CONNECTTIMEOUT, 20L);
       curl_easy_setopt(c, CURLOPT_LOW_SPEED_LIMIT, 1024L);  // stalled for a minute: give up

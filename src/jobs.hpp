@@ -24,6 +24,7 @@ public:
   Jobs& operator=(const Jobs&) = delete;
 
   void run(Work work);
+  void stop();                                        // drains & joins worker threads (idempotent)
   [[nodiscard]] int fd() const { return m_eventFd; }  // readable when completions are pending
   void dispatch();                                    // runs completions (main thread)
 

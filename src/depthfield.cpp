@@ -99,16 +99,35 @@ bool loadVideoDepth(const std::string& path, VideoDepthTrack& out) {
   if (!readU32(w) || !readU32(h) || !readU32(ow) || !readU32(oh) || !readU32(n) || !readF32(dur)) return false;
   if (w == 0 || h == 0 || w > 4096 || h > 4096 || n == 0 || n > 1000) return false;
   const size_t plane = static_cast<size_t>(w) * static_cast<size_t>(h);
+  constexpr size_t kMaxTotalBytes = 256ULL * 1024 * 1024;
+  if (plane > kMaxTotalBytes / n) return false;
+  // verify file is large enough before allocating
+  const std::streampos dataStart = f.tellg();
+  f.seekg(0, std::ios::end);
+  const std::streampos fileEnd = f.tellg();
+  if (dataStart < 0 || fileEnd < dataStart) return false;
+  const size_t avail = static_cast<size_t>(fileEnd - dataStart);
+  const size_t need = static_cast<size_t>(n) * (4 + plane);
+  if (avail < need) return false;
+  f.seekg(dataStart, std::ios::beg);
   out.w = static_cast<int>(w);
   out.h = static_cast<int>(h);
   out.origW = ow > 0 ? static_cast<int>(ow) : out.w;
   out.origH = oh > 0 ? static_cast<int>(oh) : out.h;
   out.duration = std::max(0.0F, dur);
   out.frames.resize(n);
+  float prevPts = -1.0F;
   for (std::uint32_t i = 0; i < n; ++i) {
-    if (!readF32(out.frames[i].pts)) return false;
+    if (!readF32(out.frames[i].pts) || out.frames[i].pts < 0.0F || out.frames[i].pts < prevPts) {
+      out = {};
+      return false;
+    }
+    prevPts = out.frames[i].pts;
     out.frames[i].pixels.resize(plane);
-    if (!f.read(reinterpret_cast<char*>(out.frames[i].pixels.data()), static_cast<std::streamsize>(plane))) return false;
+    if (!f.read(reinterpret_cast<char*>(out.frames[i].pixels.data()), static_cast<std::streamsize>(plane))) {
+      out = {};
+      return false;
+    }
   }
   return true;
 }

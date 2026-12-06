@@ -117,8 +117,20 @@ bool readNextFrame(OpenedVideo& v, AVPacket* pkt, AVFrame* frame, bool& eof) {
         continue;
       }
       const int sr = avcodec_send_packet(v.ctx, pkt);
+      if (sr == AVERROR(EAGAIN)) {
+        // decoder output buffer is full; drain a frame before retrying this packet
+        const int dr = avcodec_receive_frame(v.ctx, frame);
+        if (dr == 0) {
+          avcodec_send_packet(v.ctx, pkt);
+          av_packet_unref(pkt);
+          return true;
+        }
+        av_packet_unref(pkt);
+        if (dr < 0 && dr != AVERROR(EAGAIN)) return false;
+        break;
+      }
       av_packet_unref(pkt);
-      if (sr < 0 && sr != AVERROR(EAGAIN)) return false;
+      if (sr < 0) return false;
       break;
     }
   }
@@ -126,7 +138,10 @@ bool readNextFrame(OpenedVideo& v, AVPacket* pkt, AVFrame* frame, bool& eof) {
 
 double framePts(const OpenedVideo& v, const AVFrame* f, double fallback) {
   const int64_t ts = f->best_effort_timestamp != AV_NOPTS_VALUE ? f->best_effort_timestamp : f->pts;
-  if (ts != AV_NOPTS_VALUE && v.tb > 0) return std::max(0.0, static_cast<double>(ts) * v.tb);
+  if (ts != AV_NOPTS_VALUE && v.tb > 0) {
+    const int64_t start = (v.st && v.st->start_time != AV_NOPTS_VALUE) ? v.st->start_time : 0;
+    return std::max(0.0, static_cast<double>(ts - start) * v.tb);
+  }
   return fallback;
 }
 
@@ -179,7 +194,8 @@ bool decodeVideoFrameRgb(const std::string& path, int wantW, int wantH, double t
 
   bool ok = false;
   if (seekSec > 0.05 && v.tb > 0) {
-    const int64_t ts = static_cast<int64_t>(seekSec / v.tb);
+    const int64_t start = (v.st && v.st->start_time != AV_NOPTS_VALUE) ? v.st->start_time : 0;
+    const int64_t ts = start + static_cast<int64_t>(seekSec / v.tb);
     if (av_seek_frame(v.fmt, v.si, ts, AVSEEK_FLAG_BACKWARD) >= 0) {
       avcodec_flush_buffers(v.ctx);
       ok = decodeFromHere(seekSec);
@@ -220,12 +236,15 @@ bool sampleVideoFramesRgb(const std::string& path, int wantW, int wantH, double 
   std::vector<std::uint8_t> rgb;
 
   bool eof = false;
+  double basePts = -1.0;
   double nextAt = 0.0;
   double lastPts = 0.0;
   int count = 0;
   bool ok = true;
   while (readNextFrame(v, pkt, frame, eof)) {
-    const double pts = framePts(v, frame, count == 0 ? 0.0 : lastPts + frameDur);
+    double rawPts = framePts(v, frame, count == 0 ? 0.0 : lastPts + frameDur);
+    if (basePts < 0.0) basePts = rawPts;
+    const double pts = std::max(0.0, rawPts - basePts);
     lastPts = std::max(lastPts, pts);
     if (count > 0 && pts + 1e-4 < nextAt) continue;
     if (maxFrames > 0 && count >= maxFrames) break;
@@ -233,9 +252,12 @@ bool sampleVideoFramesRgb(const std::string& path, int wantW, int wantH, double 
       ok = false;
       break;
     }
+    if (!onFrame(pts, rgb)) {
+      ok = false;
+      break;
+    }
     ++count;
     nextAt = count * step;
-    if (!onFrame(pts, rgb)) break;
   }
   if (durationSec) *durationSec = v.duration > 0 ? v.duration : (lastPts + frameDur);
   if (sws) sws_freeContext(sws);

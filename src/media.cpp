@@ -702,10 +702,16 @@ void MediaService::apply(MediaState s, const std::string& busName, const std::st
   s.positionAt = nowSeconds();
   s.trackKey = busName + "|" + trackId + "|" + s.title;
   const bool trackChanged = s.trackKey != m_state.trackKey;
-  const bool changed = trackChanged || s.playing != m_state.playing || s.present != m_state.present ||
+  const bool artistChanged = s.artist != m_state.artist;
+  const bool metaChanged = artistChanged || s.album != m_state.album;
+  const bool changed = trackChanged || metaChanged || s.playing != m_state.playing || s.present != m_state.present ||
                        s.canNext != m_state.canNext || s.canPrev != m_state.canPrev || s.lengthUs != m_state.lengthUs;
   m_state = std::move(s);
   if (trackChanged) onTrackChanged();
+  else if (artistChanged && m_wantLyrics) {
+    m_lyricsFor.clear();
+    fetchLyrics();
+  }
   syncCover();
   if (changed) ++m_generation;
   if (m_state.playing) m_nextPoll = std::min(m_nextPoll, nowSeconds() + 1.0);
@@ -865,7 +871,6 @@ void MediaService::callPlayer(const char* method, const char* sig, const void* a
 }
 
 void MediaService::onTrackChanged() {
-  m_state.hasAccent = false;
   m_state.lyrics = MediaState::Lyrics::None;
   m_state.lines.clear();
   m_state.plain.clear();
@@ -1048,7 +1053,13 @@ void MediaService::fetchCover(const std::string& url, const std::string& key) {
     const double k = std::min(1.0, 512.0 / std::max(w, h));
     GdkPixbuf* scaled = gdk_pixbuf_scale_simple(pb, std::max(1, static_cast<int>(w * k)), std::max(1, static_cast<int>(h * k)),
                                                 GDK_INTERP_BILINEAR);
-    GdkPixbuf* rgba = gdk_pixbuf_add_alpha(scaled, FALSE, 0, 0, 0);
+    GdkPixbuf* rgba = scaled ? gdk_pixbuf_add_alpha(scaled, FALSE, 0, 0, 0) : nullptr;
+    if (!scaled || !rgba) {
+      if (rgba) g_object_unref(rgba);
+      if (scaled) g_object_unref(scaled);
+      g_object_unref(loader);
+      return {};
+    }
     Color accent;
     const bool hasAccent = accentOf(pb, accent);
     std::map<std::string, Color> palette;
@@ -1073,10 +1084,8 @@ void MediaService::fetchCover(const std::string& url, const std::string& key) {
       m_pendingW = tw;
       m_pendingH = th;
       m_pendingKey = key;
-      if (hasAccent) {
-        m_state.accent = accent;
-        m_state.hasAccent = true;
-      }
+      m_state.hasAccent = hasAccent;
+      if (hasAccent) m_state.accent = accent;
       ++m_generation;
     };
   });
@@ -1088,6 +1097,7 @@ void MediaService::uploadPending() {
   glBindTexture(GL_TEXTURE_2D, m_state.cover);
   glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
   glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, m_pendingW, m_pendingH, 0, GL_RGBA, GL_UNSIGNED_BYTE, m_pendingRgba.data());
+  glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
   glGenerateMipmap(GL_TEXTURE_2D);
   glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
   glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);

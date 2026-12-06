@@ -63,18 +63,27 @@ void IpcServer::dispatch() {
     close(c);
     return;
   }
-  // one line, at most 64 KiB, within a second: a slow or endless sender
+  // one line, at most 64 KiB, within 250 ms: a slow or endless sender
   // cannot hold the main loop (and the widgets) up
   constexpr size_t kMax = 64 * 1024;
-  const double until = nowSeconds() + 1.0;
+  const double until = nowSeconds() + 0.25;
   std::string cmd;
   char buf[4096];
   pollfd p{c, POLLIN, 0};
   bool ok = false;
-  for (double left = 1.0; left > 0; left = until - nowSeconds()) {
-    if (poll(&p, 1, static_cast<int>(left * 1000) + 1) <= 0) break;
+  for (double left = 0.25; left > 0; left = until - nowSeconds()) {
+    const int pr = poll(&p, 1, static_cast<int>(left * 1000) + 1);
+    if (pr < 0) {
+      if (errno == EINTR) continue;
+      break;
+    }
+    if (pr == 0) break;
     ssize_t n = read(c, buf, sizeof(buf));
-    if (n <= 0) break;
+    if (n < 0) {
+      if (errno == EINTR || errno == EAGAIN || errno == EWOULDBLOCK) continue;
+      break;
+    }
+    if (n == 0) break;
     cmd.append(buf, static_cast<size_t>(n));
     if (cmd.find('\n') != std::string::npos) {
       cmd.resize(cmd.find('\n'));
@@ -90,13 +99,26 @@ void IpcServer::dispatch() {
   while (!cmd.empty() && (cmd.back() == '\r' || cmd.back() == ' ')) cmd.pop_back();
   std::string reply = m_handler ? m_handler(cmd) : "error";
   reply += "\n";
-  // written as the reader takes it, for a second at most; a reader that gave
+  // written as the reader takes it, for 250 ms at most; a reader that gave
   // up (`msg` waits 2 s) must not end the daemon: no SIGPIPE, an error
   size_t done = 0;
   pollfd w{c, POLLOUT, 0};
-  while (done < reply.size() && poll(&w, 1, static_cast<int>(std::max(0.0, until + 1.0 - nowSeconds()) * 1000)) > 0) {
+  const double writeUntil = nowSeconds() + 0.25;
+  while (done < reply.size()) {
+    const double left = writeUntil - nowSeconds();
+    if (left <= 0) break;
+    const int pr = poll(&w, 1, static_cast<int>(left * 1000) + 1);
+    if (pr < 0) {
+      if (errno == EINTR) continue;
+      break;
+    }
+    if (pr == 0) break;
     const ssize_t n = send(c, reply.data() + done, reply.size() - done, MSG_NOSIGNAL);
-    if (n <= 0) break;
+    if (n < 0) {
+      if (errno == EINTR || errno == EAGAIN || errno == EWOULDBLOCK) continue;
+      break;
+    }
+    if (n == 0) break;
     done += static_cast<size_t>(n);
   }
   close(c);

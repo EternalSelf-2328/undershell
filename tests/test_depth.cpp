@@ -501,6 +501,28 @@ int main() {
     CHECK(tr.frameIndexAt(0.0) == 0 && tr.frameIndexAt(0.49) == 0 && tr.frameIndexAt(0.5) == 1 && tr.frameIndexAt(1.1) == 2);
     CHECK(tr.frameIndexAt(1.5) == 0 && tr.frameIndexAt(2.1) == 1);  // wraps at duration
     CHECK(!loadVideoDepth(badUsvd, tr));
+    // Reject unsorted/negative PTS and oversized/truncated .usvd headers
+    const std::string unsortedUsvd = dir + "/unsorted.usvd", negUsvd = dir + "/neg.usvd", hugeUsvd = dir + "/huge.usvd";
+    writeUsvd(unsortedUsvd, 8, 4, 1.5F, {{0.5F, 10}, {0.2F, 120}});
+    writeUsvd(negUsvd, 8, 4, 1.5F, {{-0.5F, 10}, {0.5F, 120}});
+    CHECK(!loadVideoDepth(unsortedUsvd, tr) && !tr.valid());
+    CHECK(!loadVideoDepth(negUsvd, tr) && !tr.valid());
+    {
+      std::ofstream f(hugeUsvd, std::ios::binary);
+      f.write("USVD0001", 8);
+      auto w32 = [&](std::uint32_t v) {
+        unsigned char b[4] = {static_cast<unsigned char>(v), static_cast<unsigned char>(v >> 8),
+                              static_cast<unsigned char>(v >> 16), static_cast<unsigned char>(v >> 24)};
+        f.write(reinterpret_cast<char*>(b), 4);
+      };
+      w32(4096);
+      w32(4096);
+      w32(4096);
+      w32(4096);
+      w32(1000);  // 16 GB header claim
+      w32(0x3f800000);
+    }
+    CHECK(!loadVideoDepth(hugeUsvd, tr) && !tr.valid());
 
     // DepthMasks loads a .usvd track, advances frames on unpaused outputs, and pauses cleanly
     namespace fs = std::filesystem;

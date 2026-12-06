@@ -66,7 +66,7 @@ void App::checkProfile() {
                        std::ranges::all_of(owner.substr(6), [](char ch) { return std::isalnum(static_cast<unsigned char>(ch)); }));
     if (!sane) owner.clear();
     m_profileKey = owner.empty() ? key : owner;
-    m_profileWall = wall;
+    m_profileWall = owner.empty() || owner == key ? wall : std::string();
     if (owner.empty()) {
       std::error_code ec;
       fs::create_directories(dir, ec);
@@ -189,9 +189,9 @@ std::string App::profileStatus() const {
   size_t n = 0;
   for (const auto& e : fs::directory_iterator(profileDir(), ec))
     if (e.path().extension() == ".toml") ++n;
+  const size_t own = fs::exists(profileDir() + "/" + m_profileKey + ".toml", ec) ? 1 : 0;
   return std::format("profile: {} ({}) · {} other layout(s) saved", m_profileKey.empty() ? "-" : m_profileKey.substr(0, 12),
-                     m_profileWall.empty() ? "-" : fs::path(m_profileWall).filename().string(),
-                     n - (fs::exists(profileDir() + "/" + m_profileKey + ".toml", ec) ? 1 : 0));
+                     m_profileWall.empty() ? "-" : fs::path(m_profileWall).filename().string(), n > own ? n - own : 0);
 }
 
 }  // namespace undershell

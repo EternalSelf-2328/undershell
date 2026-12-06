@@ -18,13 +18,24 @@ Jobs::Jobs(int threads) {
 }
 
 Jobs::~Jobs() {
+  stop();
+  if (m_eventFd >= 0) close(m_eventFd);
+}
+
+void Jobs::stop() {
   {
     std::lock_guard lock(m_mutex);
     m_stop = true;
+    m_queue.clear();
   }
   m_cv.notify_all();
-  for (auto& t : m_threads) t.join();
-  if (m_eventFd >= 0) close(m_eventFd);
+  for (auto& t : m_threads)
+    if (t.joinable()) t.join();
+  m_threads.clear();
+  {
+    std::lock_guard lock(m_mutex);
+    m_done.clear();
+  }
 }
 
 void Jobs::run(Work work) {
