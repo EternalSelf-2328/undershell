@@ -476,6 +476,8 @@ private:
   // the wallpaper source and its palette run commands that can take seconds
   // (`noctalia theme`): one at a time, on a thread of their own
   Jobs m_sourceJobs{1};
+  // depth model download / ONNX helper runs on its own thread so long builds never stall covers/lyrics/weather
+  Jobs m_depthJobs{1};
   bool m_sourceBusy = false, m_sourceAgain = false;
   MediaService m_media{m_jobs};
   WeatherService m_weather{m_jobs};
@@ -573,9 +575,14 @@ private:
   double m_panelResizeClickAt = 0;
   // click-to-type numeric editing (sliders and X/Y/W/H)
   std::string m_numEditFor, m_numEditKey, m_numEditText;
+  bool m_numEditReplace = false;
   bool numEditKey(uint32_t key);
   void commitNumEdit();
   void alignWidgets(const std::string& mode);
+  // brief subtle feedback pill in the editor (Undo, Redo, Align, Clean preview)
+  std::string m_toastText;
+  double m_toastUntil = 0;
+  void showToast(std::string msg, double secs = 1.3);
   // rubber-band marquee selection (Drag::BoxSelect)
   double m_boxX0 = 0, m_boxY0 = 0, m_boxX1 = 0, m_boxY1 = 0;
   double m_rotStart = 0, m_rotLast = 0, m_rotAcc = 0;  // rotate drag

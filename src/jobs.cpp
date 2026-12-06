@@ -84,8 +84,13 @@ void Jobs::dispatch() {
 #ifdef __GLIBC__
   // A job's scratch (a whole wallpaper decoded to refine its depth, a cover)
   // stays in its thread's malloc arena after it is freed: ~50 MB a thread
-  // that the process never uses again. Hand it back.
-  malloc_trim(0);
+  // that the process never uses again. Hand it back, throttled to avoid arena contention.
+  static double lastTrim = 0;
+  const double now = nowSeconds();
+  if (!done.empty() && now - lastTrim >= 3.0) {
+    lastTrim = now;
+    malloc_trim(0);
+  }
 #endif
 }
 

@@ -769,7 +769,11 @@ void applyClockOrnament(ClockWidget::Scene& sc, const std::string& style, const 
     switch (it.kind) {
       case ClockWidget::Item::Text: {
         if (it.text.empty()) continue;
-        const TextRenderer::Ink ti = TextRenderer::measureInk(it.text, it.style);
+        // Measure digits as '8' so seconds ticking (01 vs 08) never jitters the ornament frame width
+        std::string sample = it.text;
+        for (char& ch : sample)
+          if (ch >= '0' && ch <= '9') ch = '8';
+        const TextRenderer::Ink ti = TextRenderer::measureInk(sample, it.style);
         const float cy = it.y + ti.boxH * 0.5F;
         const float ta = cy + (it.y + ti.y - cy) * it.sy;
         const float tb = cy + (it.y + ti.y + ti.h - cy) * it.sy;

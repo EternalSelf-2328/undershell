@@ -253,6 +253,7 @@ App::App() = default;
 
 App::~App() {
   m_depthGen.cancel();
+  m_depthJobs.stop();
   m_jobs.stop();
   m_sourceJobs.stop();
   stopSaver();
@@ -2557,7 +2558,7 @@ int App::computeTimeout() {
   const double now = nowSeconds();
   double next = std::min(1e9, m_focus.next(now));
   if (!m_config.sceneRules.empty() && !m_rulesPaused && !m_edit) next = std::min(next, m_ruleCheckAt);
-  for (double t : {m_reloadConfigAt, m_refreshNoctAt, m_refreshDepthAt, m_endPidsAt})
+  for (double t : {m_reloadConfigAt, m_refreshNoctAt, m_refreshDepthAt, m_endPidsAt, m_toastUntil})
     if (t > 0) next = std::min(next, t);
   if (!m_noctalia.ready()) next = std::min(next, m_noctRetryAt);
   if (m_noctalia.polls()) next = std::min(next, m_sourcePollAt);
@@ -2640,7 +2641,7 @@ int App::run() {
     for (auto& w : m_widgets) w->needsRender = true;
   });
   // a map computed or the model fetched: look again
-  m_depthGen.setJobs(&m_jobs, [this] {
+  m_depthGen.setJobs(&m_depthJobs, [this] {
     m_refreshDepthAt = nowSeconds();
     markEditDirty();
   });
@@ -2703,7 +2704,8 @@ int App::run() {
                      {m_sourceJobs.fd(), POLLIN, 0},
                      {m_skwd.fd(), POLLIN, 0},
                      {m_windowFeed.fd(), POLLIN, 0},
-                     {m_widgetInotify, POLLIN, 0}};
+                     {m_widgetInotify, POLLIN, 0},
+                     {m_depthJobs.fd(), POLLIN, 0}};
     int r = poll(fds, std::size(fds), computeTimeout());
     if (r < 0 && errno != EINTR) {
       wl_display_cancel_read(m_display);
@@ -2745,8 +2747,14 @@ int App::run() {
       if (m_dconf.changed()) m_refreshNoctAt = nowSeconds() + 0.3;
     }
     if (r > 0 && (fds[8].revents & POLLIN)) m_sourceJobs.dispatch();
+    if (r > 0 && (fds[12].revents & POLLIN)) m_depthJobs.dispatch();
 
     const double now = nowSeconds();
+    if (m_toastUntil > 0 && now >= m_toastUntil) {
+      m_toastUntil = 0;
+      m_toastText.clear();
+      if (m_edit) markEditDirty();
+    }
     if (m_endPidsAt > 0 && now >= m_endPidsAt) {
       for (const pid_t p : m_endPids)
         if (commOf(p) == m_endName) kill(p, SIGTERM);  // not whatever reused the pid

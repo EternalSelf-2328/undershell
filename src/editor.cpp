@@ -314,6 +314,7 @@ App::EditOp App::inverseOf(const EditOp& op) const {
 
 void App::undo() {
   if (m_undo.empty()) return;
+  showToast(spanish() ? "Deshecho" : "Undone");
   EditOp op = m_undo.back();
   m_undo.pop_back();
   m_lastOpKind.clear();
@@ -329,6 +330,7 @@ void App::undo() {
 
 void App::redo() {
   if (m_redo.empty()) return;
+  showToast(spanish() ? "Rehecho" : "Redone");
   EditOp op = m_redo.back();
   m_redo.pop_back();
   m_lastOpKind.clear();
@@ -683,6 +685,9 @@ void App::loadPanelPlaces() {
       for (const auto& [name, v] : *s)
         if (const auto* a = v.as_array(); a && a->size() == 2)
           m_panelSize[std::string(name.str())] = {static_cast<float>((*a)[0].value_or(0.0)), static_cast<float>((*a)[1].value_or(0.0))};
+    if (const auto* f = t["folded_sections"].as_array())
+      for (const auto& v : *f)
+        if (auto sv = v.value<std::string>(); sv && !sv->empty()) m_foldedSections.insert(*sv);
   } catch (const std::exception&) {
     // none yet, or unreadable: the automatic places
   }
@@ -692,10 +697,13 @@ void App::savePanelPlaces() const {
   toml::table panels, sizes;
   for (const auto& [name, pos] : m_panelPos) panels.insert(name, toml::array{std::round(pos.first), std::round(pos.second)});
   for (const auto& [name, sz] : m_panelSize) sizes.insert(name, toml::array{std::round(sz.first), std::round(sz.second)});
+  toml::array folded;
+  for (const auto& sec : m_foldedSections) folded.push_back(sec);
   toml::table t;
   t.insert("toolbar_side", m_barSide);
   t.insert("panels", panels);
   if (!sizes.empty()) t.insert("panel_sizes", sizes);
+  if (!folded.empty()) t.insert("folded_sections", folded);
   std::ostringstream out;
   out << "# where the editor's toolbar and panels were left (undershell rewrites this)\n" << t << "\n";
   std::error_code ec;
@@ -1686,19 +1694,73 @@ void App::drawEditorText(EditSurface& e) {
   m_text.collect(20);
 }
 
+void App::showToast(std::string msg, double secs) {
+  m_toastText = std::move(msg);
+  m_toastUntil = nowSeconds() + secs;
+  if (m_edit) markEditDirty();
+}
+
 bool App::numEditKey(uint32_t key) {
   if (key == KEY_ENTER || key == KEY_KPENTER) {
     commitNumEdit();
     return false;
   }
+  if (key == KEY_TAB) {
+    static const char* kGeom[4] = {"_x", "_y", "_w", "_h"};
+    int gi = -1;
+    for (int i = 0; i < 4; ++i)
+      if (m_numEditKey == kGeom[i]) gi = i;
+    const std::string wid = m_numEditFor;
+    commitNumEdit();
+    if (gi >= 0 && m_selected && m_selected->cfg.id == wid) {
+      const int dir = modActive(XKB_MOD_NAME_SHIFT) ? -1 : 1;
+      const int next = (gi + dir + 4) % 4;
+      m_numEditFor = wid;
+      m_numEditKey = kGeom[next];
+      const int vals[4] = {m_selected->cfg.x, m_selected->cfg.y, m_selected->cfg.width, m_selected->cfg.height};
+      m_numEditText = std::to_string(vals[next]);
+      m_numEditReplace = true;
+      markEditDirty();
+    }
+    return false;
+  }
+  if (key == KEY_UP || key == KEY_DOWN) {
+    const double mult = (key == KEY_UP ? 1.0 : -1.0) * (modActive(XKB_MOD_NAME_SHIFT) ? 10.0 : 1.0);
+    double cur = 0;
+    try {
+      cur = std::stod(m_numEditText);
+    } catch (const std::exception&) {
+      return false;
+    }
+    if (!std::isfinite(cur)) return false;
+    double step = 1.0;
+    bool isInt = m_numEditKey == "_x" || m_numEditKey == "_y" || m_numEditKey == "_w" || m_numEditKey == "_h";
+    if (!isInt) {
+      for (const auto& p : m_inspSchema)
+        if (p.key == m_numEditKey && p.kind == PropSpec::Number) {
+          step = p.step;
+          isInt = p.integer;
+          cur = std::clamp(cur + step * mult, p.min, p.max);
+          break;
+        }
+    } else {
+      cur += step * mult;
+    }
+    m_numEditText = isInt ? std::to_string(static_cast<int>(std::lround(cur))) : std::format("{:.2f}", cur);
+    m_numEditReplace = false;
+    markEditDirty();
+    return true;
+  }
   if (key == KEY_ESC) {
     m_numEditFor.clear();
     m_numEditKey.clear();
     m_numEditText.clear();
+    m_numEditReplace = false;
     markEditDirty();
     return false;
   }
   if (key == KEY_BACKSPACE) {
+    m_numEditReplace = false;
     if (!m_numEditText.empty()) m_numEditText.pop_back();
     markEditDirty();
     return true;
@@ -1706,12 +1768,15 @@ bool App::numEditKey(uint32_t key) {
   if (!m_xkbState || modActive(XKB_MOD_NAME_CTRL)) return false;
   char buf[16] = {};
   const int n = xkb_state_key_get_utf8(m_xkbState, key + 8, buf, sizeof buf);
-  if (n == 1 && m_numEditText.size() < 12) {
+  if (n == 1) {
     const char ch = buf[0];
-    const bool ok = (ch >= '0' && ch <= '9') || (ch == '-' && m_numEditText.empty()) ||
-                    ((ch == '.' || ch == ',') && m_numEditText.find('.') == std::string::npos);
+    const std::string base = m_numEditReplace ? std::string() : m_numEditText;
+    const bool ok = base.size() < 12 &&
+                    ((ch >= '0' && ch <= '9') || (ch == '-' && base.empty()) ||
+                     ((ch == '.' || ch == ',') && base.find('.') == std::string::npos));
     if (ok) {
-      m_numEditText += (ch == ',') ? '.' : ch;
+      m_numEditText = base + ((ch == ',') ? '.' : ch);
+      m_numEditReplace = false;
       markEditDirty();
       return true;
     }
@@ -1880,6 +1945,7 @@ void App::alignWidgets(const std::string& mode) {
     moved.push_back(t.w);
   }
   writeGeometry(moved);
+  showToast(spanish() ? std::format("Alineados {} widgets", moved.size()) : std::format("Aligned {} widgets", moved.size()));
   markEditDirty();
 }
 

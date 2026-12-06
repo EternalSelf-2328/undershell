@@ -65,7 +65,7 @@ public:
   void tick(const TickContext& ctx) override;
   void draw(const DrawContext& ctx) override;
   [[nodiscard]] bool animating(const TickContext& ctx) const override;
-  [[nodiscard]] int fps() const override { return m_cfg.fps; }
+  [[nodiscard]] int fps() const override { return m_cfg.layout == "text" && m_textScrolls ? std::max(m_cfg.fps, 60) : m_cfg.fps; }
   [[nodiscard]] Color accent() const override { return m_accent; }
   [[nodiscard]] std::vector<Rect> inputRects() const override;
   bool onPointer(const PointerEvent& ev) override;

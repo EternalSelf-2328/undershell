@@ -1941,8 +1941,9 @@ void App::layoutUi(const EditSurface& e) {
             PropSpec vd;
             vd.kind = PropSpec::Action;
             vd.key = "_depth_video";
-            const bool hasDyn = !m_depthGen.videoComputing() && !DepthGen::findUsvd(m_depth.sha256Of(vwall)).empty();
-            if (hasDyn) vd.options = {"rebuild", "clear"};
+            const bool hasDyn = !m_depthGen.videoComputing() && w->output && m_depth.hasVideoTrack(w->output->name);
+            if (m_depthGen.videoComputing()) vd.options = {"progress", "cancel"};
+            else if (hasDyn) vd.options = {"rebuild", "clear"};
             m_inspSchema.insert(m_inspSchema.begin() + static_cast<long>(insertAt), vd);
           }
           break;
@@ -2877,6 +2878,7 @@ bool App::uiPress(int index, double x) {
       closeColorPick();
       m_fontPickFor.clear();
       if (!m_foldedSections.erase(c.value)) m_foldedSections.insert(c.value);
+      savePanelPlaces();
       markEditDirty();
       return true;
     case UiControl::NumberEdit:
@@ -2884,6 +2886,7 @@ bool App::uiPress(int index, double x) {
         commitNumEdit();
         m_numEditFor = w->cfg.id;
         m_numEditKey = c.value;
+        m_numEditReplace = true;
         if (c.value == "_x") m_numEditText = std::to_string(w->cfg.x);
         else if (c.value == "_y") m_numEditText = std::to_string(w->cfg.y);
         else if (c.value == "_w") m_numEditText = std::to_string(w->cfg.width);
@@ -3291,16 +3294,22 @@ bool App::uiPress(int index, double x) {
       if (c.prop >= 0 && c.prop < static_cast<int>(m_inspSchema.size()) && m_inspSchema[static_cast<size_t>(c.prop)].key == "_depth_model" &&
           m_depthGen.needsModel())
         m_depthGen.download();
-      if (c.prop >= 0 && c.prop < static_cast<int>(m_inspSchema.size()) && m_inspSchema[static_cast<size_t>(c.prop)].key == "_depth_video" &&
-          !m_depthGen.videoComputing()) {
-        const std::string vwall = currentVideoWallpaper(w ? w->output : nullptr);
-        if (!vwall.empty()) {
-          const std::string sha = m_depth.sha256Of(vwall);
-          if (c.value == "clear") {
-            DepthGen::removeUsvd(sha);
-            updateDepth();
-          } else {
-            m_depthGen.computeVideo(vwall, sha, 6, 252);
+      if (c.prop >= 0 && c.prop < static_cast<int>(m_inspSchema.size()) && m_inspSchema[static_cast<size_t>(c.prop)].key == "_depth_video") {
+        if (m_depthGen.videoComputing()) {
+          if (c.value == "cancel") {
+            m_depthGen.cancelVideo();
+            showToast(spanishUi() ? "Cálculo cancelado" : "Depth build cancelled");
+          }
+        } else {
+          const std::string vwall = currentVideoWallpaper(w ? w->output : nullptr);
+          if (!vwall.empty()) {
+            const std::string sha = m_depth.sha256Of(vwall);
+            if (c.value == "clear") {
+              DepthGen::removeUsvd(sha);
+              updateDepth();
+            } else {
+              m_depthGen.computeVideo(vwall, sha, 6, 252);
+            }
           }
         }
       }
@@ -4130,8 +4139,17 @@ void App::drawUi(EditSurface& e) {
   if (m_drag == Drag::BoxSelect && m_pointerEdit == &e) {
     const float x0 = static_cast<float>(std::min(m_boxX0, m_boxX1)), y0 = static_cast<float>(std::min(m_boxY0, m_boxY1));
     const float bw = static_cast<float>(std::abs(m_boxX1 - m_boxX0)), bh = static_cast<float>(std::abs(m_boxY1 - m_boxY0));
-    if (bw >= 2 || bh >= 2)
+    if (bw >= 2 || bh >= 2) {
+      // live preview highlight on widgets that intersect the marquee box
+      for (const auto& ww : m_widgets) {
+        if (ww->output != e.output || !ww->impl || ww->impl->fullscreen() || ww->cfg.hidden || ww->cfg.locked) continue;
+        const Box vb = visualBox(ww->cfg);
+        if (vb.x + vb.w >= x0 && vb.x <= x0 + bw && vb.y + vb.h >= y0 && vb.y <= y0 + bh)
+          cv.roundRect(static_cast<float>(vb.x), static_cast<float>(vb.y), static_cast<float>(vb.w), static_cast<float>(vb.h), 8,
+                       withAlphaC(accent, 0.08F), 1.8F, withAlphaC(accent, 0.75F));
+      }
       cv.roundRect(x0, y0, bw, bh, 4, withAlphaC(accent, 0.14F), 1.5F, withAlphaC(accent, 0.85F));
+    }
   }
 
   // ── floating alignment bar (multi-selection) ──
@@ -4178,13 +4196,18 @@ void App::drawUi(EditSurface& e) {
       bool secFolded = false;
       for (const auto& p : schema) {
         if (p.kind == PropSpec::Header) {
-          secFolded = m_foldedSections.contains(w->cfg.type + ":" + p.labelEn);
+          const std::string secKey = w->cfg.type + ":" + p.labelEn;
+          secFolded = m_foldedSections.contains(secKey);
           if (y + kRowH >= top && y <= bottom) {
+            bool secHot = false;
+            for (const UiControl& c : m_ui)
+              if (c.type == UiControl::SectionToggle && c.value == secKey && hovered(c)) secHot = true;
             cv.segment(P.x + 14, y + 4, P.x + P.w - 14, y + 4, 1, line, false);
+            if (secHot) cv.roundRect(P.x + 12, y + 6, P.w - 24, kRowH - 6, 7, withAlphaC(ink, 0.07F));
             const float ax = P.x + 20, ay = y + 17;
-            if (!secFolded) cv.triangle(ax - 4, ay - 2, ax + 4, ay - 2, ax, ay + 3, dim);
+            if (!secFolded) cv.triangle(ax - 4, ay - 2, ax + 4, ay - 2, ax, ay + 3, secHot ? ink : dim);
             else cv.triangle(ax - 2, ay - 4, ax - 2, ay + 4, ax + 3, ay, accent);
-            cv.text(es ? p.labelEs : p.labelEn, strong, P.x + 30, y + 10, withAlphaC(ink, 0.9F));
+            cv.text(es ? p.labelEs : p.labelEn, strong, P.x + 30, y + 10, withAlphaC(ink, secHot ? 1.0F : 0.9F));
           }
           y += kRowH;
           continue;
@@ -4343,18 +4366,25 @@ void App::drawUi(EditSurface& e) {
                     : !m_depthGen.error().empty() ? (es ? "Reintentar la descarga (95 MB)" : "Retry the download (95 MB)")
                                                   : (es ? "Descargar modelo de profundidad (95 MB)" : "Download the depth model (95 MB)");
               if (vdepth) {
-                if (m_depthGen.videoComputing())
-                  t = std::format("{} {:.0f} % ({}/{})", es ? "Profundidad dinámica…" : "Dynamic depth…",
-                                  m_depthGen.videoProgress() * 100, m_depthGen.videoDone(), m_depthGen.videoTotal());
-                else if (value == "rebuild")
+                if (m_depthGen.videoComputing()) {
+                  if (value == "cancel") {
+                    t = es ? "Cancelar" : "Cancel";
+                  } else {
+                    t = std::format("{:.0f} % ({}/{})", m_depthGen.videoProgress() * 100, m_depthGen.videoDone(), m_depthGen.videoTotal());
+                  }
+                } else if (value == "rebuild") {
                   t = es ? "Recalcular dinámica" : "Rebuild dynamic";
-                else if (value == "clear")
+                } else if (value == "clear") {
                   t = es ? "Usar fija" : "Use static";
-                else
+                } else if (!m_depthGen.videoError().empty()) {
+                  t = es ? "Reintentar dinámica (error)" : "Retry dynamic (failed)";
+                } else {
                   t = es ? "Calcular profundidad dinámica" : "Compute dynamic depth";
+                }
               }
               auto [tw, th] = measure(t, label);
-              cv.text(t, label, bx + (bw - tw) / 2, y + 15 - th / 2, (waiting || noWallpaper) ? dim : ink);
+              const bool dimBtn = (waiting && !(vdepth && value == "cancel")) || noWallpaper;
+              cv.text(t, label, bx + (bw - tw) / 2, y + 15 - th / 2, dimBtn ? dim : ink);
             }
           } else if (p.kind == PropSpec::File) {
             // a file (or folder) of the list, with × to drop it; a hint when there are none
@@ -5166,8 +5196,17 @@ void App::drawUi(EditSurface& e) {
     cv.roundRect(bx, ty, bw, th, bw / 2, active ? withAlphaC(accent, 0.9F) : withAlphaC(ink, 0.32F));
   }
   for (const UiControl& c : m_ui) {
-    if (c.type != UiControl::PanelResize || c.prop != 3) continue;
-    const bool hot = hovered(c) || (m_drag == Drag::PanelResize && m_panelResizeName == c.value);
+    if (c.type != UiControl::PanelResize) continue;
+    const bool hot = hovered(c) || (m_drag == Drag::PanelResize && m_panelResizeName == c.value && m_panelResizeEdge == c.prop);
+    if (c.prop == 1 && hot) {
+      cv.roundRect(c.r.x + c.r.w - 4, c.r.y + 4, 2.5F, std::max(0.0F, c.r.h - 8), 1.25F, withAlphaC(accent, 0.75F));
+      continue;
+    }
+    if (c.prop == 2 && hot) {
+      cv.roundRect(c.r.x + 4, c.r.y + c.r.h - 4, std::max(0.0F, c.r.w - 8), 2.5F, 1.25F, withAlphaC(accent, 0.75F));
+      continue;
+    }
+    if (c.prop != 3) continue;
     const Color gc = hot ? accent : withAlphaC(ink, 0.32F);
     const float x1 = c.r.x + c.r.w - 5, y1 = c.r.y + c.r.h - 5;
     cv.segment(x1 - 8, y1, x1, y1 - 8, 1.4F, gc);
@@ -5299,6 +5338,14 @@ void App::drawUi(EditSurface& e) {
       cv.roundRect(tx, ty, tw + 20, th + 12, 8, Color{0.02F, 0.02F, 0.025F, 0.94F});
       cv.text(t, label, tx + 10, ty + 6, ink);
     }
+  }
+  // ── brief editor feedback toast ──
+  if (!m_toastText.empty() && nowSeconds() < m_toastUntil) {
+    auto [tw, th] = measure(m_toastText, strong);
+    const float pw = tw + 28, ph = th + 16;
+    const float tx = (W - pw) / 2, ty = H - ph - (m_barBelow ? kBarH + 26 : 24);
+    cv.roundRect(tx, ty, pw, ph, ph / 2, Color{0.02F, 0.02F, 0.025F, 0.92F}, 1.2F, withAlphaC(accent, 0.7F));
+    cv.text(m_toastText, strong, tx + 14, ty + 8, ink);
   }
   // ── the eyedropper's loupe: the wallpaper's pixels around the pointer ──
   if (m_eyedrop && m_pointerEdit == &e && uiHit(m_px, m_py) < 0) {

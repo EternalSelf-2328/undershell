@@ -339,7 +339,10 @@ void Noctalia::refreshPalette(NoctaliaState& s) {
     ++found;
   }
   Color autoAccent;
-  if (wallpaperAccent(s.defaultWallpaper, autoAccent, s.themeScheme, dark)) {
+  if (s.themeSource == "wallpaper" && found > 0 && pal.contains("primary")) {
+    // We already invoked `noctalia theme` for s.defaultWallpaper above; reuse its primary directly
+    pal["auto"] = pal["primary"];
+  } else if (wallpaperAccent(s.defaultWallpaper, autoAccent, s.themeScheme, dark)) {
     pal["auto"] = autoAccent;
   } else {
     auto it = pal.find("primary");
