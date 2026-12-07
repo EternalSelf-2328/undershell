@@ -345,8 +345,8 @@ void App::drawGuide(Canvas& cv, const EditSurface& e, Color plate, Color raised,
   const TextStyle titleS{.family = "Space Grotesk", .size = 18, .weight = 700};
   const TextStyle subS{.family = "Space Grotesk", .size = 12.5F, .weight = 500};
   const TextStyle tabS{.family = "Space Grotesk", .size = 13, .weight = 600};
-  const TextStyle cardTitleS{.family = "Space Grotesk", .size = 13.2F, .weight = 700, .maxWidth = 240, .maxLines = 2};
-  const TextStyle bodyS{.family = "Space Grotesk", .size = 12.2F, .weight = 400, .maxWidth = 240, .maxLines = 8};
+  const TextStyle cardTitleS{.family = "Space Grotesk", .size = 13.2F, .weight = 700, .maxWidth = 240, .maxLines = 3};
+  const TextStyle bodyS{.family = "Space Grotesk", .size = 12.2F, .weight = 400, .maxWidth = 240, .maxLines = 12};
   const TextStyle badgeS{.family = "Space Grotesk", .size = 10.5F, .weight = 700};
   const TextStyle monoS{.family = "JetBrains Mono", .size = 11, .weight = 700};
 
@@ -430,8 +430,12 @@ void App::drawGuide(Canvas& cv, const EditSurface& e, Color plate, Color raised,
   const float rx = P.x + sideW + kPad;
   const float rw = P.w - sideW - 2 * kPad - 8;  // leave room for scrollbar
   const auto& activeMeta = kTabs[std::clamp(m_guideTab, 0, kGuideTabs - 1)];
-  cv.text(es ? activeMeta.headEs : activeMeta.headEn, titleS, rx, P.y + 11, ink);
-  cv.text(es ? activeMeta.subEs : activeMeta.subEn, subS, rx, P.y + 34, dim);
+  TextStyle headTitleS = titleS;
+  headTitleS.maxWidth = std::max(120.0F, rw - 38.0F);
+  TextStyle headSubS = subS;
+  headSubS.maxWidth = std::max(120.0F, rw - 38.0F);
+  cv.text(es ? activeMeta.headEs : activeMeta.headEn, headTitleS, rx, P.y + 11, ink);
+  cv.text(es ? activeMeta.subEs : activeMeta.subEn, headSubS, rx, P.y + 34, dim);
   cv.segment(P.x + sideW + 12, P.y + kHeadH, P.x + P.w - 14, P.y + kHeadH, 1, line, false);
 
   // Right pane footer
@@ -454,9 +458,9 @@ void App::drawGuide(Canvas& cv, const EditSurface& e, Color plate, Color raised,
 
   auto drawCard = [&](float x, float cy, float w, const GuideCardItem& item, Color badgeCol, float artH) -> float {
     TextStyle ts = cardTitleS;
-    ts.maxWidth = w - 24;
+    ts.maxWidth = std::max(80.0F, w - 28.0F);
     TextStyle bs = bodyS;
-    bs.maxWidth = w - 24;
+    bs.maxWidth = std::max(80.0F, w - 28.0F);
     const std::string title = es ? item.titleEs : item.titleEn;
     const std::string body = es ? item.bodyEs : item.bodyEn;
     const std::string badge = es ? item.badgeEs : item.badgeEn;
@@ -464,7 +468,7 @@ void App::drawGuide(Canvas& cv, const EditSurface& e, Color plate, Color raised,
     const float bh = textHeight(body, bs);
     const float topArt = (item.art && *item.art && artH > 0) ? (artH + 10) : 0;
     const float badgeH = !badge.empty() ? 22.0F : 0.0F;
-    const float totalH = 12 + topArt + badgeH + th + 6 + bh + 12;
+    const float totalH = 12 + topArt + badgeH + th + 6 + bh + 14;
 
     cv.roundRect(x, cy, w, totalH, 12, raised, 1, line);
     float yy = cy + 12;
@@ -495,23 +499,23 @@ void App::drawGuide(Canvas& cv, const EditSurface& e, Color plate, Color raised,
       // Measure both cards in the pair so they align neatly
       auto calcH = [&](const GuideCardItem& it) {
         TextStyle ts = cardTitleS;
-        ts.maxWidth = colW - 24;
+        ts.maxWidth = std::max(80.0F, colW - 28.0F);
         TextStyle bs = bodyS;
-        bs.maxWidth = colW - 24;
+        bs.maxWidth = std::max(80.0F, colW - 28.0F);
         const float th = textHeight(es ? it.titleEs : it.titleEn, ts);
         const float bh = textHeight(es ? it.bodyEs : it.bodyEn, bs);
         const float topArt = (it.art && *it.art && artH > 0) ? (artH + 10) : 0;
         const float badgeH = *(es ? it.badgeEs : it.badgeEn) ? 22.0F : 0.0F;
-        return 12 + topArt + badgeH + th + 6 + bh + 12;
+        return 12 + topArt + badgeH + th + 6 + bh + 14;
       };
       const float hL = calcH(items[i]);
       const float hR = (i + 1 < items.size()) ? calcH(items[i + 1]) : 0.0F;
       const float rowH = std::max(hL, hR);
       auto drawAligned = [&](float x, const GuideCardItem& item) {
         TextStyle ts = cardTitleS;
-        ts.maxWidth = colW - 24;
+        ts.maxWidth = std::max(80.0F, colW - 28.0F);
         TextStyle bs = bodyS;
-        bs.maxWidth = colW - 24;
+        bs.maxWidth = std::max(80.0F, colW - 28.0F);
         const std::string title = es ? item.titleEs : item.titleEn;
         const std::string body = es ? item.bodyEs : item.bodyEn;
         const std::string badge = es ? item.badgeEs : item.badgeEn;
@@ -635,17 +639,37 @@ void App::drawGuide(Canvas& cv, const EditSurface& e, Color plate, Color raised,
          "Tabla completa de atajos, perfil de rendimiento e idioma de la interfaz."},
     };
     for (size_t i = 0; i < std::size(tools); i += (twoCol ? 2 : 1)) {
-      const float rowH = 62.0F;
+      const float cardW = twoCol ? colW : rw;
+      auto calcToolH = [&](const ToolDesc& td) {
+        TextStyle ts = tabS;
+        ts.maxWidth = std::max(80.0F, cardW - 58.0F);
+        ts.maxLines = 2;
+        TextStyle ds = bodyS;
+        ds.size = 11.6F;
+        ds.maxWidth = std::max(80.0F, cardW - 58.0F);
+        ds.maxLines = 6;
+        const float th = textHeight(es ? td.nameEs : td.nameEn, ts);
+        const float dh = textHeight(es ? td.descEs : td.descEn, ds);
+        return std::max(58.0F, 10.0F + th + 4.0F + dh + 11.0F);
+      };
+      const float hL = calcToolH(tools[i]);
+      const float hR = (twoCol && i + 1 < std::size(tools)) ? calcToolH(tools[i + 1]) : 0.0F;
+      const float rowH = std::max(hL, hR);
       auto drawTool = [&](float x, float w, const ToolDesc& td) {
+        TextStyle ts = tabS;
+        ts.maxWidth = std::max(80.0F, w - 58.0F);
+        ts.maxLines = 2;
+        TextStyle ds = bodyS;
+        ds.size = 11.6F;
+        ds.maxWidth = std::max(80.0F, w - 58.0F);
+        ds.maxLines = 6;
+        const std::string name = es ? td.nameEs : td.nameEn;
+        const float th = textHeight(name, ts);
         cv.roundRect(x, y, w, rowH, 10, raised, 1, line);
         cv.circle(x + 22, y + rowH / 2, 14, withA(accent, 0.14F), 1, withA(accent, 0.35F));
         drawGuideIcon(cv, td.icon, x + 22, y + rowH / 2, accent);
-        cv.text(es ? td.nameEs : td.nameEn, tabS, x + 44, y + 9, ink);
-        TextStyle ds = bodyS;
-        ds.size = 11.4F;
-        ds.maxWidth = w - 54;
-        ds.maxLines = 2;
-        cv.text(es ? td.descEs : td.descEn, ds, x + 44, y + 27, dim);
+        cv.text(name, ts, x + 44, y + 10, ink);
+        cv.text(es ? td.descEs : td.descEn, ds, x + 44, y + 10 + th + 4, dim);
       };
       if (twoCol) {
         drawTool(rx, colW, tools[i]);
@@ -653,7 +677,7 @@ void App::drawGuide(Canvas& cv, const EditSurface& e, Color plate, Color raised,
       } else {
         drawTool(rx, rw, tools[i]);
       }
-      y += rowH + 8;
+      y += rowH + 9;
     }
 
   } else if (m_guideTab == 2) {
@@ -746,30 +770,54 @@ void App::drawGuide(Canvas& cv, const EditSurface& e, Color plate, Color raised,
          "Use ←/→ (or J/L) and 1–5 to switch tabs, ↑/↓ (or I/K) to scroll, and Esc to close.",
          "Usa ←/→ (o J/L) y las teclas 1–5 para cambiar de sección, ↑/↓ (o I/K) para desplazar y Esc para cerrar."},
     };
+    float uniformPillW = 96.0F;
+    for (const auto& t : tips) {
+      auto [kw, kh] = measure(es ? t.keyEs : t.keyEn, monoS);
+      uniformPillW = std::max(uniformPillW, kw + 22.0F);
+    }
+    uniformPillW = std::min(uniformPillW, rw * 0.34F);
     for (const auto& t : tips) {
       const std::string k = es ? t.keyEs : t.keyEn;
       const std::string ttl = es ? t.titleEs : t.titleEn;
       const std::string dsc = es ? t.descEs : t.descEn;
       auto [kw, kh] = measure(k, monoS);
-      const float pillW = std::max(88.0F, kw + 20.0F);
+      const float textW = std::max(120.0F, rw - uniformPillW - 38.0F);
+      TextStyle ts = tabS;
+      ts.maxWidth = textW;
+      ts.maxLines = 2;
       TextStyle ds = bodyS;
-      ds.maxWidth = std::max(140.0F, rw - pillW - 36.0F);
+      ds.maxWidth = textW;
+      ds.maxLines = 8;
+      const float th = textHeight(ttl, ts);
       const float dh = textHeight(dsc, ds);
-      const float rowH = std::max(54.0F, 12 + 20 + dh + 10);
+      const float rowH = std::max(54.0F, 11.0F + th + 4.0F + dh + 11.0F);
 
       cv.roundRect(rx, y, rw, rowH, 11, raised, 1, line);
-      cv.roundRect(rx + 12, y + (rowH - 26) / 2, pillW, 26, 7, withA(accent, 0.16F), 1, withA(accent, 0.42F));
-      cv.text(k, monoS, rx + 12 + (pillW - kw) / 2, y + rowH / 2 - kh / 2, accent);
-      cv.text(ttl, tabS, rx + pillW + 24, y + 10, ink);
-      cv.text(dsc, ds, rx + pillW + 24, y + 30, dim);
+      cv.roundRect(rx + 12, y + (rowH - 26) / 2, uniformPillW, 26, 7, withA(accent, 0.16F), 1, withA(accent, 0.42F));
+      cv.text(k, monoS, rx + 12 + (uniformPillW - kw) / 2, y + rowH / 2 - kh / 2, accent);
+      cv.text(ttl, ts, rx + uniformPillW + 24, y + 11, ink);
+      cv.text(dsc, ds, rx + uniformPillW + 24, y + 11 + th + 4, dim);
       y += rowH + 9;
     }
   }
 
-  const float newContentH = (y - startY) + 18.0F;
+  const float newContentH = 14.0F + (y - startY) + 18.0F;
   if (std::abs(newContentH - m_guideContentH) > 1.0F) {
     m_guideContentH = newContentH;
     markEditDirty();
+  }
+
+  // Subtle top/bottom scroll cues so clipped cards clearly read as scrollable
+  const float maxScroll = std::max(0.0F, m_guideContentH - viewH);
+  if (m_guideScroll > 2.0F) {
+    cv.roundRect(P.x + sideW + 2, viewY, P.w - sideW - 14, 6, 0, withA(plate, 0.65F));
+  }
+  if (maxScroll > 2.0F && m_guideScroll < maxScroll - 4.0F) {
+    cv.roundRect(P.x + sideW + 2, viewY + viewH - 18, P.w - sideW - 14, 18, 0, withA(plate, 0.72F));
+    const float mx = P.x + sideW + (P.w - sideW) / 2.0F;
+    const float my = viewY + viewH - 9.0F;
+    cv.roundRect(mx - 18, my - 6, 36, 12, 6, withA(plate, 0.92F), 1, withA(accent, 0.45F));
+    cv.triangle(mx - 4.5F, my - 2.0F, mx + 4.5F, my - 2.0F, mx, my + 3.0F, accent);
   }
   cv.clip();
 }
