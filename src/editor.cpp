@@ -533,6 +533,7 @@ bool App::keyAction(uint32_t key) {
   const bool shift = modActive(XKB_MOD_NAME_SHIFT);
   const bool ctrl = modActive(XKB_MOD_NAME_CTRL);
   const bool alt = modActive(XKB_MOD_NAME_ALT);
+  if (m_guideOpen && !ctrl && !alt && guideKey(key)) return false;
   if (m_savesOpen && !ctrl && !alt && sceneNavigate(key, shift)) return false;
   const int step = shift ? std::max(1, m_config.gridSize) : 1;
   xkb_keysym_t sym = m_xkbState ? xkb_state_key_get_one_sym(m_xkbState, key + 8) : XKB_KEY_NoSymbol;
@@ -542,8 +543,8 @@ bool App::keyAction(uint32_t key) {
         setPaintMode(false);
         return false;
       }
-      if (m_helpOpen || m_galleryOpen || m_savesOpen) {
-        m_helpOpen = m_galleryOpen = m_savesOpen = false;
+      if (m_helpOpen || m_guideOpen || m_galleryOpen || m_savesOpen) {
+        m_helpOpen = m_guideOpen = m_galleryOpen = m_savesOpen = false;
         m_sceneDraft.reset();
         m_sceneField.clear();
         m_confirmDelete.clear();
@@ -610,7 +611,7 @@ void App::onKey(uint32_t key, uint32_t state) {
   const bool typing = !m_numEditFor.empty() || (m_savesOpen && !m_sceneField.empty()) || !m_renaming.empty() ||
                       !m_layerRenaming.empty() || !m_fieldKey.empty() || !m_noteFor.empty() || !m_colorPickFor.empty() ||
                       !m_fontPickFor.empty();
-  if (key == KEY_SPACE && !typing && !m_paintMode && !m_helpOpen && !m_galleryOpen && !m_savesOpen) {
+  if (key == KEY_SPACE && !typing && !m_paintMode && !m_helpOpen && !m_guideOpen && !m_galleryOpen && !m_savesOpen) {
     const bool down = state == WL_KEYBOARD_KEY_STATE_PRESSED;
     if (m_cleanPreviewHold != down) {
       m_cleanPreviewHold = down;
@@ -688,6 +689,7 @@ void App::loadPanelPlaces() {
     if (const auto* f = t["folded_sections"].as_array())
       for (const auto& v : *f)
         if (auto sv = v.value<std::string>(); sv && !sv->empty()) m_foldedSections.insert(*sv);
+    if (auto gs = t["guide_seen"].value<std::string>()) m_guideSeenVersion = *gs;
   } catch (const std::exception&) {
     // none yet, or unreadable: the automatic places
   }
@@ -704,6 +706,7 @@ void App::savePanelPlaces() const {
   t.insert("panels", panels);
   if (!sizes.empty()) t.insert("panel_sizes", sizes);
   if (!folded.empty()) t.insert("folded_sections", folded);
+  if (!m_guideSeenVersion.empty()) t.insert("guide_seen", m_guideSeenVersion);
   std::ostringstream out;
   out << "# where the editor's toolbar and panels were left (undershell rewrites this)\n" << t << "\n";
   std::error_code ec;
@@ -1257,11 +1260,11 @@ void App::onPointerButton(uint32_t serial, uint32_t button, uint32_t state) {
       markEditDirty();
       return;
     }
-    if (!m_colorPickFor.empty() || !m_fontPickFor.empty() || !m_addPicker.empty() || m_galleryOpen || m_helpOpen || m_savesOpen) {
+    if (!m_colorPickFor.empty() || !m_fontPickFor.empty() || !m_addPicker.empty() || m_galleryOpen || m_helpOpen || m_guideOpen || m_savesOpen) {
       closeColorPick();
       m_fontPickFor.clear();
       m_addPicker.clear();
-      m_galleryOpen = m_helpOpen = m_savesOpen = false;
+      m_galleryOpen = m_helpOpen = m_guideOpen = m_savesOpen = false;
       m_sceneDraft.reset();
       m_sceneField.clear();
       m_confirmDelete.clear();
@@ -1403,6 +1406,7 @@ void App::onPointerButton(uint32_t serial, uint32_t button, uint32_t state) {
   if (state == WL_POINTER_BUTTON_STATE_PRESSED) {
     m_galleryOpen = false;
     m_helpOpen = false;
+    m_guideOpen = false;
     m_savesOpen = false;
     m_fontPickFor.clear();
     m_confirmDelete.clear();

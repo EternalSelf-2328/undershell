@@ -45,7 +45,7 @@ void App::openScenes(int tab) {
   m_savesOpen = true;
   m_fontPickFor.clear();
   closeColorPick();
-  m_wallsOpen = m_galleryOpen = m_helpOpen = m_layersOpen = false;
+  m_wallsOpen = m_galleryOpen = m_helpOpen = m_guideOpen = m_layersOpen = false;
   refreshSaves();
   markEditDirty();
 }

@@ -94,6 +94,10 @@ local function header()
   return ui.row({ align = "center", gap = 8 }, {
     ui.glyph({ name = "layout-dashboard", size = 20, color = "primary" }),
     ui.label({ text = "undershell", fontSize = 16, fontWeight = "bold", flexGrow = 1 }),
+    ui.button({ glyph = "info-circle", variant = "ghost", tooltip = tr("panel.guide"), onClick = function()
+      send({ "card", "guide" }, false)
+      panel.close()
+    end }),
     ui.button({ glyph = "refresh", variant = "ghost", tooltip = tr("panel.refresh"), onClick = function()
       refresh()
     end }),

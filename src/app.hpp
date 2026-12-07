@@ -240,6 +240,11 @@ private:
   bool replaceLayout(const std::string& blocks, bool record);
   std::string startSceneBundle(bool importing, const std::string& path);
   void chooseSceneBundle(bool importing);
+  void openGuide(int tab = -1);
+  void layoutGuide(float W, float H);
+  void drawGuide(Canvas& cv, const EditSurface& e, Color plate, Color raised, Color line, Color ink, Color dim,
+                 Color accent, Color onAccent, bool es);
+  bool guideKey(uint32_t key);
   void openScenes(int tab = 0);
   void layoutScenes(const Rect& anchor);
   bool sceneAction(const UiControl& control);
@@ -336,7 +341,8 @@ public:
                 ElemExpand, ElemShow, ElemUp, ElemDown, FontPick, FontItem, FontClose, TextField, ScrollBar, PanelGrab, Language, Perf, Collapse, Action, FileRemove,
                 ColorMore, ColorClose, ColorSV, ColorHue, ColorHex, ColorDrop, ColorPreset, Layers, LayerRow, LayerEye,
                 LayerLock, LayerFold, LayerGroup, LayerUngroup, LayerUp, LayerDown, AddPick,
-                CleanView, PanelResize, SectionToggle, NumberEdit, AlignBtn } type = Panel;
+                CleanView, PanelResize, SectionToggle, NumberEdit, AlignBtn,
+                Guide, GuideTab, GuideNav, GuideClose, GuideOpenHelp } type = Panel;
     Rect r;       // output coordinates
     int prop = -1;
     std::string value{};  // swatch colour / gallery type
@@ -613,6 +619,11 @@ private:
   int m_shapePickerScroll = 0, m_shapePickerFocus = -1, m_shapePickerRows = 1;
   bool shapePickerKey(uint32_t key);
   bool m_helpOpen = false;
+  bool m_guideOpen = false;
+  int m_guideTab = 0;
+  float m_guideScroll = 0;
+  float m_guideContentH = 0;
+  std::string m_guideSeenVersion;
   bool m_savesOpen = false;
   // the wallpaper gallery (wallgallery.hpp)
   bool m_wallsOpen = false;

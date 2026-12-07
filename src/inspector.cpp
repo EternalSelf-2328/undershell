@@ -1132,7 +1132,7 @@ const char* typeName(const std::string& type, bool es) {
 
 void App::openWalls() {
   m_wallsOpen = true;
-  m_savesOpen = m_galleryOpen = m_helpOpen = false;
+  m_savesOpen = m_galleryOpen = m_helpOpen = m_guideOpen = false;
   m_wallsNote.clear();
   if (!m_thumbs) m_thumbs = std::make_unique<ThumbCache>();
   const std::string current = m_uiOutput ? m_noctalia.state().wallpaperFor(m_uiOutput->name) : std::string();
@@ -1756,6 +1756,7 @@ std::string tipFor(App::UiControl::Type t, bool es) {
     case T::Magnet: return es ? "Imán: alinear con bordes, centro y otros widgets" : "Magnet: snap to edges, centre and widgets";
     case T::Grid: return es ? "Cuadrícula" : "Grid";
     case T::CleanView: return es ? "Vista previa limpia  (Espacio)" : "Clean preview  (Space)";
+    case T::Guide: return es ? "Guía y novedades" : "Guide and what's new";
     case T::Help: return es ? "Ajustes y atajos" : "Settings and shortcuts";
     case T::Collapse: return es ? "Minimizar / expandir" : "Fold / unfold";
     case T::Saves: return es ? "Escenas, reglas y perfiles" : "Scenes, rules and profiles";
@@ -1829,12 +1830,13 @@ void App::layoutUi(const EditSurface& e) {
     chips.push_back({UiControl::Chip, tw + 44, w->cfg.id});
     chipsW += tw + 44 + kGap;
   }
-  float fixedW = 24 + kSep + kBtn + 44 + 2 * kGap + 18;
+  float fixedW = 24 + kSep + kBtn + kBtn + kGap + 44 + 2 * kGap + 18;
   for (auto& it : items) fixedW += it.w + kGap;
   if (!vertical && fixedW + chipsW + kSep + kGap <= W - 24) {
     items.insert(items.end(), chips.begin(), chips.end());
     items.push_back({UiControl::Panel, kSep, "sep"});
   }
+  items.push_back({UiControl::Guide, kBtn, ""});
   items.push_back({UiControl::Help, kBtn, ""});
   items.push_back({UiControl::Done, vertical ? kBtn : kBtn + 44, ""});
   constexpr float kGrip = 22;  // the grip at the bar's start
@@ -2151,7 +2153,7 @@ void App::layoutUi(const EditSurface& e) {
   }
 
   // ── floating alignment bar when multiple widgets are selected ──
-  if (multiSelected() && !m_paintMode && !m_savesOpen && !m_helpOpen && m_selected && m_selected->output == e.output) {
+  if (multiSelected() && !m_paintMode && !m_savesOpen && !m_helpOpen && !m_guideOpen && m_selected && m_selected->output == e.output) {
     const char* modes[8] = {"left", "hcenter", "right", "top", "vcenter", "bottom", "same_w", "same_h"};
     const float bw = 42, gap = 5, padX = 10;
     const float aw = 8 * bw + 7 * gap + 2 * padX, ah = 36;
@@ -2502,7 +2504,10 @@ void App::layoutUi(const EditSurface& e) {
     const char* levels[] = {"auto", "eco", "balanced", "high", "ultra"};
     for (int i = 0; i < 5; ++i)
       m_ui.push_back({UiControl::Perf, {px + i * (pw + 4), card.y + hh - 88, pw, 28}, -1, levels[i]});
+    // quick jump to the graphical guide in the header of the shortcuts card
+    m_ui.push_back({UiControl::Guide, {card.x + card.w - 122, card.y + 12, 102, 26}, -1, "help-guide"});
   }
+  layoutGuide(W, H);
 }
 
 void App::layoutGallery(float, float) {}
@@ -2823,6 +2828,7 @@ void App::scrollDragTo(double y) {
   else if (m_scrollDrag == "layers") m_layersScroll = row;
   else if (m_scrollDrag == "saves") m_saveScroll = row;
   else if (m_scrollDrag == "walls") m_wallsScroll = row;
+  else if (m_scrollDrag == "guide") m_guideScroll = pos;
   markEditDirty();
 }
 
@@ -3144,7 +3150,7 @@ bool App::uiPress(int index, double x) {
       return true;
     case UiControl::Plus:
       m_galleryOpen = !m_galleryOpen;
-      m_helpOpen = m_savesOpen = false;
+      m_helpOpen = m_guideOpen = m_savesOpen = false;
       markEditDirty();
       return true;
     case UiControl::GalleryItem:
@@ -3196,7 +3202,34 @@ bool App::uiPress(int index, double x) {
       return true;
     case UiControl::Help:
       m_helpOpen = !m_helpOpen;
-      m_galleryOpen = m_savesOpen = false;
+      m_galleryOpen = m_guideOpen = m_savesOpen = false;
+      markEditDirty();
+      return true;
+    case UiControl::Guide:
+      if (m_guideOpen && c.value != "help-guide") {
+        m_guideOpen = false;
+        markEditDirty();
+      } else {
+        openGuide();
+      }
+      return true;
+    case UiControl::GuideTab:
+      m_guideTab = std::clamp(c.prop, 0, 4);
+      m_guideScroll = 0;
+      markEditDirty();
+      return true;
+    case UiControl::GuideNav:
+      m_guideTab = (m_guideTab + c.prop + 5) % 5;
+      m_guideScroll = 0;
+      markEditDirty();
+      return true;
+    case UiControl::GuideClose:
+      m_guideOpen = false;
+      markEditDirty();
+      return true;
+    case UiControl::GuideOpenHelp:
+      m_guideOpen = false;
+      m_helpOpen = true;
       markEditDirty();
       return true;
     case UiControl::Done: setEditMode(false); return true;
@@ -3540,6 +3573,12 @@ bool App::uiScroll(double x, double y, int step) {
     }
     return true;
   }
+  if (c.value == "guide" || c.type == UiControl::GuideTab || c.type == UiControl::GuideNav ||
+      c.type == UiControl::GuideClose || c.type == UiControl::GuideOpenHelp) {
+    m_guideScroll = std::max(0.0F, m_guideScroll + step * 44.0F);
+    markEditDirty();
+    return true;
+  }
   if (c.value == "saves" || isSaveControl(c.type)) {
     const int before = m_saveScroll;
     m_saveScroll = std::clamp(m_saveScroll + step, 0, std::max(0, static_cast<int>(m_saves.size()) - m_saveRows));
@@ -3611,6 +3650,10 @@ void icon(Canvas& c, const std::string& name, float cx, float cy, Color col) {
       c.segment(cx + ca * 4.8F, cy + sa * 4.8F, cx + ca * 7.7F, cy + sa * 7.7F, 3.0F, col, false);
     }
     c.circle(cx, cy, 5.6F, Color{0, 0, 0, 0}, 2.3F, col);
+  } else if (name == "info") {
+    c.circle(cx, cy, 6.8F, Color{0, 0, 0, 0}, 1.6F, col);
+    c.circle(cx, cy - 3.0F, 1.15F, col);
+    c.segment(cx, cy - 0.5F, cx, cy + 3.9F, 1.75F, col);
   } else if (name == "check") {
     c.segment(cx - 6, cy, cx - 2, cy + 4.5F, 2.2F, col);
     c.segment(cx - 2, cy + 4.5F, cx + 6.5F, cy - 5, 2.2F, col);
@@ -4081,6 +4124,9 @@ void App::drawUi(EditSurface& e) {
           break;
         }
         [[fallthrough]];
+      case UiControl::Guide:
+        if (c.value == "help-guide") break;  // drawn inside the shortcuts card
+        [[fallthrough]];
       case UiControl::Help:
       case UiControl::Walls:
       case UiControl::Layers:
@@ -4089,6 +4135,7 @@ void App::drawUi(EditSurface& e) {
                         : c.type == UiControl::Magnet ? m_snapOn
                         : c.type == UiControl::Grid ? m_gridOn
                         : c.type == UiControl::CleanView ? m_cleanPreview
+                        : c.type == UiControl::Guide ? m_guideOpen
                         : c.type == UiControl::Help ? m_helpOpen
                         : c.type == UiControl::Saves ? m_savesOpen
                         : c.type == UiControl::Layers ? m_layersOpen
@@ -4100,12 +4147,17 @@ void App::drawUi(EditSurface& e) {
              c.type == UiControl::Magnet ? "magnet"
              : c.type == UiControl::Grid ? "grid"
              : c.type == UiControl::CleanView ? "eye"
+             : c.type == UiControl::Guide ? "info"
              : c.type == UiControl::Help ? "help"
              : c.type == UiControl::Saves ? "scene"
              : c.type == UiControl::Walls ? "image"
              : c.type == UiControl::Layers ? "layers"
                                           : "brush",
              cx, cy, off ? withAlphaC(ink, 0.3F) : on ? accent : ink);
+        if (c.type == UiControl::Guide && !m_guideOpen && m_guideSeenVersion != US_VERSION) {
+          cv.circle(cx + 8.5F, cy - 8.5F, 4.2F, Color{0.05F, 0.05F, 0.07F, 0.95F});
+          cv.circle(cx + 8.5F, cy - 8.5F, 2.8F, accent);
+        }
         break;
       }
       case UiControl::Done: {
@@ -5182,6 +5234,9 @@ void App::drawUi(EditSurface& e) {
     }
   }
 
+  // ── graphical guide panel (drawn before scrollbars so its thumb sits on top) ──
+  drawGuide(cv, e, plate, raised, line, ink, dim, accent, onAccent, es);
+
   // ── scroll bars: a faint track, the thumb brighter and wider under the pointer ──
   for (const UiControl& c : m_ui) {
     if (c.type != UiControl::ScrollBar) continue;
@@ -5297,6 +5352,15 @@ void App::drawUi(EditSurface& e) {
     cv.text(es ? "Idioma" : "Language", strong, c.r.x + 20, ly + 6, ink);
   }
   for (const UiControl& c : m_ui) {
+    if (c.type != UiControl::Guide || c.value != "help-guide") continue;
+    const bool hot = hovered(c);
+    cv.roundRect(c.r.x, c.r.y, c.r.w, c.r.h, 13, hot ? withAlphaC(accent, 0.26F) : withAlphaC(accent, 0.14F), 1, withAlphaC(accent, 0.45F));
+    icon(cv, "info", c.r.x + 16, c.r.y + c.r.h / 2, accent);
+    const std::string gt = es ? "Abrir guía" : "Open guide";
+    auto [tw, th] = measure(gt, label);
+    cv.text(gt, label, c.r.x + 28 + (c.r.w - 34 - tw) / 2, c.r.y + c.r.h / 2 - th / 2, ink);
+  }
+  for (const UiControl& c : m_ui) {
     if (c.type != UiControl::Perf) continue;
     const bool on = c.value == m_config.performance;
     static const std::map<std::string, std::pair<const char*, const char*>> kNames = {
@@ -5322,7 +5386,9 @@ void App::drawUi(EditSurface& e) {
     const bool grip = tipCtl->type == UiControl::PanelGrab;
     const std::string t = grip ? (es ? "Arrastra para mover · a un lado: vertical · doble clic: automática"
                                      : "Drag to move · to a side: upright · double-click: automatic")
-                               : tipFor(tipCtl->type, es);
+                               : (tipCtl->type == UiControl::Guide && m_guideSeenVersion != US_VERSION
+                                      ? (es ? "Guía · novedades sin leer" : "Guide · new features")
+                                      : tipFor(tipCtl->type, es));
     auto [tw, th] = measure(t, label);
     float tx = std::clamp(tipCtl->r.x + tipCtl->r.w / 2 - tw / 2 - 10, 8.0F, std::max(8.0F, W - tw - 28));
     const bool inPanel = isSaveControl(tipCtl->type) || isLayerControl(tipCtl->type) || tipCtl->type == UiControl::Collapse || tipCtl->type == UiControl::PaintZoomIn ||
@@ -5334,7 +5400,7 @@ void App::drawUi(EditSurface& e) {
       tx = m_barSide < 0 ? m_barRect.x + m_barRect.w + 10 : m_barRect.x - tw - 30;
       ty = tipCtl->r.y + tipCtl->r.h / 2 - th / 2 - 6;
     }
-    if (inPanel || (!m_galleryOpen && !m_helpOpen && !m_savesOpen)) {
+    if (inPanel || (!m_galleryOpen && !m_helpOpen && !m_guideOpen && !m_savesOpen)) {
       cv.roundRect(tx, ty, tw + 20, th + 12, 8, Color{0.02F, 0.02F, 0.025F, 0.94F});
       cv.text(t, label, tx + 10, ty + 6, ink);
     }

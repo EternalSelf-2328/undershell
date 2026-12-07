@@ -1629,6 +1629,7 @@ void App::setEditMode(bool on) {
   m_repeatKey = 0;
   m_galleryOpen = false;
   m_helpOpen = false;
+  m_guideOpen = false;
   m_savesOpen = false;
   if (m_addPicker == "shape") m_addPicker.clear();
   m_sceneDraft.reset();
@@ -2242,12 +2243,20 @@ std::string App::handleCommand(const std::string& cmd) {
     applyPickedColor(true);
     return "picked " + toHex(c);
   }
-  if (cmd == "card help" || cmd == "card saves" || cmd == "card scenes" || cmd == "card paint" || cmd == "card layers") {  // the editor's cards, from a script
+  if (cmd == "card help" || cmd == "card guide" || cmd.starts_with("card guide ") || cmd == "card saves" || cmd == "card scenes" || cmd == "card paint" || cmd == "card layers") {  // the editor's cards, from a script
     // ("saves" alone is the saved-layout list the bar plugin reads)
     if (!m_edit) setEditMode(true);
     const std::string card = cmd.substr(5);
-    if (card == "help") m_helpOpen = !m_helpOpen;
-    else if (card == "saves" || card == "scenes") {
+    if (card == "help") {
+      m_helpOpen = !m_helpOpen;
+      if (m_helpOpen) m_guideOpen = false;
+    } else if (card == "guide" || card.starts_with("guide ")) {
+      int tab = -1;
+      if (card.size() > 6 && card[6] >= '0' && card[6] <= '4') tab = card[6] - '0';
+      if (tab >= 0) openGuide(tab);
+      else if (m_guideOpen) m_guideOpen = false;
+      else openGuide();
+    } else if (card == "saves" || card == "scenes") {
       const int tab = card == "saves" ? 2 : 0;
       if (m_savesOpen && m_sceneTab == tab) {
         m_savesOpen = false;

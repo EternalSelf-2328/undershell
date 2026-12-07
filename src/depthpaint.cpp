@@ -193,7 +193,7 @@ void App::setPaintMode(bool on) {
   m_panning = false;
   m_zoom = 1;
   m_confirmClear = false;
-  m_galleryOpen = m_helpOpen = m_savesOpen = false;
+  m_galleryOpen = m_helpOpen = m_guideOpen = m_savesOpen = false;
   m_drag = Drag::None;
   m_guidesV.clear();
   m_guidesH.clear();
