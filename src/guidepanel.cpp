@@ -387,13 +387,19 @@ void drawArt(Canvas& cv, const std::string& art, const Rect& r, Color accent, Co
     cv.segment(cx, cy, cx + 7.5F, cy + 2.5F, 1.6F, strong);
     cv.circle(cx, cy, 2.0F, strong);
   } else if (art == "depth_brush") {
-    // Clock circle partially behind a depth silhouette + brush stroke
-    cv.circle(cx - 10, cy - 2, 16, Color{0, 0, 0, 0}, 2.0F, strong);
-    cv.segment(cx - 10, cy - 2, cx - 10, cy - 11, 1.8F, ink);
-    cv.segment(cx - 10, cy - 2, cx - 3, cy + 2, 1.6F, ink);
-    cv.circle(cx + 12, cy + 12, 18, Color{0.07F, 0.08F, 0.11F, 0.95F}, 1.4F, withA(accent, 0.65F));
-    cv.segment(cx + 22, cy - 12, cx + 8, cy + 2, 2.2F, ink);
-    cv.circle(cx + 7, cy + 3, 2.6F, strong);
+    // Framed mini-scene: a glowing clock dial tucked neatly behind foreground hills (stays 100% inside the banner)
+    const float fx = r.x + 18, fy = r.y + 6, fw = r.w - 36, fh = r.h - 12;
+    cv.roundRect(fx, fy, fw, fh, 6, Color{0.03F, 0.04F, 0.06F, 0.62F}, 1, withA(ink, 0.16F));
+    // Glowing clock sitting in the sky behind the hills
+    const float kx = cx - 6, ky = fy + fh * 0.48F;
+    cv.circle(kx, ky, 13.0F, withA(accent, 0.14F), 1.8F, strong);
+    cv.segment(kx, ky, kx, ky - 7.0F, 1.6F, ink);
+    cv.segment(kx, ky, kx + 5.5F, ky + 2.0F, 1.5F, ink);
+    // Foreground depth hills overlapping the lower half of the clock (strictly inside fx..fx+fw, fy..fy+fh)
+    cv.triangle(fx + 2, fy + fh - 1, fx + fw * 0.36F, fy + fh * 0.36F, fx + fw * 0.72F, fy + fh - 1, Color{0.07F, 0.08F, 0.11F, 0.96F});
+    cv.triangle(fx + fw * 0.44F, fy + fh - 1, fx + fw * 0.78F, fy + fh * 0.44F, fx + fw - 2, fy + fh - 1, Color{0.09F, 0.10F, 0.14F, 0.98F});
+    // Subtle glowing ridge edge to hint at the depth mask contour
+    cv.segment(fx + fw * 0.36F, fy + fh * 0.36F, fx + fw * 0.52F, fy + fh * 0.66F, 1.2F, withA(accent, 0.55F));
   } else if (art == "scenes") {
     // Three miniature desktop scenes connected
     for (int i = -1; i <= 1; ++i) {

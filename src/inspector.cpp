@@ -1895,7 +1895,7 @@ void App::layoutUi(const EditSurface& e) {
 
   // ── inspector of the selected widget ──
   Widget* w = m_selected;
-  if (!m_savesOpen && w && w->output == e.output && w->impl && !multiSelected()) {  // several picked: the Layers panel
+  if (!m_savesOpen && !m_guideOpen && w && w->output == e.output && w->impl && !multiSelected()) {  // several picked: the Layers panel
     m_inspSchema = inspectorSchema(*w, m_elExpanded);
     if (m_sceneAnimationInspector) {
       std::erase_if(m_inspSchema, [](const PropSpec& p) { return !p.key.starts_with("scene_") && p.key != "_sec6"; });
@@ -5245,6 +5245,7 @@ void App::drawUi(EditSurface& e) {
   // ── scroll bars: a faint track, the thumb brighter and wider under the pointer ──
   for (const UiControl& c : m_ui) {
     if (c.type != UiControl::ScrollBar) continue;
+    if (m_guideOpen && c.value != "guide") continue;
     auto it = m_scrollInfo.find(c.value);
     if (it == m_scrollInfo.end()) continue;
     const ScrollInfo& s = it->second;
@@ -5257,6 +5258,7 @@ void App::drawUi(EditSurface& e) {
   }
   for (const UiControl& c : m_ui) {
     if (c.type != UiControl::PanelResize) continue;
+    if (m_guideOpen) continue;
     const bool hot = hovered(c) || (m_drag == Drag::PanelResize && m_panelResizeName == c.value && m_panelResizeEdge == c.prop);
     if (c.prop == 1 && hot) {
       cv.roundRect(c.r.x + c.r.w - 4, c.r.y + 4, 2.5F, std::max(0.0F, c.r.h - 8), 1.25F, withAlphaC(accent, 0.75F));
@@ -5276,6 +5278,7 @@ void App::drawUi(EditSurface& e) {
   // ── fold buttons: a chevron up folds the panel to its title, down unfolds it ──
   for (const UiControl& c : m_ui) {
     if (c.type != UiControl::Collapse) continue;
+    if (m_guideOpen) continue;
     const bool folded = m_collapsed.count(c.value) > 0, hot = hovered(c);
     cv.roundRect(c.r.x, c.r.y, c.r.w, c.r.h, 8, hot ? withAlphaC(ink, 0.14F) : (folded ? withAlphaC(accent, 0.18F) : raised));
     const float mx = c.r.x + c.r.w / 2, my = c.r.y + c.r.h / 2;
@@ -5287,6 +5290,7 @@ void App::drawUi(EditSurface& e) {
   // ── grip dots on movable panels ──
   for (const UiControl& c : m_ui) {
     if (c.type != UiControl::PanelGrab) continue;
+    if (m_guideOpen && c.value != "toolbar") continue;
     const bool hot = hovered(c) || (m_drag == Drag::Panel && m_panelDrag == c.value);
     if (c.value == "toolbar") {  // the bar's own grip: dots along its start
       const bool column = c.r.w > c.r.h;
