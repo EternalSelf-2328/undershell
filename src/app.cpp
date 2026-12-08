@@ -634,7 +634,7 @@ void App::noctaliaChanged() {
 // the widgets are kept bottom-to-top by (layer, depth): a widget nearer the
 // viewer is drawn over a farther one where they overlap. Recreating surfaces
 // is only done when that order changes.
-void App::restack() {
+void App::restack(bool force) {
   auto depthOf = [&](const Widget& w) {
     if (!w.cfg.depth || depthLocked()) return 2.0;  // not behind the scenery at all: in front of every plane
     return w.cfg.depthLevel > 0 ? w.cfg.depthLevel / 100.0 : depthThreshold();
@@ -645,17 +645,20 @@ void App::restack() {
   });
   std::vector<const Widget*> want;
   for (auto& w : m_widgets)
-    if (w->surface) want.push_back(w.get());
-  if (want == m_mapped) return;
+    if (w->surface && !w->saver) want.push_back(w.get());
+  if (want.empty() || (!force && want == m_mapped)) return;
   // the surfaces below the first one out of place keep theirs; the rest are
-  // made again in order, each mapped over the one before
+  // made again in order, each mapped over the one before. When forced (e.g.
+  // after another bottom-layer client such as a video wallpaper remaps), all
+  // surfaces are recreated so undershell stays above it.
   size_t keep = 0;
-  while (keep < want.size() && keep < m_mapped.size() && want[keep] == m_mapped[keep]) ++keep;
+  if (!force)
+    while (keep < want.size() && keep < m_mapped.size() && want[keep] == m_mapped[keep]) ++keep;
   std::vector<Widget*> again;
   for (size_t i = keep; i < want.size(); ++i) again.push_back(const_cast<Widget*>(want[i]));
   for (Widget* w : again) destroySurface(*w);
   for (Widget* w : again) createSurface(*w);
-  US_DEBUG("restacked widgets ({} of {} surfaces made again)", again.size(), want.size());
+  US_DEBUG("restacked widgets ({} of {} surfaces made again{})", again.size(), want.size(), force ? ", forced" : "");
 }
 
 // undershell's own model gives the depth (once fetched), unless
@@ -2326,8 +2329,12 @@ std::string App::handleCommand(const std::string& cmd) {
     return "bye";
   }
   if (cmd == "saves") return savesJson();
+  if (cmd == "raise") {
+    if (m_layerShell && !m_edit) restack(true);
+    return "raised";
+  }
   if (cmd == "wallpaper-check") {  // skwd's hooks call this after each change
-    checkWallpaperKind();
+    checkWallpaperKind(true);
     return "checking";
   }
   if (cmd == "save" || cmd.rfind("save ", 0) == 0) {
@@ -2695,7 +2702,7 @@ int App::run() {
     if (m_skwdHere) {
       const bool was = m_skwd.fd() >= 0;
       m_skwd.tick(nowSeconds());
-      if (!was && m_skwd.fd() >= 0) checkWallpaperKind();  // it (re)started: what does it show?
+      if (!was && m_skwd.fd() >= 0) checkWallpaperKind(true);  // it (re)started: what does it show?
     }
     {  // the windows, while a widget walks on them
       bool want = false;
@@ -2729,7 +2736,7 @@ int App::run() {
     wl_display_dispatch_pending(m_display);
 
     if (r > 0 && (fds[1].revents & POLLIN)) m_audio.dispatch();
-    if (r > 0 && (fds[9].revents & (POLLIN | POLLHUP | POLLERR)) && m_skwd.dispatch()) checkWallpaperKind();
+    if (r > 0 && (fds[9].revents & (POLLIN | POLLHUP | POLLERR)) && m_skwd.dispatch()) checkWallpaperKind(true);
     if (r > 0 && (fds[10].revents & (POLLIN | POLLHUP | POLLERR)) && m_windowFeed.dispatch()) {
       if (rulesWantWorkspaces()) m_ruleCheckAt = 0;
       for (auto& w : m_widgets)

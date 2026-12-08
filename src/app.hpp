@@ -214,7 +214,7 @@ private:
   void updateDepth();
   // moving wallpapers (wallkind.hpp): scenes lock depth; videos support
   // reference depth by default and optional dynamic tracks (.usvd)
-  void checkWallpaperKind();
+  void checkWallpaperKind(bool raiseAfter = false);
   void setMotion(bool scene, bool video = false);
   [[nodiscard]] bool depthLocked() const;
   [[nodiscard]] bool hasVideoWallpaper() const { return m_videoWall; }
@@ -294,7 +294,7 @@ private:
   void createSurface(Widget& w);
   void destroySurface(Widget& w);
   void placeLayer(Widget& w);  // layer size + margin from the (turned) box
-  void restack();              // surfaces in stacking order: nearer widgets on top
+  void restack(bool force = false);  // surfaces in stacking order: nearer widgets on top
   void applyInputRegion(Widget& w);
   void render(Widget& w);
   void setEditMode(bool on);
@@ -534,7 +534,7 @@ private:
   bool m_sceneMotion = false;     // a Wallpaper Engine scene is on screen: depth off and locked
   bool m_videoWall = false;       // a video wallpaper is on screen
   std::map<std::string, bool> m_videoPaused;  // output -> paused (from undershell-wall/skwd)
-  bool m_motionCheckBusy = false, m_motionCheckAgain = false;
+  bool m_motionCheckBusy = false, m_motionCheckAgain = false, m_raiseAfterMotionCheck = false;
   std::string m_profileKey, m_profileWall;  // the wallpaper config.toml's layout belongs to
   bool m_edit = false;
   std::vector<std::unique_ptr<EditSurface>> m_editSurfaces;

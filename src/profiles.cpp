@@ -103,7 +103,8 @@ void App::checkProfile() {
 
 // Asks skwd (when it is installed) what each output shows, off the main
 // thread; a video path set by anything else counts too.
-void App::checkWallpaperKind() {
+void App::checkWallpaperKind(bool raiseAfter) {
+  if (raiseAfter) m_raiseAfterMotionCheck = true;
   if (m_motionCheckBusy) {
     m_motionCheckAgain = true;
     return;
@@ -120,6 +121,10 @@ void App::checkWallpaperKind() {
     if (m_noctalia.setPicked({})) noctaliaChanged();  // no program to ask: the shell's word again
     m_videoPaused.clear();
     setMotion(false, videoPath);
+    if (m_raiseAfterMotionCheck) {
+      m_raiseAfterMotionCheck = false;
+      if (m_layerShell && !m_edit) restack(true);
+    }
     return;
   }
   m_motionCheckBusy = true;
@@ -142,6 +147,9 @@ void App::checkWallpaperKind() {
       if (m_motionCheckAgain) {
         m_motionCheckAgain = false;
         checkWallpaperKind();
+      } else if (m_raiseAfterMotionCheck) {
+        m_raiseAfterMotionCheck = false;
+        if (m_layerShell && !m_edit) restack(true);
       }
     };
   });

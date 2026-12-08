@@ -262,6 +262,16 @@ filter, the depth and the per-wallpaper layouts at once, with no hooks. A
 wallpaper named in `[general] wallpaper` still wins over both.
 `undershell msg wallpaper-check` asks again by hand.
 
+**Layer-shell stacking with animated wallpapers:** undershell places widgets on
+Wayland's `bottom` layer, so animated wallpaper daemons (`mpvpaper`, `skwd-wall`,
+`undershell-wall`, `linux-wallpaperengine`, etc.) should be configured to use
+the `background` layer (`--layer background`, or `paper.wallpaperLayer = "background"`
+in `skwd-wall` / `undershell-wall`). If a wallpaper daemon maps on `bottom` after
+undershell starts, it covers the widgets; undershell automatically re-maps its
+surfaces on top when notified via `wall.sock` or `undershell msg wallpaper-check`,
+and `undershell msg raise` re-raises them at any time without restarting the
+service.
+
 ### Fixing the depth by hand
 
 The depth model guesses: an object may come out as a ramp (so a plane cuts
