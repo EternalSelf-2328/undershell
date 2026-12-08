@@ -14,11 +14,242 @@
 namespace undershell {
 namespace {
 
-constexpr int kGuideTabs = 5;
+constexpr int kGuideTabs = 6;
+constexpr int kGuideWidgetCats = 10;
 constexpr float kHeadH = 56.0F;
 constexpr float kFootH = 44.0F;
+constexpr float kChipBarH = 66.0F;
 constexpr float kPad = 18.0F;
 constexpr float kCardGap = 12.0F;
+
+struct GuideSettingItem {
+  const char* nameEn;
+  const char* nameEs;
+  const char* tagEn;
+  const char* tagEs;
+  const char* descEn;
+  const char* descEs;
+};
+
+struct GuideWidgetCat {
+  const char* labelEn;
+  const char* labelEs;
+  const char* introEn;
+  const char* introEs;
+  std::vector<GuideSettingItem> items;
+};
+
+int widgetCategoryFor(const std::string& type) {
+  if (type == "visualizer") return 1;
+  if (type == "clock") return 2;
+  if (type == "now_playing") return 3;
+  if (type == "filter") return 4;
+  if (type == "pet") return 5;
+  if (type == "shape") return 6;
+  if (type == "text" || type == "lyrics") return 7;
+  if (type == "image") return 8;
+  if (type == "calendar" || type == "notes" || type == "weather" || type == "system" || type == "activity" ||
+      type == "scene" || type == "diorama" || type == "instrument")
+    return 9;
+  return 0;
+}
+
+const std::vector<GuideWidgetCat>& guideWidgetCatalog() {
+  static const std::vector<GuideWidgetCat> cats = {
+      {"Common", "Comunes",
+       "Controls shared by almost every widget — depth, stacking, warping, and scene animation.",
+       "Controles presentes en casi todos los widgets: profundidad, capas, deformación y animación de escena.",
+       {
+           {"Depth & Depth plane", "Profundidad y Plano de prof.", "0 – 100", "0 – 100",
+            "Turns on foreground masking so the widget tucks behind subjects in your photo or video. At 0 (Auto) it uses the default threshold; raise it to push the widget further forward, lower it to tuck it deeper behind objects.",
+            "Activa el recorte para ocultar el widget detrás de personas u objetos del fondo (foto o video). En 0 (Auto) usa el plano sugerido; súbelo para traer el widget más al frente o bájalo para meterlo más atrás."},
+           {"Layer", "Capa", "-999 – 999", "-999 – 999",
+            "Sets stacking order between widgets: higher numbers draw on top. Negative layers sit behind normal widgets (useful for backgrounds or shapes).",
+            "Define qué widget queda encima de otro: los números más altos se dibujan arriba. Los valores negativos van detrás (ideal para fondos, marcos o formas)."},
+           {"Colours from", "Colores de", "Theme / Cover", "Tema / Portada",
+            "Theme follows your Noctalia wallpaper palette automatically. Cover extracts colors from the currently playing song's album art.",
+            "Tema sigue automáticamente la paleta de Noctalia según tu fondo. Portada toma los colores de la carátula de la canción que está sonando."},
+           {"Warp (Tilt / Pin / Mesh)", "Deformación (Inclinación / Malla)", "Perspective", "Perspectiva",
+            "Tilts the widget in 3D, pins its 4 corners freely to match walls or desks in your wallpaper, or bends it smoothly with a 3×3–5×5 grid mesh.",
+            "Inclina el widget en perspectiva, fija sus 4 esquinas para calzarlo en paredes o mesas del fondo, o dóblalo suavemente con una malla de 3×3 a 5×5."},
+           {"Animate layer (Scenes)", "Animar capa (Escenas)", "Loop / Night", "Ciclo / Noche",
+            "Inside Scenes, you can animate a widget continuously (Loop) or by time of day (Night: start/end hour + fade minutes), changing position (X/Y %), brightness, and opacity. Preview % lets you scrub the effect live.",
+            "En Escenas puedes animar un widget en bucle (Ciclo) o según la hora (Noche: inicio, fin y minutos de fundido), moviendo X/Y %, brillo y opacidad. Vista previa % te permite probar el recorrido en vivo."},
+           {"Opacity & Rotation °", "Opacidad y Rotación °", "0.05 – 1", "0,05 – 1",
+            "Controls overall transparency and exact angle (-180° to 180°). You can also rotate visually with the top knob (hold Shift for fine steps).",
+            "Ajusta la transparencia general y el ángulo exacto (-180° a 180°). También puedes girar con el asa superior del widget (mantén Shift para pasos finos)."},
+       }},
+      {"Visualizer", "Visualizador",
+       "32+ audio-reactive styles powered by PipeWire. Only options used by the active style appear in the inspector.",
+       "Más de 32 estilos reactivos al audio por PipeWire. El inspector solo muestra las filas que afectan al estilo activo.",
+       {
+           {"Look & Bands", "Estilo y Bandas", "16 – 128", "16 – 128",
+            "Switches between bars, waves, halos, vortex, fire, pixels, globe, and more. Bands sets how many frequency slices are drawn (more bands = finer detail).",
+            "Cambia entre barras, ondas, halos, vórtice, fuego, píxeles, globo y más. Bandas define cuántas columnas de frecuencia se dibujan (más bandas = más detalle)."},
+           {"Gain & Smoothing", "Ganancia y Suavizado", "Audio", "Audio",
+            "Gain amplifies quiet audio or tames loud mixes (0.2–3×). Smoothing slows down movement so bars glide smoothly instead of jumping abruptly.",
+            "Ganancia amplifica música suave o contiene mezclas muy fuertes (0,2–3×). Suavizado frena las caídas para que el movimiento sea fluido en vez de brusco."},
+           {"Grow / Orientation", "Crecer / Orientación", "Direction", "Dirección",
+            "Chooses which edge bars grow from (up, down, center, left, right). In Split it toggles Horizontal vs. Vertical; in Curtain it picks the anchor edge.",
+            "Elige desde qué borde crecen las barras (arriba, abajo, centro, izquierda, derecha). En Dividido alterna Horizontal/Vertical; en Cortina elige el borde."},
+           {"Peak caps & Mirror", "Picos y Espejo", "Visual", "Visual",
+            "Peak caps adds floating indicator dots that linger at the highest recent beat. Mirror duplicates frequencies symmetrically from the center outward.",
+            "Picos agrega marcas flotantes que retienen el máximo reciente de cada banda. Espejo refleja las frecuencias simétricamente desde el centro."},
+           {"Idle wave, Spin & FPS", "Onda en reposo, Giro y FPS", "15 – 144", "15 – 144",
+            "Idle wave keeps a gentle ambient motion when no music plays. Spin rotates circular looks (°/s). Lowering FPS (e.g. 30) saves battery on integrated GPUs.",
+            "Onda en reposo mantiene un vaivén suave sin música. Giro rota estilos circulares (°/s). Bajar los FPS (por ejemplo a 30) ahorra batería en GPU integrada."},
+       }},
+      {"Clock", "Reloj",
+       "Classic, editable-element, and 8 cultural faces with customizable ornamental frames.",
+       "Caras clásicas, caras con elementos editables y 8 relojes culturales con marcos ornamentales.",
+       {
+           {"Face & Elements", "Estilo y Elementos", "21 faces", "21 caras",
+            "Pick from 21 faces (digital, analog, flip, metal, stacked, plus 8 cultural scripts). Editable faces (goodnight, column, flip, metal, stacked) add an Elements section to reorder, hide, or change fonts per piece.",
+            "Elige entre 21 caras (digital, analógico, flip, metal, apilado y 8 escrituras culturales). Las caras editables muestran una sección Elementos para reordenar, ocultar o cambiar la fuente de cada parte."},
+           {"Ornament & Layout", "Adorno y Ubicación", "Frame", "Marco",
+            "Adds decorative cultural frames around any clock. Layout controls where it sits: full frame, corners only, top & bottom, top, or bottom.",
+            "Añade marcos decorativos culturales a cualquier reloj. Ubicación decide dónde va: marco completo, solo esquinas, arriba y abajo, arriba o abajo."},
+           {"Detail, Size, Thickness & Colour", "Detalle, Tamaño, Grosor y Color", "0.5 – 2.5×", "0,5 – 2,5×",
+            "Detail switches between minimal, balanced, and ornate motifs. Size and Thickness scale the ornament independently; Colour can follow Auto, Accent, Ink, or any custom hue.",
+            "Detalle cambia entre mínimo, equilibrado y ornamentado. Tamaño y Grosor escalan el adorno por separado; Color puede seguir Auto, Acento, Tinta o un tono propio."},
+           {"Line spacing ×", "Espaciado ×", "0.3 – 3.0", "0,3 – 3,0",
+            "Adjusts vertical distance between stacked hours, minutes, and date lines — handy for compact or tall layouts.",
+            "Ajusta la separación vertical entre horas, minutos y fecha cuando están apilados; muy útil para diseños compactos o altos."},
+           {"Accent, Ink & Weather (metal)", "Acento, Tinta y Clima (metal)", "Style", "Estilo",
+            "Accent colors highlights (seconds, colons, rings) using theme roles or a custom color. Ink sets main digits. The Metal face can also display live temperature.",
+            "Acento tiñe detalles destacados (segundos, dos puntos, anillos) desde el tema o color propio. Tinta define los dígitos principales. La cara Metal puede incluir temperatura."},
+       }},
+      {"Music", "Música",
+       "Now Playing card synced via MPRIS, with synced lyrics, custom cover shapes, and smooth 60 fps text scroll.",
+       "Tarjeta de reproducción sincronizada por MPRIS, con letras, formas de portada y desplazamiento fluido a 60 fps.",
+       {
+           {"Layout & Plate", "Disposición y Fondo", "8 layouts", "8 diseños",
+            "Choose between sheet, vinyl, tile, poster, strip, portrait, cyber, or text-only. Plate sets the card backing: blurred album cover, translucent glass, or completely transparent (none).",
+            "Elige entre ficha, vinilo, mosaico, póster, tira, retrato, cyber o solo texto. Fondo cambia la placa trasera: portada difuminada, cristal translúcido o sin fondo."},
+           {"Overflow & Scroll speed", "Desborde y Vel. recorrido", "60 fps", "60 fps",
+            "Decides how long titles behave: fit (shrinks), clip (cuts), marquee (continuous loop), bounce (back and forth), slide, or wave. Scroll speed adjusts how fast it glides.",
+            "Define qué pasa con títulos largos: ajustar (encoge), recortar, marquesina (bucle continuo), rebote (ida y vuelta), deslizar u onda. Vel. recorrido regula la rapidez."},
+           {"Cover shape & Own cover", "Forma de portada y Portada propia", "20 shapes", "20 formas",
+            "Masks the album art into Material shapes (circle, flower, cookie, burst, pill) or Cycle (morphs between shapes). Own cover lets you pick a local image/GIF always or only when a track lacks art.",
+            "Recorta la carátula en formas Material (círculo, flor, galleta, estallido, píldora) o Ciclo (cambia de forma). Portada propia permite usar una imagen o GIF local siempre o solo si falta carátula."},
+           {"Lyrics & Lyrics style", "Letra y Estilo de letra", "Plain / Focus", "Simple / Enfoque",
+            "Shows synced lyrics right inside the card. Focus enlarges and highlights the active line while softening surrounding lines.",
+            "Muestra letras sincronizadas dentro de la tarjeta. Enfoque agranda y resalta la línea actual mientras atenúa las anteriores y siguientes."},
+           {"Seek rail, Transport & Accent", "Barra de avance, Controles y Acento", "Interactive", "Interactivo",
+            "Toggle clickable play/pause/next buttons and pick the seek rail look (wave, line, dots, bars, ring). Accent chooses whether colors come from the album cover or your Noctalia theme.",
+            "Activa botones clicables de reproducción y elige el estilo de la barra (onda, línea, puntos, barras, anillo). Acento decide si los colores salen de la portada o del tema."},
+       }},
+      {"Wallpaper & FX", "Fondo y fx",
+       "Color grading, animated shaders, real weather effects, and particle overlays for images and videos.",
+       "Ajustes de color, shaders animados, clima real y capas de partículas sobre fondos de imagen o video.",
+       {
+           {"Style & Colour grading", "Estilo y ajuste de color", "10 presets", "10 estilos",
+            "Pick a preset (warm, cool, noir, vintage, dream, night, vivid, faded, duotone) or fine-tune Brightness, Contrast, Saturation, Hue, Warmth, and Tint manually.",
+            "Elige un estilo base (cálido, frío, noir, vintage, sueño, noche, vivo, lavado, duotono) o ajusta a mano Brillo, Contraste, Saturación, Tono, Calidez y Teñido."},
+           {"Two-tone (Shadows / Lights)", "Duotono (Sombras / Luces)", "Color map", "Mapa de color",
+            "Replaces dark tones with the Shadows color and bright areas with the Lights color for a stylized poster or editorial look.",
+            "Sustituye los tonos oscuros por el color de Sombras y las zonas claras por el color de Luces para lograr un aspecto de póster o revista."},
+           {"Vignette, Blur, Grain, Posterize & Pixelate", "Viñeta, Desenfoque, Grano, Posterizar y Pixelar", "Look", "Textura",
+            "Vignette darkens edges; Blur softens the whole backdrop; Grain adds film texture; Posterize reduces color steps; Pixelate creates retro mosaic blocks.",
+            "Viñeta oscurece los bordes; Desenfoque suaviza el fondo; Grano añade textura de película; Posterizar reduce niveles de color; Pixelar crea bloques retro."},
+           {"Background only (Depth)", "Solo el fondo (Profundidad)", "Mask", "Máscara",
+            "Applies the filter and effects only behind the depth plane, leaving foreground subjects untouched and crisp.",
+            "Aplica el filtro y los efectos únicamente detrás del plano de profundidad, manteniendo nítido y sin cambios al sujeto en primer plano."},
+           {"Real weather & + Add effect / particles", "Clima real y + Añadir efecto / partículas", "Layers", "Capas",
+            "Real weather matches rain/snow/fog to a city you type. Use + Add effect for ripples, reflection, or light shaders, and + Add particles (or Extra particle layer) for leaves, feathers, stars, or confetti.",
+            "Clima real activa lluvia, nieve o niebla según la ciudad que escribas. Usa + Añadir efecto para reflejo, ondas o luz, y + Añadir partículas (o capa extra) para hojas, plumas, estrellas o confeti."},
+       }},
+      {"Pet", "Mascota",
+       "36 desktop companions in chibi or side-view pixel art that react to music, windows, battery, and notifications.",
+       "36 compañeros de escritorio en estilo chibi o pixel de perfil que reaccionan a música, ventanas, batería y avisos.",
+       {
+           {"Companion & Art", "Compañero y Dibujo", "36 species", "36 especies",
+            "Choose from 36 creatures and switch between painted Chibi sprites or side-view Pixel art anytime without losing your settings.",
+            "Elige entre 36 especies y cambia en cualquier momento entre sprites pintados Chibi o Pixel art de perfil sin perder tus ajustes."},
+           {"Colours from & Variant", "Colores de y Variante", "4 modes", "4 modos",
+            "Use the species' own color variants, follow your Noctalia theme, match the wallpaper, or customize Body, Belly, Markings, Eyes, and Details individually.",
+            "Usa las variantes propias de la especie, sigue tu tema de Noctalia, toma colores del fondo o personaliza Cuerpo, Panza, Marcas, Ojos y Detalles por separado."},
+           {"Speed, Liveliness & Habits", "Velocidad, Vivacidad y Hábitos", "Behavior", "Conducta",
+            "Speed controls walking pace; Liveliness sets how often it performs actions. Toggle Climbs windows, Dances (to music), Sleeps, and Pat and carry (click/drag on desktop).",
+            "Velocidad regula el paso; Vivacidad decide qué tan seguido actúa. Activa o apaga Sube a ventanas, Baila (con música), Duerme y Acariciar y cargar con el mouse."},
+           {"Notifications & Ignore apps", "Notificaciones e Ignorar apps", "D-Bus", "D-Bus",
+            "Controls how much of incoming desktop notifications the pet shows in its speech bubble (Ignore, React only, App, App + title, or Full). Ignore apps filters noisy apps; Bubble s sets duration.",
+            "Elige cuánto muestra en su globo cuando llega una notificación (No avisar, Solo reaccionar, App, App y título o Todo). Ignorar apps filtra apps ruidosas y Globo s fija cuánto dura."},
+           {"Rain shelter ID & Reminders", "ID del refugio y Recordatorios", "Care", "Avisos",
+            "Enter another widget's ID in Rain shelter ID so the pet hides under it during rain effects. Toggle Greets you back, Low battery, On the hour, and Break every (min).",
+            "Escribe el ID de otro widget en ID del refugio para que la mascota se resguarde bajo él cuando llueve. Activa Saluda al volver, Batería baja, Hora en punto y Pausa cada (min)."},
+       }},
+      {"Shape", "Forma",
+       "39 geometric and Material shapes — great for badges, frames, dividers, or cloning clean wallpaper patches.",
+       "39 formas geométricas y Material: ideales para placas, marcos, separadores o clonar parches del fondo.",
+       {
+           {"Shape, Sides & Sharpness", "Forma, Lados / puntas y Agudeza", "39 shapes", "39 formas",
+            "Pick rectangles, pills, stars, polygons, bursts, or blobs. Sides controls polygon/star points (3–16); Sharpness adjusts how pointy star tips are.",
+            "Elige rectángulos, píldoras, estrellas, polígonos, estallidos o manchas. Lados controla las puntas (3–16) y Agudeza define qué tan afiladas son las estrellas."},
+           {"Rounding, Thickness & Arc °", "Redondeo, Grosor y Arco °", "Geometry", "Geometría",
+            "Rounding softens corners (0–1). For rings and arcs, Thickness sets band width and Arc ° trims the circle from 10° to 360°.",
+            "Redondeo suaviza las esquinas (0–1). En anillos y arcos, Grosor ajusta el ancho de la banda y Arco ° recorta el círculo entre 10° y 360°."},
+           {"Fill → Wallpaper clone", "Relleno → Clonar fondo", "Soft edge", "Borde suave",
+            "Samples a clean area of your static wallpaper and blends it with Soft edge (px) — perfect for covering text or logos already printed on a wallpaper.",
+            "Copia una zona limpia de tu fondo fijo y la difumina con Borde suave (px): ideal para tapar textos o logotipos que venían en la imagen del fondo."},
+           {"Outline, Glow, Shadow & Music", "Borde, Brillo, Sombra y Música", "Effects", "Efectos",
+            "Add crisp outlines (px), soft glow, or drop shadow. With the music makes the shape pulse or glow to the beat; Spin rotates it continuously.",
+            "Añade borde en píxeles, brillo suave o sombra. Con la música hace que la forma lata o brille al ritmo; Giro °/s la rota de forma continua."},
+       }},
+      {"Text & Lyrics", "Texto y letras",
+       "Styled desktop typography, live local JSON data bindings, and standalone synced karaoke lyrics.",
+       "Tipografía estilizada en el escritorio, lectura de archivos JSON locales y widget independiente de letras.",
+       {
+           {"Text & JSON field (Local data)", "Texto y Campo JSON (Datos locales)", "Live file", "Archivo vivo",
+            "Type static text directly, or pick a local .txt/.json file in the inspector and enter a JSON field (e.g. stats.count) so the widget updates automatically when the file changes.",
+            "Escribe texto fijo o elige un archivo local .txt/.json en el inspector e indica un Campo JSON (ej. stats.count) para que el widget se actualice solo al cambiar el archivo."},
+           {"Style, Fill & 3D depth", "Estilo, Relleno y Relieve 3D", "10 styles", "10 estilos",
+            "Presets include neon, retro, comic, sticker, chrome, glitch, and rainbow. Fine-tune Outline, Shadow, Glow, and 3D depth + 3D direction ° for extruded lettering.",
+            "Incluye presets como neón, retro, cómic, sticker, cromo, glitch y arcoíris. Ajusta Borde, Sombra, Brillo y Relieve 3D + Dirección 3D ° para letras con volumen."},
+           {"Animation & With the music", "Animación y Con la música", "Motion", "Movimiento",
+            "Animate letters with wave, bounce, typewriter, glitch, flicker, or shake (controlled by Speed). With the music reacts per beat (pulse, individual letters, or glow).",
+            "Anima las letras con onda, rebote, máquina de escribir, glitch, parpadeo o temblor (regulado por Velocidad). Con la música reacciona al ritmo (pulso, letras o brillo)."},
+           {"Lyrics: Layout, Change & Delay s", "Letras: Disposición, Cambio y Retraso s", "±5 s", "±5 s",
+            "In the Lyrics widget, pick multi-line, single line, or karaoke sweep, plus transition style and Without lyrics fallback. Use Delay s (-5 to +5 s) if a song's lyrics run early or late.",
+            "En el widget de Letras elige varias líneas, una línea o karaoke, la transición y qué mostrar Sin letra. Usa Retraso s (-5 a +5 s) si la letra va adelantada o atrasada."},
+       }},
+      {"Image", "Imagen",
+       "Display a single photo, animated GIF, video clip, or an automatic rotating photo folder.",
+       "Muestra una foto fija, un GIF animado, un clip o una carpeta de fotos que rota automáticamente.",
+       {
+           {"Photo folder & Seconds per photo", "Carpeta y Segundos por foto", "2 – 3600 s", "2 – 3600 s",
+            "Pick a single file or a whole folder from the inspector. When a folder is active, Seconds per photo sets how often it advances to the next image.",
+            "Elige un archivo individual o una carpeta completa desde el inspector. Con una carpeta activa, Segundos por foto define cada cuánto cambia a la siguiente imagen."},
+           {"Fit & Cut to", "Ajuste y Recorte", "18 shapes", "18 formas",
+            "Fit keeps the whole image inside, Fill crops to cover the box, Stretch fills exact edges. Cut to masks the photo into Material shapes (circle, flower, cookie, pill, oval).",
+            "Encajar muestra la imagen entera, Llenar recorta para cubrir la caja y Estirar ajusta a los bordes. Recorte enmascara la foto en formas Material (círculo, flor, galleta, píldora…)."},
+           {"Sticker outline, Shadow & Mirror", "Borde de sticker, Sombra y Espejo", "Decor", "Decoración",
+            "Sticker outline px adds a bold die-cut border around transparent PNGs or cut shapes. Mirror flips horizontally.",
+            "Borde de sticker px añade un contorno grueso tipo calcomanía alrededor de PNG transparentes o formas recortadas. Espejo voltea la imagen en horizontal."},
+           {"Speed & With the music", "Velocidad y Con la música", "Animated", "Animado",
+            "Speed scales playback rate of GIFs or videos (0 freezes on the current frame). With the music makes the image bounce or pulse to the beat.",
+            "Velocidad regula el ritmo de reproducción en GIFs o videos (0 lo congela en el cuadro actual). Con la música hace que la imagen rebote o lata con el ritmo."},
+       }},
+      {"Data & Scenes", "Datos y escenas",
+       "Calendar, Notes, Weather, System, Git Activity, Wallpaper Engine scenes, Dioramas, and Audio Instruments.",
+       "Calendario, Notas, Clima, Sistema, Actividad Git, Escenas WE, Dioramas e Instrumentos de audio.",
+       {
+           {"Calendar (.ics, khal, Evolution)", "Calendario (.ics, khal, Evolution)", "Events", "Eventos",
+            "Switch between month, week, day, or agenda (controlled by Days ahead). Connect local .ics paths, khal, or Evolution/GNOME calendars, and toggle week start, weekends, or week numbers.",
+            "Alterna entre mes, semana, día o agenda (con Días a mostrar). Conecta archivos .ics locales, khal o calendarios de Evolution/GNOME, y activa inicio de semana, finde o nº de semana."},
+           {"Notes & Weather", "Notas y Clima", "Daily", "Diario",
+            "Click directly on a Notes widget in the editor to type (Paper, Glass, or transparent plate). In Weather, type your city in Location (Open-Meteo, no tracking) and pick Metric or Imperial.",
+            "Haz clic directo sobre Notas en el editor para escribir (fondo Papel, Cristal o transparente). En Clima escribe tu ciudad en Ubicación (Open-Meteo, sin rastreo) y elige Métrico o Imperial."},
+           {"System & Activity (Git)", "Sistema y Actividad (Git)", "Metrics", "Métricas",
+            "System toggles CPU, RAM, GPU, Temp, Net, Disk (set Disk at mount path), Battery, refresh Every s, and Alert color. Activity scans Git repos in Folders (optionally filtered by Author) over 4–53 weeks.",
+            "Sistema activa CPU, Memoria, GPU, Temp, Red, Disco (ruta en Disco en), Batería, intervalo Cada s y color de Alerta. Actividad lee commits Git en Carpetas (filtrable por Autor) de 4 a 53 semanas."},
+           {"WE Scene, Diorama & Instruments", "Escena WE, Diorama e Instrumentos", "Live", "En vivo",
+            "WE Scene loads a Workshop ID or folder (Video speed, Camera moves). Diorama offers Aquarium, Terrarium, or Rainy room (can sync to Weather at). Instruments renders live stereo Scope, Meters, or Spectrogram.",
+            "Escena WE carga un ID de Workshop o carpeta (Velocidad y Cámara). Diorama ofrece Acuario, Terrario o Cuarto lluvioso (sincronizable con Clima en). Instrumentos muestra Osciloscopio, Medidores o Espectrograma estéreo."},
+       }},
+  };
+  return cats;
+}
 
 Color withA(Color c, float a) { return {c.r, c.g, c.b, a}; }
 
@@ -226,6 +457,7 @@ struct GuideCardItem {
 
 void App::openGuide(int tab) {
   if (tab >= 0 && tab < kGuideTabs) m_guideTab = tab;
+  if (m_selected) m_guideWidget = widgetCategoryFor(m_selected->cfg.type);
   m_guideOpen = true;
   m_guideScroll = 0;
   m_helpOpen = m_galleryOpen = m_savesOpen = m_wallsOpen = false;
@@ -277,7 +509,7 @@ bool App::guideKey(uint32_t key) {
     markEditDirty();
     return true;
   }
-  if (key >= KEY_1 && key <= KEY_5) {
+  if (key >= KEY_1 && key <= KEY_6) {
     m_guideTab = static_cast<int>(key - KEY_1);
     m_guideScroll = 0;
     markEditDirty();
@@ -290,8 +522,8 @@ void App::layoutGuide(float W, float H) {
   if (!m_guideOpen) return;
   const float availW = std::max(320.0F, m_areaRight - m_areaLeft);
   const float availH = std::max(280.0F, m_areaBottom - m_areaTop);
-  const float gw = std::min(780.0F, std::max(320.0F, availW - 16.0F));
-  const float gh = std::min(560.0F, std::max(280.0F, availH - 12.0F));
+  const float gw = std::min(800.0F, std::max(320.0F, availW - 16.0F));
+  const float gh = std::min(575.0F, std::max(280.0F, availH - 12.0F));
   const float gx = std::round(std::clamp(m_areaLeft + (availW - gw) / 2.0F, 8.0F, std::max(8.0F, W - gw - 8.0F)));
   const float gy = std::round(std::clamp(m_areaTop + (availH - gh) / 2.0F, 8.0F, std::max(8.0F, H - gh - 8.0F)));
   const Rect card{gx, gy, gw, gh};
@@ -300,7 +532,7 @@ void App::layoutGuide(float W, float H) {
   const float sideW = gw < 580.0F ? 148.0F : 186.0F;
   // Sidebar navigation tabs
   for (int i = 0; i < kGuideTabs; ++i) {
-    m_ui.push_back({UiControl::GuideTab, {gx + 10, gy + 64 + i * 42.0F, sideW - 20, 36}, i, std::to_string(i)});
+    m_ui.push_back({UiControl::GuideTab, {gx + 10, gy + 64 + i * 40.0F, sideW - 20, 35}, i, std::to_string(i)});
   }
   // Quick jump to Settings & Shortcuts at the bottom of the sidebar
   m_ui.push_back({UiControl::GuideOpenHelp, {gx + 10, gy + gh - 46, sideW - 20, 34}, -1, "open-help"});
@@ -311,12 +543,27 @@ void App::layoutGuide(float W, float H) {
   m_ui.push_back({UiControl::GuideNav, {gx + gw - 188, navY, 82, 26}, -1, "prev"});
   m_ui.push_back({UiControl::GuideNav, {gx + gw - 98, navY, 82, 26}, 1, "next"});
 
+  // Widget category chips inside tab 2 ("Widgets & settings") — sticky above scroll viewport
+  const float extraTop = m_guideTab == 2 ? kChipBarH : 0.0F;
+  if (m_guideTab == 2) {
+    const float rx = gx + sideW + kPad;
+    const float rw = gw - sideW - 2 * kPad - 8;
+    const int cols = 5;
+    const float gap = 6.0F;
+    const float cw = (rw - (cols - 1) * gap) / cols;
+    const float ch = 26.0F;
+    for (int i = 0; i < kGuideWidgetCats; ++i) {
+      const int row = i / cols, col = i % cols;
+      m_ui.push_back({UiControl::GuideWidget, {rx + col * (cw + gap), gy + kHeadH + 8 + row * (ch + 5), cw, ch}, i, std::to_string(i)});
+    }
+  }
+
   // Scrollbar for the right content viewport
-  const float viewH = std::max(100.0F, gh - kHeadH - kFootH);
+  const float viewH = std::max(100.0F, gh - kHeadH - extraTop - kFootH);
   const float maxScroll = std::max(0.0F, m_guideContentH - viewH);
   m_guideScroll = std::clamp(m_guideScroll, 0.0F, maxScroll);
   if (m_guideContentH > viewH + 1.0F) {
-    addScrollBar("guide", {gx + gw - 10, gy + kHeadH + 6, 5, viewH - 12}, m_guideContentH, viewH, m_guideScroll);
+    addScrollBar("guide", {gx + gw - 10, gy + kHeadH + extraTop + 6, 5, viewH - 12}, m_guideContentH, viewH, m_guideScroll);
   }
 }
 
@@ -384,6 +631,9 @@ void App::drawGuide(Canvas& cv, const EditSurface& e, Color plate, Color raised,
       {"compass", "How it works", "Cómo se usa", "Quick workflow & toolbar", "Recorrido rápido y barra",
        "Four steps to build a layout, plus what every toolbar icon does.",
        "Cuatro pasos para armar tu escritorio y qué hace cada botón de la barra."},
+      {"gear", "Widget settings", "Ajustes widgets", "Every widget option explained", "Guía de ajustes por widget",
+       "Pick a category below to see what each inspector setting actually does.",
+       "Elige un widget abajo para entender qué cambia exactamente cada ajuste del inspector."},
       {"palette", "What to create", "Qué crear", "What is possible now", "Qué es posible hacer ahora",
        "Key capabilities you can combine on any monitor and resolution.",
        "Funciones que puedes combinar libremente en cualquier monitor y resolución."},
@@ -394,6 +644,8 @@ void App::drawGuide(Canvas& cv, const EditSurface& e, Color plate, Color raised,
        "Small gestures and shortcuts that make the editor feel effortless.",
        "Gestos y atajos poco obvios que hacen mucho más cómoda la edición."},
   };
+
+  const auto& widgetCats = guideWidgetCatalog();
 
   for (const UiControl& c : m_ui) {
     if (c.type == UiControl::GuideTab) {
@@ -406,6 +658,15 @@ void App::drawGuide(Canvas& cv, const EditSurface& e, Color plate, Color raised,
       const auto& tm = kTabs[std::clamp(c.prop, 0, kGuideTabs - 1)];
       drawGuideIcon(cv, tm.icon, c.r.x + 20, c.r.y + c.r.h / 2, active ? accent : dim);
       cv.text(es ? tm.es : tm.en, tabS, c.r.x + 36, c.r.y + 9, active ? ink : dim);
+    } else if (c.type == UiControl::GuideWidget) {
+      const int idx = std::clamp(c.prop, 0, kGuideWidgetCats - 1);
+      const bool active = idx == m_guideWidget;
+      const bool hot = hovered(c);
+      cv.roundRect(c.r.x, c.r.y, c.r.w, c.r.h, 8, active ? accent : (hot ? withA(ink, 0.12F) : raised),
+                   1, active ? accent : line);
+      const std::string lbl = es ? widgetCats[static_cast<size_t>(idx)].labelEs : widgetCats[static_cast<size_t>(idx)].labelEn;
+      auto [tw, th] = measure(lbl, badgeS);
+      cv.text(lbl, badgeS, c.r.x + (c.r.w - tw) / 2, c.r.y + c.r.h / 2 - th / 2, active ? onAccent : ink);
     } else if (c.type == UiControl::GuideOpenHelp) {
       const bool hot = hovered(c);
       cv.roundRect(c.r.x, c.r.y, c.r.w, c.r.h, 10, hot ? withA(ink, 0.12F) : raised, 1, line);
@@ -446,8 +707,12 @@ void App::drawGuide(Canvas& cv, const EditSurface& e, Color plate, Color raised,
   cv.text(pageStr, badgeS, rx, footY + 15, dim);
 
   // Scrollable content viewport
-  const float viewY = P.y + kHeadH + 1;
-  const float viewH = std::max(80.0F, P.h - kHeadH - kFootH - 2);
+  const float extraTop = m_guideTab == 2 ? kChipBarH : 0.0F;
+  if (m_guideTab == 2) {
+    cv.segment(P.x + sideW + 12, P.y + kHeadH + extraTop, P.x + P.w - 14, P.y + kHeadH + extraTop, 1, line, false);
+  }
+  const float viewY = P.y + kHeadH + extraTop + 1;
+  const float viewH = std::max(80.0F, P.h - kHeadH - extraTop - kFootH - 2);
   cv.clip(P.x + sideW + 1, viewY, P.w - sideW - 2, viewH);
 
   float y = viewY + 14 - m_guideScroll;
@@ -681,7 +946,45 @@ void App::drawGuide(Canvas& cv, const EditSurface& e, Color plate, Color raised,
     }
 
   } else if (m_guideTab == 2) {
-    // ── TAB 2: WHAT YOU CAN CREATE ──
+    // ── TAB 2: INTERACTIVE WIDGET SETTINGS REFERENCE ──
+    const auto& cat = widgetCats[static_cast<size_t>(std::clamp(m_guideWidget, 0, kGuideWidgetCats - 1))];
+    // Intro summary pill for the chosen widget category
+    TextStyle introS = bodyS;
+    introS.maxWidth = std::max(120.0F, rw - 24.0F);
+    const std::string intro = es ? cat.introEs : cat.introEn;
+    const float introH = textHeight(intro, introS);
+    cv.roundRect(rx, y, rw, introH + 18, 10, withA(accent, 0.09F), 1, withA(accent, 0.25F));
+    cv.text(intro, introS, rx + 12, y + 9, ink);
+    y += introH + 28;
+
+    for (const auto& item : cat.items) {
+      const std::string name = es ? item.nameEs : item.nameEn;
+      const std::string tag = es ? item.tagEs : item.tagEn;
+      const std::string desc = es ? item.descEs : item.descEn;
+      auto [tagW, tagH] = measure(tag, monoS);
+      const float pillW = tag.empty() ? 0.0F : (tagW + 16.0F);
+      TextStyle nameS = cardTitleS;
+      nameS.maxWidth = std::max(100.0F, rw - pillW - 36.0F);
+      TextStyle descS = bodyS;
+      descS.maxWidth = std::max(120.0F, rw - 28.0F);
+      const float nh = textHeight(name, nameS);
+      const float dh = textHeight(desc, descS);
+      const float rowH = 12.0F + nh + 6.0F + dh + 12.0F;
+
+      cv.roundRect(rx, y, rw, rowH, 11, raised, 1, line);
+      cv.roundRect(rx + 2, y + 10, 3, rowH - 20, 1.5F, withA(accent, 0.65F));
+      cv.text(name, nameS, rx + 14, y + 11, ink);
+      if (!tag.empty()) {
+        const float tx = rx + rw - pillW - 12;
+        cv.roundRect(tx, y + 10, pillW, 20, 6, withA(accent, 0.16F), 1, withA(accent, 0.42F));
+        cv.text(tag, monoS, tx + 8, y + 20 - tagH / 2, accent);
+      }
+      cv.text(desc, descS, rx + 14, y + 11 + nh + 6, dim);
+      y += rowH + 9;
+    }
+
+  } else if (m_guideTab == 3) {
+    // ── TAB 3: WHAT YOU CAN CREATE ──
     const std::vector<GuideCardItem> caps = {
         {"", "", "Depth behind subjects", "Widgets tras el fondo",
          "Tuck clocks, text, or visualizers behind people and objects in photos or videos, and refine edges with the depth brush.",
@@ -710,8 +1013,8 @@ void App::drawGuide(Canvas& cv, const EditSurface& e, Color plate, Color raised,
     };
     drawGrid(caps, accent, 52.0F);
 
-  } else if (m_guideTab == 3) {
-    // ── TAB 3: CURRENT LIMITATIONS ──
+  } else if (m_guideTab == 4) {
+    // ── TAB 4: CURRENT LIMITATIONS ──
     const std::vector<GuideCardItem> limits = {
         {"WALLPAPER ENGINE", "WALLPAPER ENGINE", "No depth on WE scenes", "Profundidad bloqueada en escenas WE",
          "Depth masks and the brush only work on static images and video wallpapers; Wallpaper Engine scenes disable depth automatically.",
@@ -740,8 +1043,8 @@ void App::drawGuide(Canvas& cv, const EditSurface& e, Color plate, Color raised,
     };
     drawGrid(limits, amber, 0.0F);
 
-  } else if (m_guideTab == 4) {
-    // ── TAB 4: PRO TIPS ──
+  } else if (m_guideTab == 5) {
+    // ── TAB 5: PRO TIPS ──
     struct TipRow {
       const char* keyEn;
       const char* keyEs;

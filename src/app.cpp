@@ -2255,7 +2255,7 @@ std::string App::handleCommand(const std::string& cmd) {
       if (m_helpOpen) m_guideOpen = false;
     } else if (card == "guide" || card.starts_with("guide ")) {
       int tab = -1;
-      if (card.size() > 6 && card[6] >= '0' && card[6] <= '4') tab = card[6] - '0';
+      if (card.size() > 6 && card[6] >= '0' && card[6] <= '5') tab = card[6] - '0';
       if (tab >= 0) openGuide(tab);
       else if (m_guideOpen) m_guideOpen = false;
       else openGuide();

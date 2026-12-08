@@ -342,7 +342,7 @@ public:
                 ColorMore, ColorClose, ColorSV, ColorHue, ColorHex, ColorDrop, ColorPreset, Layers, LayerRow, LayerEye,
                 LayerLock, LayerFold, LayerGroup, LayerUngroup, LayerUp, LayerDown, AddPick,
                 CleanView, PanelResize, SectionToggle, NumberEdit, AlignBtn,
-                Guide, GuideTab, GuideNav, GuideClose, GuideOpenHelp } type = Panel;
+                Guide, GuideTab, GuideWidget, GuideNav, GuideClose, GuideOpenHelp } type = Panel;
     Rect r;       // output coordinates
     int prop = -1;
     std::string value{};  // swatch colour / gallery type
@@ -621,6 +621,7 @@ private:
   bool m_helpOpen = false;
   bool m_guideOpen = false;
   int m_guideTab = 0;
+  int m_guideWidget = 0;
   float m_guideScroll = 0;
   float m_guideContentH = 0;
   std::string m_guideSeenVersion;

@@ -3214,12 +3214,17 @@ bool App::uiPress(int index, double x) {
       }
       return true;
     case UiControl::GuideTab:
-      m_guideTab = std::clamp(c.prop, 0, 4);
+      m_guideTab = std::clamp(c.prop, 0, 5);
+      m_guideScroll = 0;
+      markEditDirty();
+      return true;
+    case UiControl::GuideWidget:
+      m_guideWidget = std::clamp(c.prop, 0, 9);
       m_guideScroll = 0;
       markEditDirty();
       return true;
     case UiControl::GuideNav:
-      m_guideTab = (m_guideTab + c.prop + 5) % 5;
+      m_guideTab = (m_guideTab + c.prop + 6) % 6;
       m_guideScroll = 0;
       markEditDirty();
       return true;
@@ -3573,8 +3578,8 @@ bool App::uiScroll(double x, double y, int step) {
     }
     return true;
   }
-  if (c.value == "guide" || c.type == UiControl::GuideTab || c.type == UiControl::GuideNav ||
-      c.type == UiControl::GuideClose || c.type == UiControl::GuideOpenHelp) {
+  if (c.value == "guide" || c.type == UiControl::GuideTab || c.type == UiControl::GuideWidget ||
+      c.type == UiControl::GuideNav || c.type == UiControl::GuideClose || c.type == UiControl::GuideOpenHelp) {
     m_guideScroll = std::max(0.0F, m_guideScroll + step * 44.0F);
     markEditDirty();
     return true;
