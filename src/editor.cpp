@@ -1651,13 +1651,8 @@ void App::drawEditorText(EditSurface& e) {
   const float W = static_cast<float>(e.w), H = static_cast<float>(e.h);
   const Color ink{1, 1, 1, 0.92F}, shadow{0, 0, 0, 0.55F};
   const Color plate{0.04F, 0.04F, 0.05F, 0.72F};
-  auto put = [&](const std::string& text, const TextStyle& st, float x, float y, Color c) {
-    const TextImage& img = m_text.get(text, st, e.scale);
-    m_overlay.drawPill(x - 10, y - 5, img.w + 20, img.h + 10, 9, plate, W, H);
-    m_text.draw(img, x + 1, y + 1, shadow, W, H);
-    m_text.draw(img, x, y, c, W, H);
-    return img.w;
-  };
+  layoutUi(e);
+  const LabelAvoid toolbarAvoid{m_barRect.x, m_barRect.y, m_barRect.w, m_barRect.h};
   // labels: id · look · size (and position while dragging)
   TextStyle ls{.family = "JetBrains Mono", .size = 12, .weight = 600};
   const bool zoomed = (m_paintMode && m_zoom > 1.0001) || cleanPreview();  // hide labels while zoomed or in clean preview
@@ -1686,13 +1681,15 @@ void App::drawEditorText(EditSurface& e) {
     if (turnedOnly(w->cfg) && !handPlaced(w->cfg)) label += std::format("  ·  {}°", degreesText(w->cfg.rotation));
     if (m_drag != Drag::None && m_drag != Drag::Rotate && w.get() == m_pointerWidget)
       label += std::format("  @ {},{}", w->cfg.x, w->cfg.y);
-    // above what is seen; a selected turned widget's knob needs the room
+    // keep the pill outside the widget (above, then below, then side) so it never covers what is being placed
     const Box vb = visualBox(w->cfg);
-    float lx = static_cast<float>(std::max(8, vb.x + 10));
-    float ly = static_cast<float>(vb.y) - 20;
-    if (sel && !handPlaced(w->cfg)) ly -= OverlayPass::kHandleGap + OverlayPass::kHandleR;  // clear of the knob
-    if (ly < (m_barY > 60 ? 8.0F : 106.0F)) ly = static_cast<float>(vb.y) + 10;  // keep clear of the toolbar (when it is up there)
-    put(label, ls, lx, ly, sel ? readableAccent(w->impl->accent()) : ink);
+    const TextImage& img = m_text.get(label, ls, e.scale);
+    const float topClear = (sel && !handPlaced(w->cfg)) ? (OverlayPass::kHandleGap + OverlayPass::kHandleR) : 0.0F;
+    const LabelPos lp = placeWidgetLabel(static_cast<float>(vb.x), static_cast<float>(vb.y), static_cast<float>(vb.w),
+                                         static_cast<float>(vb.h), img.w, img.h, W, H, topClear, toolbarAvoid);
+    m_overlay.drawPill(lp.x - 10, lp.y - 5, img.w + 20, img.h + 10, 9, plate, W, H);
+    m_text.draw(img, lp.x + 1, lp.y + 1, shadow, W, H);
+    m_text.draw(img, lp.x, lp.y, sel ? readableAccent(w->impl->accent()) : ink, W, H);
   }
   drawUi(e);
   m_text.collect(20);

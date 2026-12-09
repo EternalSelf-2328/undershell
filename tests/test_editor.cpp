@@ -349,5 +349,43 @@ int main() {
     }
   }
 
+  // widget label placement: stays outside the widget when near the top edge,
+  // clears the rotation knob and toolbar, and falls back to right/left for tall widgets
+  {
+    const LabelAvoid leftBar{12, 58, 44, 700};
+    auto overlaps = [](float ax, float ay, float aw, float ah, float bx, float by, float bw, float bh) {
+      return ax < bx + bw && bx < ax + aw && ay < by + bh && by < ay + ah;
+    };
+    // 1. Enough room above: sits above the rotation knob without overlapping the widget
+    const LabelPos p1 = placeWidgetLabel(293, 196, 128, 32, 240, 16, 1920, 1080, 37, leftBar);
+    CHECK(p1.y + 16 + 5 <= 196 - 37);
+    CHECK(!overlaps(p1.x - 10, p1.y - 5, 260, 26, 293, 196, 128, 32));
+
+    // 2. Near the top edge (the bug): flips below the widget instead of covering it
+    const LabelPos p2 = placeWidgetLabel(293, 58, 128, 32, 240, 16, 1920, 1080, 37, leftBar);
+    CHECK(p2.y - 5 >= 58 + 32);
+    CHECK(!overlaps(p2.x - 10, p2.y - 5, 260, 26, 293, 58, 128, 32));
+
+    // 3. Tall widget spanning top-to-bottom: moves to the right, clear of the widget
+    const LabelPos p3 = placeWidgetLabel(120, 10, 300, 1050, 200, 16, 1920, 1080, 0, leftBar);
+    CHECK(p3.x - 10 >= 120 + 300);
+    CHECK(!overlaps(p3.x - 10, p3.y - 5, 220, 26, 120, 10, 300, 1050));
+
+    // 4. Tall widget on the right edge: moves to the left, clear of the widget
+    const LabelPos p4 = placeWidgetLabel(1600, 10, 300, 1050, 200, 16, 1920, 1080, 0, leftBar);
+    CHECK(p4.x + 200 + 10 <= 1600);
+    CHECK(!overlaps(p4.x - 10, p4.y - 5, 220, 26, 1600, 10, 300, 1050));
+
+    // 5. Widget near the right edge: pill stays inside screen bounds
+    const LabelPos p5 = placeWidgetLabel(1820, 200, 100, 40, 240, 16, 1920, 1080, 0, leftBar);
+    CHECK(p5.x + 240 + 10 <= 1920 - 8);
+
+    // 6. Widget just under a top horizontal toolbar: flips below instead of hitting the bar
+    const LabelAvoid topBar{460, 50, 1000, 44};
+    const LabelPos p6 = placeWidgetLabel(700, 110, 200, 60, 200, 16, 1920, 1080, 0, topBar);
+    CHECK(p6.y - 5 >= 110 + 60);
+    CHECK(!overlaps(p6.x - 10, p6.y - 5, 220, 26, topBar.x, topBar.y, topBar.w, topBar.h));
+  }
+
   return TEST_RESULT();
 }
