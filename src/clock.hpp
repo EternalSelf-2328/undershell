@@ -17,6 +17,21 @@ namespace undershell {
 struct ClockConfig {
   std::string face = "digital";  // digital minimal analog flip rings bighour metal goodnight grand column outline banner stacked chinese japanese korean medieval islamic egyptian greek roman
   std::string date = "inline";   // none inline badge stacked
+  std::string datePosition = "bottom";  // bottom top
+  std::string align = "auto";    // auto left center right
+  std::string valign = "center"; // center top bottom
+  std::string font = "auto";     // auto or font family name
+  std::string fontWeight = "auto";  // auto thin..black
+  bool italic = false;
+  double letterSpacing = 0.0;
+  std::string colonStyle = "colon";  // colon dot space none
+  bool leadingZero = true;
+  double shadow = 0.0;
+  std::string shadowColor = "#000000";
+  std::string plate = "none";    // none glass solid outline
+  std::string plateColor = "surface";
+  double plateOpacity = 0.85;
+  double plateRadius = 18.0;
   std::string ornament = "none";  // none chinese japanese korean medieval islamic egyptian greek roman
   std::string ornamentLayout = "frame";  // frame corners top_bottom top bottom
   std::string ornamentDetail = "balanced";  // minimal balanced ornate

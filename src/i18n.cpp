@@ -97,6 +97,7 @@ std::string optionLabel(const std::string& value, bool es) {
       {"ink", "Tinta"}, {"accent", "Acento"},
       {"medieval", "Medieval"}, {"islamic", "Medio Oriente"}, {"egyptian", "Egipcio"}, {"greek", "Griego"}, {"roman", "Romano"},
       {"balanced", "Equilibrado"}, {"ornate", "Ornamentado"}, {"corners", "Esquinas"}, {"top_bottom", "Arriba y abajo"},
+      {"colon", "Dos puntos"}, {"surface", "Superficie"},
   };
   static const std::map<std::string_view, const char*> kEn = {
       {"bighour", "Big hour"}, {"goodnight", "Good night"}, {"en", "English"}, {"es", "Spanish"},

@@ -311,6 +311,28 @@ int main() {
     CHECK(!shows("clock", "face = 'roman'", "clock_24h") && !shows("clock", "face = 'roman'", "seconds"));
     CHECK(!shows("clock", "face = 'medieval'", "date") && shows("clock", "face = 'medieval'", "language"));
     CHECK(shows("clock", "face = 'bighour'\ndate = 'none'\nornament = 'greek'", "accent"));
+    // universal clock customisation options
+    CHECK(shows("clock", "face = 'metal'\ndate = 'none'", "align") &&
+          shows("clock", "face = 'metal'\ndate = 'none'", "valign") &&
+          shows("clock", "face = 'metal'\ndate = 'none'", "seconds") &&
+          shows("clock", "face = 'digital'\ndate = 'none'", "font") &&
+          shows("clock", "face = 'digital'\ndate = 'none'", "font_weight") &&
+          shows("clock", "face = 'digital'\ndate = 'none'", "italic") &&
+          shows("clock", "face = 'digital'\ndate = 'none'", "letter_spacing") &&
+          shows("clock", "face = 'digital'\ndate = 'none'", "colon_style") &&
+          shows("clock", "face = 'digital'\ndate = 'none'", "leading_zero"));
+    CHECK(!shows("clock", "face = 'analog'\ndate = 'none'", "font") &&
+          shows("clock", "face = 'analog'\ndate = 'inline'", "font") &&
+          !shows("clock", "face = 'analog'\ndate = 'none'", "colon_style") &&
+          !shows("clock", "face = 'flip'\ndate = 'none'", "leading_zero"));
+    CHECK(!shows("clock", "face = 'digital'\ndate = 'none'", "date_position") &&
+          shows("clock", "face = 'digital'\ndate = 'inline'", "date_position"));
+    CHECK(!shows("clock", "face = 'metal'\ndate = 'none'", "shadow_color") &&
+          shows("clock", "face = 'metal'\ndate = 'none'\nshadow = 0.5", "shadow_color"));
+    CHECK(!shows("clock", "face = 'metal'\ndate = 'none'", "plate_color") &&
+          shows("clock", "face = 'metal'\ndate = 'none'\nplate = 'glass'", "plate_color") &&
+          shows("clock", "face = 'metal'\ndate = 'none'\nplate = 'glass'", "plate_opacity") &&
+          shows("clock", "face = 'metal'\ndate = 'none'\nplate = 'glass'", "plate_radius"));
     // the card: a sleeve's shape needs the sleeve; the album colour something to tint
     CHECK(!shows("now_playing", "layout = 'sheet'\nshow_cover = false", "cover_shape"));
     CHECK(shows("now_playing", "layout = 'text'", "accent_source") && !shows("now_playing", "layout = 'text'\nplate = 'glass'", "accent_source"));

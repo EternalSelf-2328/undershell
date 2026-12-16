@@ -695,7 +695,9 @@ std::string Config::defaultBlock(const std::string& type, const std::string& id,
   if (type == "clock") {
     b += std::format("face = \"{}\"            # digital minimal analog flip rings bighour metal goodnight grand column outline banner stacked chinese japanese korean medieval islamic egyptian greek roman\n",
                      look.empty() ? "digital" : look);
-    b += "ornament = \"none\"        # none chinese japanese korean medieval islamic egyptian greek roman\n"
+    b += "align = \"auto\"           # auto left center right\n"
+         "valign = \"center\"        # center top bottom\n"
+         "ornament = \"none\"        # none chinese japanese korean medieval islamic egyptian greek roman\n"
          "ornament_layout = \"frame\"  # frame corners top_bottom top bottom\n"
          "ornament_detail = \"balanced\"  # minimal balanced ornate\n"
          "ornament_scale = 1.0\nornament_thickness = 1.0\nornament_color = \"auto\"\n"

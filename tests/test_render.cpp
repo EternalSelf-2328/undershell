@@ -1130,6 +1130,49 @@ int main(int argc, char** argv) {
       if (d < 0 || d > 1.5) std::fprintf(stderr, "%s differs from golden: %.3f\n", ed.name, d);
       GOLDEN(d);
     }
+    // universal clock customisation: alignment (metal, minimal, box align), date_position, typography, shadow, plate
+    {
+      auto xCenter = [](const Image& im, int y0, int y1) {
+        double sx = 0, sw = 0;
+        for (int y = y0; y < y1; ++y)
+          for (int x = 0; x < im.w; ++x) {
+            const uint8_t a = im.rgba[(static_cast<size_t>(y) * im.w + x) * 4 + 3];
+            if (a > 20) sx += static_cast<double>(x) * a, sw += a;
+          }
+        return sw > 0 ? sx / sw : -1.0;
+      };
+      // metal: align left / center / right shifts content horizontally
+      auto metalL = toml::parse("face = 'metal'\nlanguage = 'en'\ndate = 'none'\nweather = false\nalign = 'left'\n");
+      auto metalC = toml::parse("face = 'metal'\nlanguage = 'en'\ndate = 'none'\nweather = false\nalign = 'center'\n");
+      auto metalR = toml::parse("face = 'metal'\nlanguage = 'en'\ndate = 'none'\nweather = false\nalign = 'right'\n");
+      Image imL = renderClock(ClockConfig{}, 520, 200, pal, 1790456862, &metalL);
+      Image imC = renderClock(ClockConfig{}, 520, 200, pal, 1790456862, &metalC);
+      Image imR = renderClock(ClockConfig{}, 520, 200, pal, 1790456862, &metalR);
+      const double cxL = xCenter(imL, 0, imL.h), cxC = xCenter(imC, 0, imC.h), cxR = xCenter(imR, 0, imR.h);
+      CHECK(cxL > 0 && cxC > cxL + 15.0 && cxR > cxC + 15.0);
+      // minimal: left vs right shifts rule and caption
+      auto minL = toml::parse("face = 'minimal'\nlanguage = 'en'\ndate = 'none'\nseconds = true\nalign = 'left'\n");
+      auto minR = toml::parse("face = 'minimal'\nlanguage = 'en'\ndate = 'none'\nseconds = true\nalign = 'right'\n");
+      Image mL = renderClock(ClockConfig{}, 480, 180, pal, 1790456862, &minL);
+      Image mR = renderClock(ClockConfig{}, 480, 180, pal, 1790456862, &minR);
+      CHECK(xCenter(mR, 0, mR.h) > xCenter(mL, 0, mL.h) + 20.0);
+      // digital: global font, italic, colon_style, leading_zero, shadow, plate, date_position = top
+      auto digBase = toml::parse("face = 'digital'\nlanguage = 'en'\ndate = 'inline'\n");
+      auto digCust = toml::parse(
+          "face = 'digital'\nlanguage = 'en'\ndate = 'inline'\ndate_position = 'top'\n"
+          "font = 'Fraunces 144pt'\nitalic = true\ncolon_style = 'dot'\nleading_zero = false\n"
+          "shadow = 0.6\nplate = 'glass'\nplate_radius = 20\n");
+      auto litCount = [](const Image& im) {
+        size_t n = 0;
+        for (size_t i = 3; i < im.rgba.size(); i += 4)
+          if (im.rgba[i] > 20) ++n;
+        return n;
+      };
+      Image dBase = renderClock(ClockConfig{}, 520, 220, pal, 1790413662, &digBase);
+      Image dCust = renderClock(ClockConfig{}, 520, 220, pal, 1790413662, &digCust);
+      CHECK(litCount(dCust) > litCount(dBase));
+      CHECK(imageDiff(dBase, dCust) > 5.0);
+    }
   }
 
   // clock with auto accent resolves the output's wallpaper accent, without

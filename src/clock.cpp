@@ -83,7 +83,7 @@ std::string strftimeLocal(const char* fmt, const std::tm& tm) {
   return s;
 }
 
-Parts partsOf(std::time_t t, bool clock24, const std::string& lang) {
+Parts partsOf(std::time_t t, bool clock24, const std::string& lang, bool leadingZero = true) {
   std::tm tm{};
   localtime_r(&t, &tm);
   Parts p;
@@ -91,7 +91,8 @@ Parts partsOf(std::time_t t, bool clock24, const std::string& lang) {
   p.minutes = tm.tm_min;
   p.seconds = tm.tm_sec;
   p.h12 = tm.tm_hour % 12 == 0 ? 12 : tm.tm_hour % 12;
-  p.hh = clock24 ? pad2(tm.tm_hour) : pad2(p.h12);
+  const int hVal = clock24 ? tm.tm_hour : p.h12;
+  p.hh = leadingZero ? pad2(hVal) : std::to_string(hVal);
   p.mm = pad2(tm.tm_min);
   p.ss = pad2(tm.tm_sec);
   p.ampm = tm.tm_hour < 12 ? "AM" : "PM";
@@ -224,6 +225,21 @@ ClockConfig ClockConfig::fromTable(const toml::table& t) {
   ClockConfig c;
   c.face = t["face"].value_or(c.face);
   c.date = t["date"].value_or(c.date);
+  c.datePosition = t["date_position"].value_or(c.datePosition);
+  c.align = t["align"].value_or(c.align);
+  c.valign = t["valign"].value_or(c.valign);
+  c.font = t["font"].value_or(c.font);
+  c.fontWeight = t["font_weight"].value_or(c.fontWeight);
+  c.italic = t["italic"].value_or(c.italic);
+  c.letterSpacing = std::clamp(t["letter_spacing"].value_or(c.letterSpacing), -10.0, 40.0);
+  c.colonStyle = t["colon_style"].value_or(c.colonStyle);
+  c.leadingZero = t["leading_zero"].value_or(c.leadingZero);
+  c.shadow = std::clamp(t["shadow"].value_or(c.shadow), 0.0, 1.0);
+  c.shadowColor = t["shadow_color"].value_or(c.shadowColor);
+  c.plate = t["plate"].value_or(c.plate);
+  c.plateColor = t["plate_color"].value_or(c.plateColor);
+  c.plateOpacity = std::clamp(t["plate_opacity"].value_or(c.plateOpacity), 0.1, 1.0);
+  c.plateRadius = std::clamp(t["plate_radius"].value_or(c.plateRadius), 0.0, 64.0);
   c.ornament = t["ornament"].value_or(c.ornament);
   c.ornamentLayout = t["ornament_layout"].value_or(c.ornamentLayout);
   c.ornamentDetail = t["ornament_detail"].value_or(c.ornamentDetail);
@@ -284,7 +300,8 @@ std::time_t ClockWidget::currentTime() const {
 }
 
 Canvas::Size ClockWidget::measure(const std::string& text, const TextStyle& st) {
-  const std::string key = std::format("{}\x1f{}\x1f{}\x1f{}\x1f{}", text, st.family, st.size, st.weight, st.letterSpacing);
+  const std::string key = std::format("{}\x1f{}\x1f{}\x1f{}\x1f{}\x1f{}\x1f{}", text, st.family, st.size, st.weight,
+                                      st.letterSpacing, st.italic ? 1 : 0, st.stroke);
   auto it = m_measures.find(key);
   if (it != m_measures.end()) return it->second;
   if (m_measures.size() > 512) m_measures.clear();
@@ -301,12 +318,29 @@ struct FaceBuilder {
 
   TextStyle st(const char* family, float size, int weight, float ls = 0, float stroke = 0) {
     TextStyle s;
-    s.family = family;
+    const bool globalFont = !cfg.font.empty() && cfg.font != "auto";
+    const bool globalWeight = !cfg.fontWeight.empty() && cfg.fontWeight != "auto";
+    s.family = globalFont ? cfg.font : family;
     s.size = size;
-    s.weight = weight;
-    s.letterSpacing = ls;
+    s.weight = globalWeight ? weightValue(cfg.fontWeight) : weight;
+    s.letterSpacing = ls + static_cast<float>(cfg.letterSpacing);
+    s.italic = cfg.italic;
     s.stroke = stroke;
     return s;
+  }
+  std::string colon() const {
+    if (cfg.colonStyle == "dot") return "·";
+    if (cfg.colonStyle == "space") return " ";
+    if (cfg.colonStyle == "none") return "";
+    return ":";
+  }
+  std::string resolvedAlign(const std::string& faceDefault) const {
+    return (cfg.align == "left" || cfg.align == "center" || cfg.align == "right") ? cfg.align : faceDefault;
+  }
+  static float alignX(float totalW, float itemW, const std::string& al) {
+    if (al == "right") return totalW - itemW;
+    if (al == "center") return (totalW - itemW) * 0.5F;
+    return 0.0F;
   }
   Canvas::Size size(const std::string& t, const TextStyle& s) { return w.measure(t, s); }
   // an element's colour: the face's inks by name, else a palette role / #hex
@@ -318,7 +352,19 @@ struct FaceBuilder {
     if (name == "card") return Color{0.02F, 0.02F, 0.025F, 0.86F};  // flip's dark cards
     return w.m_noct.color(name, ink);
   }
-  TextStyle st(const ClockElement& e) { return st(e.family.c_str(), e.spec->size * e.scale, e.weight, e.spacing); }
+  TextStyle st(const ClockElement& e) {
+    const bool elemFont = !option(elementKey(cfg.face, e.spec->id, "font"), "").empty();
+    const bool elemWeight = !option(elementKey(cfg.face, e.spec->id, "weight"), "").empty();
+    TextStyle s;
+    const bool globalFont = !cfg.font.empty() && cfg.font != "auto";
+    const bool globalWeight = !cfg.fontWeight.empty() && cfg.fontWeight != "auto";
+    s.family = elemFont ? e.family : (globalFont ? cfg.font : e.family);
+    s.size = e.spec->size * e.scale;
+    s.weight = elemWeight ? e.weight : (globalWeight ? weightValue(cfg.fontWeight) : e.weight);
+    s.letterSpacing = e.spacing + static_cast<float>(cfg.letterSpacing);
+    s.italic = cfg.italic;
+    return s;
+  }
   const toml::table& opts() const { return w.m_opts; }
   double number(const std::string& key, double def) const {
     if (const toml::node* n = w.m_opts.get(key))
@@ -418,12 +464,15 @@ struct FaceBuilder {
 static void faceDigital(FaceBuilder& b, const Parts& t) {
   const float px = 88;
   auto big = b.st(MONO, px, 700);
-  auto s1 = b.size(t.hh, big), s2 = b.size(":", big), s3 = b.size(t.mm, big);
+  const std::string sep = b.colon();
+  auto s1 = b.size(t.hh, big), s2 = sep.empty() ? Canvas::Size{} : b.size(sep, big), s3 = b.size(t.mm, big);
   float x = 0;
   b.text(t.hh, big, x, 0, b.ink);
   x += s1.w;
-  b.text(":", big, x, 0, b.accent);
-  x += s2.w;
+  if (!sep.empty()) {
+    b.text(sep, big, x, 0, b.accent);
+    x += s2.w;
+  }
   b.text(t.mm, big, x, 0, b.ink);
   x += s3.w;
   const float hmH = s1.h;
@@ -445,9 +494,11 @@ static void faceDigital(FaceBuilder& b, const Parts& t) {
     const float rowGap = 4.0F * static_cast<float>(b.cfg.lineSpacing);
     colH += rowGap * (col.size() - 1);
     float y = (hmH - colH) / 2;
+    const std::string al = b.resolvedAlign("left");
     for (size_t i = 0; i < col.size(); ++i) {
-      b.text(col[i].first, col[i].second, x, y, cols[i]);
-      y += b.size(col[i].first, col[i].second).h + rowGap;
+      auto z = b.size(col[i].first, col[i].second);
+      b.text(col[i].first, col[i].second, x + FaceBuilder::alignX(colW, z.w, al), y, cols[i]);
+      y += z.h + rowGap;
     }
     right = x + colW;
   }
@@ -459,24 +510,25 @@ static void faceDigital(FaceBuilder& b, const Parts& t) {
 static void faceMinimal(FaceBuilder& b, const Parts& t) {
   const float px = 82;
   auto ts = b.st(FONT, px, 300, 2);
-  const std::string time = t.hh + ":" + t.mm;
+  const std::string time = t.hh + b.colon() + t.mm;
   auto sz = b.size(time, ts);
-  b.text(time, ts, 0, 0, b.ink);
   const float ls = static_cast<float>(b.cfg.lineSpacing);
-  float y = sz.h + 10 * ls;
+  const float ruleW = std::round(sz.w * 0.34F);
   const float ruleH = std::max(2.0F, 3.0F);
-  b.rect(0, y, std::round(sz.w * 0.34F), ruleH, ruleH / 2, b.accent);
-  y += ruleH;
   std::string caption = (b.cfg.seconds ? t.ss : "") + ((b.cfg.seconds && !b.cfg.clock24) ? "  " : "") +
                         (!b.cfg.clock24 ? std::string(t.ampm == "AM" ? "am" : "pm") : "");
-  float w = sz.w;
+  auto cs = b.st(FONT, std::round(px * 0.22F), 500, 3);
+  const Canvas::Size c = caption.empty() ? Canvas::Size{} : b.size(caption, cs);
+  const float w = std::max({sz.w, ruleW, c.w});
+  const std::string al = b.resolvedAlign("left");
+  b.text(time, ts, FaceBuilder::alignX(w, sz.w, al), 0, b.ink);
+  float y = sz.h + 10 * ls;
+  b.rect(FaceBuilder::alignX(w, ruleW, al), y, ruleW, ruleH, ruleH / 2, b.accent);
+  y += ruleH;
   if (!caption.empty()) {
     y += 10 * ls;
-    auto cs = b.st(FONT, std::round(px * 0.22F), 500, 3);
-    b.text(caption, cs, 0, y, b.inkDim);
-    auto c = b.size(caption, cs);
+    b.text(caption, cs, FaceBuilder::alignX(w, c.w, al), y, b.inkDim);
     y += c.h;
-    w = std::max(w, c.w);
   }
   b.sc.w = w;
   b.sc.h = y;
@@ -525,7 +577,7 @@ static void faceRings(FaceBuilder& b, const Parts& t, const NoctaliaState& noct)
     if (fr[i] > 0.0001F) b.arc(cx, cx, radii[i], lineW, 0, fr[i] * 2 * PI, cols[i], true);
   }
   auto ts = b.st(MONO, std::round(w * 0.16F), 700);
-  const std::string time = t.hh + ":" + t.mm;
+  const std::string time = t.hh + b.colon() + t.mm;
   auto sz = b.size(time, ts);
   float total = sz.h;
   TextStyle as = b.st(MONO, std::round(w * 0.066F), 600, 2);
@@ -550,8 +602,11 @@ static void faceFlip(FaceBuilder& b, const Parts& t, const std::vector<std::pair
   const float ch = 104 * cardEl.scale, cw = std::round(ch * 0.72F), gap = 7 * cardEl.scale;
   const Color card = b.colorOf(cardEl.color);
   const float radius = std::round(ch * static_cast<float>(std::clamp(b.number("flip_radius", 0.16), 0.0, 0.5)));
-  auto ds = b.st(digitEl.family.c_str(), std::round(ch * 0.64F) * digitEl.scale, digitEl.weight, digitEl.spacing);
-  auto cs = b.st(colonEl.family.c_str(), std::round(ch * 0.5F) * colonEl.scale, colonEl.weight, colonEl.spacing);
+  auto ds = b.st(digitEl);
+  ds.size = std::round(ch * 0.64F) * digitEl.scale;
+  auto cs = b.st(colonEl);
+  cs.size = std::round(ch * 0.5F) * colonEl.scale;
+  const std::string sep = b.colon();
   const Color digitC = b.colorOf(digitEl.color), colonC = b.colorOf(colonEl.color);
   float x = 0;
   auto drawCard = [&](size_t i) {
@@ -568,9 +623,9 @@ static void faceFlip(FaceBuilder& b, const Parts& t, const std::vector<std::pair
     x += cw + gap;
   };
   auto colon = [&](float opacity) {
-    if (!colonEl.show) return;
-    auto z = b.size(":", cs);
-    b.text(":", cs, x, (ch - z.h) / 2, colonC, opacity);
+    if (!colonEl.show || sep.empty()) return;
+    auto z = b.size(sep, cs);
+    b.text(sep, cs, x, (ch - z.h) / 2, colonC, opacity);
     x += z.w + gap;
   };
   const float pulse = b.flag("flip_pulse", true)
@@ -606,15 +661,16 @@ static void faceBigHour(FaceBuilder& b, const Parts& t) {
   const float rightH = mmZ.h + (b.cfg.seconds ? ssZ.h : 0), rightW = std::max(mmZ.w, b.cfg.seconds ? ssZ.w : 0.0F);
   const float H = std::max({hhZ.h, leftH, rightH});
   // left column hangs from the row's bottom
+  const std::string al = b.resolvedAlign("left");
   float y = H - leftH;
-  b.text(wd, wdS, 0, y, b.ink);
-  b.text(mo, moS, 0, y + wdZ.h + 2, b.ink);
+  b.text(wd, wdS, FaceBuilder::alignX(leftW, wdZ.w, al), y, b.ink);
+  b.text(mo, moS, FaceBuilder::alignX(leftW, moZ.w, al), y + wdZ.h + 2, b.ink);
   float x = leftW + 22;
   b.text(t.hh, hhS, x, (H - hhZ.h) / 2, b.ink);
   x += hhZ.w + 22;
   y = (H - rightH) / 2;
-  b.text(t.mm, mmS, x, y, b.ink);
-  if (b.cfg.seconds) b.text(t.ss, ssS, x, y + mmZ.h, b.ink);
+  b.text(t.mm, mmS, x + FaceBuilder::alignX(rightW, mmZ.w, al), y, b.ink);
+  if (b.cfg.seconds) b.text(t.ss, ssS, x + FaceBuilder::alignX(rightW, ssZ.w, al), y + mmZ.h, b.ink);
   b.sc.w = x + rightW;
   b.sc.h = H;
 }
@@ -633,11 +689,12 @@ static void faceMetal(FaceBuilder& b, const Parts& t, bool es) {
   };
   std::vector<std::vector<Piece>> lines;  // the time is a line of its own; details gather between
   bool lastWasTime = true;
+  const std::string csep = b.colon();
   for (const auto& e : els) {
     if (!e.show) continue;
     const std::string_view id = e.spec->id;
     std::string text;
-    if (id == "time") text = t.hh + ":" + t.mm;
+    if (id == "time") text = t.hh + csep + t.mm + (b.cfg.seconds ? csep + t.ss : "");
     else if (id == "ampm") text = b.cfg.clock24 ? "" : t.ampm;
     else if (id == "weekday") text = t.weekday;
     else if (id == "date") text = std::to_string(t.mday) + " " + t.month;
@@ -654,26 +711,41 @@ static void faceMetal(FaceBuilder& b, const Parts& t, bool es) {
       lastWasTime = false;
     }
   }
-  float y = 0, maxW = 0;
-  bool first = true;
-  const float ls = static_cast<float>(b.cfg.lineSpacing);
-  for (const auto& line : lines) {
-    if (!first) y += 12 * ls;
-    first = false;
+  struct MeasuredLine {
+    float w = 0, h = 0;
+  };
+  std::vector<MeasuredLine> dims(lines.size());
+  float maxW = 0;
+  for (size_t li = 0; li < lines.size(); ++li) {
     float x = 0, h = 0;
-    for (size_t i = 0; i < line.size(); ++i) {
-      if (i > 0) {
-        auto z = b.size(sep, line[i].style);
-        b.text(sep, line[i].style, x, y, line[i].color);
-        x += z.w;
-      }
-      auto z = b.size(line[i].text, line[i].style);
-      b.text(line[i].text, line[i].style, x, y, line[i].color);
+    for (size_t i = 0; i < lines[li].size(); ++i) {
+      if (i > 0) x += b.size(sep, lines[li][i].style).w;
+      auto z = b.size(lines[li][i].text, lines[li][i].style);
       x += z.w;
       h = std::max(h, z.h);
     }
+    dims[li] = {x, h};
     maxW = std::max(maxW, x);
-    y += h;
+  }
+  const std::string al = b.resolvedAlign("left");
+  float y = 0;
+  bool first = true;
+  const float ls = static_cast<float>(b.cfg.lineSpacing);
+  for (size_t li = 0; li < lines.size(); ++li) {
+    if (!first) y += 12 * ls;
+    first = false;
+    float x = FaceBuilder::alignX(maxW, dims[li].w, al);
+    for (size_t i = 0; i < lines[li].size(); ++i) {
+      if (i > 0) {
+        auto z = b.size(sep, lines[li][i].style);
+        b.text(sep, lines[li][i].style, x, y, lines[li][i].color);
+        x += z.w;
+      }
+      auto z = b.size(lines[li][i].text, lines[li][i].style);
+      b.text(lines[li][i].text, lines[li][i].style, x, y, lines[li][i].color);
+      x += z.w;
+    }
+    y += dims[li].h;
   }
   b.sc.w = maxW;
   b.sc.h = y;
@@ -683,7 +755,8 @@ static void faceMetal(FaceBuilder& b, const Parts& t, bool es) {
 // one per line
 static void faceStacked(FaceBuilder& b, const Parts& t, bool es) {
   const auto els = clockElements(b.opts(), *clockStructure("stacked"));
-  const std::string align = b.option("stacked_align", "center"), fmt = b.option("stacked_date_format", "long");
+  const std::string align = b.resolvedAlign(b.option("stacked_align", "center"));
+  const std::string fmt = b.option("stacked_date_format", "long");
   const float gap = static_cast<float>(b.number("stacked_gap", 5)) * static_cast<float>(b.cfg.lineSpacing);
   auto lower = [](const std::string& s) {
     gchar* l = g_utf8_strdown(s.c_str(), -1);
@@ -698,12 +771,13 @@ static void faceStacked(FaceBuilder& b, const Parts& t, bool es) {
     float w, h;
   };
   std::vector<Line> lines;
+  const std::string csep = b.colon();
   for (const auto& e : els) {
     if (!e.show) continue;
     const std::string_view id = e.spec->id;
     std::string text;
     if (id == "day") text = t.weekday;
-    else if (id == "time") text = t.hh + ":" + t.mm + (b.cfg.clock24 ? "" : " " + t.ampm);
+    else if (id == "time") text = t.hh + csep + t.mm + (b.cfg.seconds ? csep + t.ss : "") + (b.cfg.clock24 ? "" : " " + t.ampm);
     else if (fmt == "numeric") text = es ? std::format("{:02d}/{:02d}/{}", t.mday, t.mon + 1, t.year) : std::format("{:02d}/{:02d}/{}", t.mon + 1, t.mday, t.year);
     else if (fmt == "short") text = es ? std::format("{} {}", t.mday, lower(t.monthShort)) : std::format("{} {}", t.monthShort, t.mday);
     else text = es ? std::format("{} de {}, {}", t.mday, lower(t.month), t.year) : std::format("{} {}, {}", t.month, t.mday, t.year);
@@ -739,6 +813,8 @@ static void faceGoodNight(FaceBuilder& b, const Parts& t, bool es) {
   const bool glyphDay = b.option("goodnight_day_style", dayFont ? "font" : "strokes") != "font";
   auto [good, part] = greeting(t.hours, es);
   auto cased = [](const ClockElement& e, const std::string& s) { return e.upper ? upper(s) : s; };
+  const std::string csep = b.colon();
+  const std::string timeStr = t.hh + csep + t.mm + (b.cfg.seconds ? csep + t.ss : "") + (b.cfg.clock24 ? "" : " " + t.ampm);
   // measure first: the card widens for bigger fonts
   float maxW = 0;
   for (const auto& e : elements) {
@@ -750,11 +826,17 @@ static void faceGoodNight(FaceBuilder& b, const Parts& t, bool es) {
       } else if (std::string_view(e.spec->id) == "date") {
         maxW = std::max(maxW, b.size(cased(e, pad2(t.mday) + " " + t.month), s).w);
       } else {
-        maxW = std::max(maxW, b.size(cased(e, t.hh + ":" + t.mm + (b.cfg.clock24 ? "" : " " + t.ampm)), s).w);
+        maxW = std::max(maxW, b.size(cased(e, timeStr), s).w);
       }
     }
   }
   const float W = std::max(W0, maxW + 40);
+  const std::string al = b.resolvedAlign("center");
+  auto xFor = [&](float itemW) {
+    if (al == "left") return 20.0F;
+    if (al == "right") return W - 20.0F - itemW;
+    return (W - itemW) * 0.5F;
+  };
   float y = pad;
   bool first = true;
   for (const auto& e : elements) {
@@ -765,7 +847,7 @@ static void faceGoodNight(FaceBuilder& b, const Parts& t, bool es) {
     const std::string_view id = e.spec->id;
     if (e.spec->kind == ClockElementSpec::Rule) {
       const float len = e.spec->size * e.scale;
-      b.rect(W / 2 - e.thickness / 2, y, e.thickness, len, 0, withAlpha(c, 0.85F));
+      b.rect(xFor(e.thickness), y, e.thickness, len, 0, withAlpha(c, 0.85F));
       y += len;
     } else if (id == "greeting") {
       auto s = b.st(e);
@@ -774,7 +856,7 @@ static void faceGoodNight(FaceBuilder& b, const Parts& t, bool es) {
         if (!firstLine) y += 12 * ls;
         firstLine = false;
         auto z = b.size(word, s);
-        b.text(word, s, (W - z.w) / 2, y, c);
+        b.text(word, s, xFor(z.w), y, c);
         y += z.h;
       }
     } else if (id == "day") {
@@ -784,7 +866,7 @@ static void faceGoodNight(FaceBuilder& b, const Parts& t, bool es) {
       if (glyphDay && !glyphsText.empty()) {
         const float cell = e.spec->size * e.scale, dgap = e.spacing, lw = 11 * e.scale * (e.weight / 700.0F);
         const float kw = glyphsText.size() * cell + (glyphsText.size() - 1) * dgap;
-        float kx = (W - kw) / 2;
+        float kx = xFor(kw);
         const auto& glyphs = kanaGlyphs();
         for (char ch : glyphsText) {
           auto it = glyphs.find(ch);
@@ -798,22 +880,24 @@ static void faceGoodNight(FaceBuilder& b, const Parts& t, bool es) {
         y += cell + 12;
       } else {
         // the weekday set in a font, sized to match the drawn one
-        auto s = b.st(e.family.c_str(), e.spec->size * e.scale * 1.15F, e.weight, e.spacing * 0.5F);
+        auto s = b.st(e);
+        s.size = e.spec->size * e.scale * 1.15F;
+        s.letterSpacing = e.spacing * 0.5F + static_cast<float>(b.cfg.letterSpacing);
         auto z = b.size(wk, s);
-        b.text(wk, s, (W - z.w) / 2, y, c);
+        b.text(wk, s, xFor(z.w), y, c);
         y += z.h;
       }
     } else if (id == "date") {
       const std::string date = cased(e, pad2(t.mday) + " " + t.month);
       auto s = b.st(e);
       auto z = b.size(date, s);
-      b.text(date, s, (W - z.w) / 2, y, c);
+      b.text(date, s, xFor(z.w), y, c);
       y += z.h;
     } else if (id == "time") {
-      const std::string time = cased(e, t.hh + ":" + t.mm + (b.cfg.clock24 ? "" : " " + t.ampm));
+      const std::string time = cased(e, timeStr);
       auto s = b.st(e);
       auto z = b.size(time, s);
-      b.text(time, s, (W - z.w) / 2, y, c);
+      b.text(time, s, xFor(z.w), y, c);
       y += z.h;
     }
   }
@@ -825,24 +909,26 @@ static void faceGoodNight(FaceBuilder& b, const Parts& t, bool es) {
 static void faceGrand(FaceBuilder& b, const Parts& t) {
   const float px = 168;
   auto big = b.st(DISPLAY, px, 500);
-  auto s1 = b.size(t.hh, big), s2 = b.size(":", big), s3 = b.size(t.mm, big);
+  const std::string sep = b.colon();
+  auto s1 = b.size(t.hh, big), s2 = sep.empty() ? Canvas::Size{} : b.size(sep, big), s3 = b.size(t.mm, big);
   b.text(t.hh, big, 0, 0, b.ink);
-  b.text(":", big, s1.w, 0, b.accent);
+  if (!sep.empty()) b.text(sep, big, s1.w, 0, b.accent);
   b.text(t.mm, big, s1.w + s2.w, 0, b.ink);
   float right = s1.w + s2.w + s3.w;
   if (b.cfg.seconds || !b.cfg.clock24) {
     const float x = right + 18;
     auto ss = b.st(DISPLAY, std::round(px * 0.26F), 500), ap = b.st(FONT, std::round(px * 0.15F), 600, 3);
-    float colH = 0, colW = 0;
-    if (b.cfg.seconds) colH += b.size(t.ss, ss).h, colW = std::max(colW, b.size(t.ss, ss).w);
-    if (!b.cfg.clock24) colH += b.size(t.ampm, ap).h, colW = std::max(colW, b.size(t.ampm, ap).w);
-    if (b.cfg.seconds && !b.cfg.clock24) colH += 6;
+    const Canvas::Size ssZ = b.cfg.seconds ? b.size(t.ss, ss) : Canvas::Size{};
+    const Canvas::Size apZ = !b.cfg.clock24 ? b.size(t.ampm, ap) : Canvas::Size{};
+    float colH = ssZ.h + apZ.h + ((b.cfg.seconds && !b.cfg.clock24) ? 6.0F : 0.0F);
+    float colW = std::max(ssZ.w, apZ.w);
+    const std::string al = b.resolvedAlign("left");
     float y = (s1.h - colH) / 2;
     if (b.cfg.seconds) {
-      b.text(t.ss, ss, x, y, b.accent);
-      y += b.size(t.ss, ss).h + 6;
+      b.text(t.ss, ss, x + FaceBuilder::alignX(colW, ssZ.w, al), y, b.accent);
+      y += ssZ.h + 6;
     }
-    if (!b.cfg.clock24) b.text(t.ampm, ap, x, y, b.inkDim);
+    if (!b.cfg.clock24) b.text(t.ampm, ap, x + FaceBuilder::alignX(colW, apZ.w, al), y, b.inkDim);
     right = x + colW;
   }
   b.sc.w = right;
@@ -855,7 +941,7 @@ static void faceColumn(FaceBuilder& b, const Parts& t) {
   const ClockElement* hoursEl = FaceBuilder::find(els, "hours");
   const float px = hoursEl->spec->size * hoursEl->scale;
   const float step = std::round(static_cast<float>(b.number("column_leading", -0.2)) * px);
-  const std::string align = b.option("column_align", "left");
+  const std::string align = b.resolvedAlign(b.option("column_align", "left"));
   struct Run {
     std::string text;
     TextStyle style;
@@ -919,12 +1005,18 @@ static void faceColumn(FaceBuilder& b, const Parts& t) {
 static void faceOutline(FaceBuilder& b, const Parts& t) {
   const float px = 190;
   auto hollow = b.st(FONT, px, 700, 0, 3), solid = b.st(FONT, px, 700);
-  auto s1 = b.size(t.hh, hollow), s2 = b.size(":", solid), s3 = b.size(t.mm, hollow);
-  const float H = std::max(s1.h, s2.h);
-  b.text(t.hh, hollow, 0, (H - s1.h) / 2, b.ink);
-  b.text(":", solid, s1.w + 6, (H - s2.h) / 2, b.accent);
-  b.text(t.mm, hollow, s1.w + 6 + s2.w + 6, (H - s3.h) / 2, b.ink);
-  b.sc.w = s1.w + 6 + s2.w + 6 + s3.w;
+  const std::string sep = b.colon();
+  auto s1 = b.size(t.hh, hollow), s2 = sep.empty() ? Canvas::Size{} : b.size(sep, solid), s3 = b.size(t.mm, hollow);
+  const float H = std::max({s1.h, s2.h, s3.h});
+  float x = 0;
+  b.text(t.hh, hollow, x, (H - s1.h) / 2, b.ink);
+  x += s1.w + 6;
+  if (!sep.empty()) {
+    b.text(sep, solid, x, (H - s2.h) / 2, b.accent);
+    x += s2.w + 6;
+  }
+  b.text(t.mm, hollow, x, (H - s3.h) / 2, b.ink);
+  b.sc.w = x + s3.w;
   b.sc.h = H;
 }
 
@@ -941,13 +1033,16 @@ static void faceBanner(FaceBuilder& b, const Parts& t) {
     b.text(s, st, x, y, halo, 1, 1, blur);
     b.text(s, st, x, y, c);
   };
-  auto s1 = b.size(t.hh, big), s2 = b.size(":", big), s3 = b.size(t.mm, big);
+  const std::string sep = b.colon();
+  auto s1 = b.size(t.hh, big), s2 = sep.empty() ? Canvas::Size{} : b.size(sep, big), s3 = b.size(t.mm, big);
   const float hmH = s1.h;
   float x = 0;
   both(t.hh, big, x, 0, b.ink);
   x += s1.w;
-  both(":", big, x, 0, b.accent);
-  x += s2.w;
+  if (!sep.empty()) {
+    both(sep, big, x, 0, b.accent);
+    x += s2.w;
+  }
   both(t.mm, big, x, 0, b.ink);
   x += s3.w + px * 0.16F;
   if (!b.cfg.clock24) {
@@ -977,7 +1072,8 @@ static int ornamentDetailLvl(const std::string& d) {
 static void drawCenteredTime(FaceBuilder& b, const Parts& t, float cx, float cy, const char* family,
                              float px, int weight, float tracking, bool stackSub = true) {
   auto big = b.st(family, px, weight, tracking);
-  auto s1 = b.size(t.hh, big), s2 = b.size(":", big), s3 = b.size(t.mm, big);
+  const std::string sep = b.colon();
+  auto s1 = b.size(t.hh, big), s2 = sep.empty() ? Canvas::Size{} : b.size(sep, big), s3 = b.size(t.mm, big);
   const float hmW = s1.w + s2.w + s3.w;
   const float hmH = s1.h;
   const bool hasSub = b.cfg.seconds || !b.cfg.clock24;
@@ -989,21 +1085,22 @@ static void drawCenteredTime(FaceBuilder& b, const Parts& t, float cx, float cy,
   const Canvas::Size subZ = hasSub ? b.size(sub, subS) : Canvas::Size{};
 
   const float ls = static_cast<float>(b.cfg.lineSpacing);
+  const std::string al = b.resolvedAlign("center");
   if (stackSub || !hasSub) {
     const float subGap = 8.0F * ls;
     const float totalH = hmH + (hasSub ? subGap + subZ.h : 0.0F);
     const float y0 = cy - totalH * 0.5F;
     const float x0 = cx - hmW * 0.5F;
     b.text(t.hh, big, x0, y0, b.ink);
-    b.text(":", big, x0 + s1.w, y0, b.accent);
+    if (!sep.empty()) b.text(sep, big, x0 + s1.w, y0, b.accent);
     b.text(t.mm, big, x0 + s1.w + s2.w, y0, b.ink);
-    if (hasSub) b.text(sub, subS, cx - subZ.w * 0.5F, y0 + hmH + subGap, b.inkDim);
+    if (hasSub) b.text(sub, subS, x0 + FaceBuilder::alignX(hmW, subZ.w, al), y0 + hmH + subGap, b.inkDim);
   } else {
     const float totalW = hmW + 12.0F + subZ.w;
     const float x0 = cx - totalW * 0.5F;
     const float y0 = cy - hmH * 0.5F;
     b.text(t.hh, big, x0, y0, b.ink);
-    b.text(":", big, x0 + s1.w, y0, b.accent);
+    if (!sep.empty()) b.text(sep, big, x0 + s1.w, y0, b.accent);
     b.text(t.mm, big, x0 + s1.w + s2.w, y0, b.ink);
     b.text(sub, subS, x0 + hmW + 12.0F, cy - subZ.h * 0.5F, b.accent);
   }
@@ -1081,10 +1178,13 @@ static void faceJapanese(FaceBuilder& b, const Parts& t) {
   const float hhY = 174;
   const float ruleY = 266 + extra;
   const float mmY = 276 + extra * 1.5F;
-  b.text(t.hh, hhS, cx - hhZ.w * 0.5F, hhY, b.ink);
+  const std::string al = b.resolvedAlign("center");
+  const float innerL = 52.0F, innerW = W - 104.0F;
+  auto jx = [&](float itemW) { return innerL + FaceBuilder::alignX(innerW, itemW, al); };
+  b.text(t.hh, hhS, jx(hhZ.w), hhY, b.ink);
   // Crisp horizontal zen divider rule
-  b.rect(cx - 28, ruleY, 56, 2.5F, 1.2F, b.accent);
-  b.text(t.mm, mmS, cx - mmZ.w * 0.5F, mmY, b.ink);
+  b.rect(jx(56), ruleY, 56, 2.5F, 1.2F, b.accent);
+  b.text(t.mm, mmS, jx(mmZ.w), mmY, b.ink);
 
   // Optional seconds / AM-PM
   if (b.cfg.seconds || !b.cfg.clock24) {
@@ -1092,7 +1192,7 @@ static void faceJapanese(FaceBuilder& b, const Parts& t) {
                       (!b.cfg.clock24 ? t.ampm : "");
     auto subS = b.st(MONO, 20, 600, 3);
     auto subZ = b.size(sub, subS);
-    b.text(sub, subS, cx - subZ.w * 0.5F, 372 + extra * 2.0F, b.accent);
+    b.text(sub, subS, jx(subZ.w), 372 + extra * 2.0F, b.accent);
   }
 
   // Seigaiha wave arcs along the base in balanced/ornate
@@ -1421,7 +1521,7 @@ ClockWidget::Scene ClockWidget::build(std::time_t now) {
   Scene face;
   const std::string lang = m_cfg.language == "system" ? "system" : m_cfg.language;
   const bool es = m_cfg.language == "es" || (m_cfg.language == "system" && systemSpanish());
-  const Parts t = partsOf(now, m_cfg.clock24, lang);
+  const Parts t = partsOf(now, m_cfg.clock24, lang, m_cfg.leadingZero);
   FaceBuilder b{*this, face, m_cfg, m_ink, withAlpha(m_ink, 0.62F), withAlpha(m_ink, 0.8F), m_accent};
   const std::string& f = m_cfg.face;
   if (f == "minimal") faceMinimal(b, t);
@@ -1429,7 +1529,7 @@ ClockWidget::Scene ClockWidget::build(std::time_t now) {
   else if (f == "rings") faceRings(b, t, m_noct);
   else if (f == "flip") {
     // hours always two cards, so the look holds in 12 h and 24 h
-    const std::string hh = m_cfg.clock24 ? t.hh : pad2(t.h12);
+    const std::string hh = m_cfg.clock24 ? pad2(t.hours) : pad2(t.h12);
     std::string digits = hh + t.mm + (m_cfg.seconds ? t.ss : "");
     if (m_cards.size() != digits.size()) m_cards.assign(digits.size(), {});
     std::vector<std::pair<std::string, float>> cards;
@@ -1487,29 +1587,69 @@ ClockWidget::Scene ClockWidget::build(std::time_t now) {
       ornInk = ornAcc = m_noct.color(m_cfg.ornamentColor, m_accent);
     applyClockOrnament(sc, m_cfg.ornament, m_cfg.ornamentDetail, ornInk, ornAcc, m_cfg.ornamentLayout,
                        static_cast<float>(m_cfg.ornamentScale), static_cast<float>(m_cfg.ornamentThickness));
+    if (m_cfg.plate != "none" && sc.w > 0 && sc.h > 0) {
+      const float padX = std::max(18.0F, sc.w * 0.06F);
+      const float padY = std::max(14.0F, sc.h * 0.06F);
+      for (auto& it : sc.items) {
+        it.x += padX;
+        it.x2 += padX;
+        it.y += padY;
+        it.y2 += padY;
+      }
+      sc.w += 2 * padX;
+      sc.h += 2 * padY;
+      const Color pc = m_noct.color(m_cfg.plateColor, Color::fromHex("#16161c"));
+      const float pop = static_cast<float>(m_cfg.plateOpacity);
+      const float rad = std::min({static_cast<float>(m_cfg.plateRadius), sc.w * 0.5F, sc.h * 0.5F});
+      Item bg;
+      bg.kind = Item::Rect;
+      bg.x = 0;
+      bg.y = 0;
+      bg.w = sc.w;
+      bg.h = sc.h;
+      bg.r = rad;
+      if (m_cfg.plate == "solid") {
+        bg.color = withAlpha(pc, 0.90F * pop);
+      } else if (m_cfg.plate == "outline") {
+        bg.color = Color{0, 0, 0, 0};
+        bg.strokeW = 2.2F;
+        bg.stroke = withAlpha(pc, 0.85F * pop);
+      } else {  // glass
+        bg.color = withAlpha(pc, 0.45F * pop);
+        bg.strokeW = 1.5F;
+        bg.stroke = withAlpha(m_ink, 0.22F * pop);
+      }
+      sc.items.insert(sc.items.begin(), std::move(bg));
+    }
     return sc;
   };
   if (m_cfg.date == "none" || f == "stacked" || f == "medieval") return finish(std::move(face));  // stacked & medieval carry their own date
   Scene date;
   dateStrip(b, t, date);
-  // the date strip centred under the face, 14 * lineSpacing apart
+  // the date strip aligned with the face, 14 * lineSpacing apart (below or above)
   Scene all;
   all.w = std::max(face.w, date.w);
-  const float fx = (all.w - face.w) / 2, dx = (all.w - date.w) / 2;
-  const float dy = face.h + 14.0F * static_cast<float>(m_cfg.lineSpacing);
+  const float fx = m_cfg.align == "left" ? 0.0F : m_cfg.align == "right" ? all.w - face.w : (all.w - face.w) / 2;
+  const float dx = m_cfg.align == "left" ? 0.0F : m_cfg.align == "right" ? all.w - date.w : (all.w - date.w) / 2;
+  const float gap = 14.0F * static_cast<float>(m_cfg.lineSpacing);
+  const bool dateTop = m_cfg.datePosition == "top";
+  const float faceY = dateTop ? date.h + gap : 0.0F;
+  const float dateY = dateTop ? 0.0F : face.h + gap;
   for (auto& it : face.items) {
     it.x += fx;
     it.x2 += fx;
+    it.y += faceY;
+    it.y2 += faceY;
     all.items.push_back(std::move(it));
   }
   for (auto& it : date.items) {
     it.x += dx;
     it.x2 += dx;
-    it.y += dy;
-    it.y2 += dy;
+    it.y += dateY;
+    it.y2 += dateY;
     all.items.push_back(std::move(it));
   }
-  all.h = dy + date.h;
+  all.h = face.h + gap + date.h;
   return finish(std::move(all));
 }
 
@@ -1552,14 +1692,32 @@ void ClockWidget::draw(const DrawContext& ctx) {
   }
   const float margin = 4, bw = std::max(1.0F, x1 - x0), bh = std::max(1.0F, y1 - y0);
   const float k = std::min((ctx.w - 2 * margin) / bw, (ctx.h - 2 * margin) / bh);
-  const float ox = (ctx.w - bw * k) / 2 - x0 * k, oy = (ctx.h - bh * k) / 2 - y0 * k;
+  const float ox = (m_cfg.align == "left"    ? margin
+                    : m_cfg.align == "right" ? (ctx.w - margin - bw * k)
+                                             : (ctx.w - bw * k) / 2) -
+                   x0 * k;
+  const float oy = (m_cfg.valign == "top"      ? margin
+                    : m_cfg.valign == "bottom" ? (ctx.h - margin - bh * k)
+                                               : (ctx.h - bh * k) / 2) -
+                   y0 * k;
   m_canvas.begin(ctx.w, ctx.h, ctx.scale, ctx.text);
   m_canvas.setTransform(k, ox, oy);
   const float op = static_cast<float>(m_cfg.opacity);
+  const bool drawShadow = m_cfg.shadow > 0.001;
+  const Color shColor =
+      drawShadow ? withAlpha(m_noct.color(m_cfg.shadowColor, Color{0, 0, 0, 1}), static_cast<float>(m_cfg.shadow) * op)
+                 : Color{0, 0, 0, 0};
   for (const Item& it : sc.items) {
     Color c = withAlpha(it.color, op);
     switch (it.kind) {
-      case Item::Text: m_canvas.text(it.text, it.style, it.x, it.y, c, it.opacity, it.sy, it.blur); break;
+      case Item::Text:
+        if (drawShadow && it.blur <= 0.0F) {
+          const float shBlur = std::max(2.0F, it.style.size * 0.09F);
+          const float shOff = std::max(1.0F, it.style.size * 0.03F);
+          m_canvas.text(it.text, it.style, it.x + shOff, it.y + shOff, shColor, it.opacity, it.sy, shBlur);
+        }
+        m_canvas.text(it.text, it.style, it.x, it.y, c, it.opacity, it.sy, it.blur);
+        break;
       case Item::Rect: m_canvas.roundRect(it.x, it.y, it.w, it.h, it.r, c, it.strokeW, withAlpha(it.stroke, op)); break;
       case Item::Circle: m_canvas.circle(it.x, it.y, it.r, c, it.strokeW, withAlpha(it.stroke, op)); break;
       case Item::Segment: m_canvas.segment(it.x, it.y, it.x2, it.y2, it.w, c, it.roundCap); break;

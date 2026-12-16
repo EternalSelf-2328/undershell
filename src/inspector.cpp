@@ -228,9 +228,18 @@ bool optionApplies(const WidgetConfig& c, const std::string& key) {
       return hasOrnament;
     if (key == "ornament_detail") return hasOrnament || cultural;
     if (key == "date") return face != "stacked" && face != "medieval";
+    if (key == "date_position") return strip;
+    const bool hasText = face != "analog" || strip;
+    if (key == "font" || key == "font_weight" || key == "italic" || key == "letter_spacing" || key == "shadow")
+      return hasText;
+    if (key == "shadow_color") return hasText && o["shadow"].value_or(0.0) > 0.001;
+    if (key == "plate_color" || key == "plate_opacity" || key == "plate_radius")
+      return o["plate"].value_or(std::string("none")) != "none";
+    if (key == "colon_style") return !in(face, {"analog", "roman", "column", "japanese", "bighour"});
+    if (key == "leading_zero") return !in(face, {"analog", "roman", "flip"});
     if (key == "seconds")
-      return in(face, {"bighour", "column", "digital", "flip", "grand", "minimal", "chinese", "japanese", "korean", "medieval",
-                       "islamic", "egyptian", "greek"});
+      return in(face, {"bighour", "column", "digital", "flip", "grand", "minimal", "metal", "stacked", "goodnight",
+                       "chinese", "japanese", "korean", "medieval", "islamic", "egyptian", "greek"});
     if (key == "clock_24h") return face != "analog" && face != "roman";
     if (key == "accent") return accented;
     if (key == "accent_color") return accented && accentVal == "custom";
@@ -977,7 +986,6 @@ std::vector<PropSpec> inspectorRowsOwn(const Widget& w, const std::string& expan
   }
   if (face == "column") {
     s.push_back({K::Number, "column_leading", "Line overlap", "Interlineado", {}, -0.6, 0.4, 0.01, -0.2});
-    s.push_back({K::Enum, "column_align", "Align", "Alineación", {"left", "center", "right"}, 0, 0, 0, 0, "left"});
   }
   if (face == "flip") {
     s.push_back({K::Number, "flip_radius", "Card corners", "Esquinas", {}, 0, 0.5, 0.01, 0.16});
@@ -986,7 +994,6 @@ std::vector<PropSpec> inspectorRowsOwn(const Widget& w, const std::string& expan
   if (face == "metal")
     s.push_back({K::Enum, "metal_separator", "Separator", "Separador", {"bar", "dot", "slash", "dash", "space"}, 0, 0, 0, 0, "bar"});
   if (face == "stacked") {
-    s.push_back({K::Enum, "stacked_align", "Align", "Alineación", {"center", "left", "right"}, 0, 0, 0, 0, "center"});
     s.push_back({K::Number, "stacked_gap", "Line gap", "Separación", {}, 0, 60, 1, 5, "", true});
     s.push_back({K::Enum, "stacked_date_format", "Date format", "Formato de fecha", {"long", "short", "numeric"}, 0, 0, 0, 0, "long"});
   }
@@ -1053,9 +1060,9 @@ std::vector<PropSpec> inspectorSchema(const Widget& w, const std::string& expand
   };
   auto section = [&](const std::string& k) {
     if (w.cfg.type == "shape" && k == "fill") return 0;
-    if (in(k, {"color_mode", "color", "color2", "colors_from", "accent", "accent_color", "ornament_color", "ink", "accent_source", "fire_colors", "muzzle_colors", "electric_colors", "sfx_colors", "neon_color", "alert", "fill", "angle", "outline_color", "shadow_color", "glow_color", "extrude_color"})) return 1;
+    if (in(k, {"color_mode", "color", "color2", "colors_from", "accent", "accent_color", "ornament_color", "ink", "accent_source", "fire_colors", "muzzle_colors", "electric_colors", "sfx_colors", "neon_color", "alert", "fill", "angle", "outline_color", "shadow_color", "plate_color", "glow_color", "extrude_color"})) return 1;
     if (in(k, {"gain", "smoothing", "idle", "halo_pulse", "halo_breathe", "halo_hits", "halo_waves", "fps", "react"})) return 2;
-    if (in(k, {"clock_24h", "seconds", "language", "weather", "fahrenheit", "show_lyrics", "viz", "fallback", "offset", "first_day", "weekends",
+    if (in(k, {"clock_24h", "seconds", "colon_style", "leading_zero", "date_position", "language", "weather", "fahrenheit", "show_lyrics", "viz", "fallback", "offset", "first_day", "weekends",
                "week_numbers", "show_cpu", "show_ram", "show_gpu", "show_temp", "show_net", "show_disk", "show_battery", "disk_path",
                "interval", "weather_fx", "weather_location", "weeks", "folders", "author", "show_total"}))
       return 3;

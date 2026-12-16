@@ -93,6 +93,20 @@ Ryoku's clock faces and date strips.
 | Key | Values | Default | |
 |---|---|---|---|
 | `face` | `digital`, `minimal`, `analog`, `flip`, `rings`, `bighour`, `metal`, `goodnight`, `grand`, `column`, `outline`, `banner`, `stacked`, `chinese`, `japanese`, `korean`, `medieval`, `islamic`, `egyptian`, `greek`, `roman` | `"digital"` | Face |
+| `align` | `auto`, `left`, `center`, `right` | `"auto"` | Align |
+| `valign` | `center`, `top`, `bottom` | `"center"` | Vertical |
+| `font` |  | `"auto"` | Font |
+| `font_weight` | `auto`, `thin`, `extralight`, `light`, `regular`, `medium`, `semibold`, `bold`, `extrabold`, `black` | `"auto"` | Weight |
+| `italic` | `true` / `false` | `false` | Italic |
+| `letter_spacing` | -10 – 40 | `0` | Letter spacing |
+| `colon_style` | `colon`, `dot`, `space`, `none` | `"colon"` | Time separator |
+| `leading_zero` | `true` / `false` | `true` | Leading zero |
+| `shadow` | 0 – 1 | `0` | Shadow |
+| `shadow_color` | palette role (`primary`, `secondary`, `tertiary`, `on_surface`, …) or `#rrggbb` | `"#000000"` | Shadow colour |
+| `plate` | `none`, `glass`, `solid`, `outline` | `"none"` | Background |
+| `plate_color` | palette role (`primary`, `secondary`, `tertiary`, `on_surface`, …) or `#rrggbb` | `"surface"` | Bg colour |
+| `plate_opacity` | 0.1 – 1 | `0.85` | Bg opacity |
+| `plate_radius` | 0 – 64 | `18` | Bg corners |
 | `ornament` | `none`, `chinese`, `japanese`, `korean`, `medieval`, `islamic`, `egyptian`, `greek`, `roman` | `"none"` | Ornament |
 | `ornament_layout` | `frame`, `corners`, `top_bottom`, `top`, `bottom` | `"frame"` | Ornament layout |
 | `ornament_detail` | `minimal`, `balanced`, `ornate` | `"balanced"` | Ornament detail |
@@ -100,6 +114,7 @@ Ryoku's clock faces and date strips.
 | `ornament_thickness` | 0.5 – 2.5 | `1` | Ornament thickness × |
 | `ornament_color` | palette role (`primary`, `secondary`, `tertiary`, `on_surface`, …) or `#rrggbb` | `"auto"` | Ornament colour |
 | `date` | `none`, `inline`, `badge`, `stacked` | `"inline"` | Date |
+| `date_position` | `bottom`, `top` | `"bottom"` | Date position |
 | `clock_24h` | `true` / `false` | `true` | 24-hour |
 | `seconds` | `true` / `false` | `false` | Seconds |
 | `accent` | `auto`, `primary`, `secondary`, `tertiary`, `brand`, `mono`, `custom` | `"primary"` | Accent |
