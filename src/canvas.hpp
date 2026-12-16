@@ -21,6 +21,9 @@ public:
   [[nodiscard]] float scale() const { return m_scale; }
 
   void roundRect(float x, float y, float w, float h, float radius, Color fill, float strokeW = 0, Color stroke = {});
+  // Modern elevated glass/solid card surface with specular top highlight and crisp border.
+  void card(float x, float y, float w, float h, float radius, Color surface, Color accent, Color ink, bool solid,
+            float opacity, bool shadow = false);
   void circle(float cx, float cy, float r, Color fill, float strokeW = 0, Color stroke = {});
   void segment(float x1, float y1, float x2, float y2, float width, Color color, bool roundCap = true);
   // angles in radians, 0 = 12 o'clock, clockwise

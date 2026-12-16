@@ -618,11 +618,17 @@ void NowPlayingWidget::drawSleeve(Canvas& c, const MediaState& s, const Places& 
   if (p.cover.w <= 0) return;
   const Rect& r = p.cover;
   const bool shaped = m_cfg.coverShape != "rounded" && m_shapeNow.size() == 128;
-  if (m_art.tex)
+  if (!shaped && m_cfg.layout != "cyber") {
+    c.roundRect(r.x, r.y + 3, r.w, r.h, p.coverRadius, Color{0, 0, 0, 0.28F * m_paint.op});
+    c.roundRect(r.x, r.y + 1.5F, r.w, r.h, p.coverRadius, Color{0, 0, 0, 0.16F * m_paint.op});
+  }
+  if (m_art.tex) {
     c.image(m_art.tex, m_art.w, m_art.h, r.x, r.y, r.w, r.h, p.coverRadius, m_paint.op, 0, shaped ? m_shapeNow.data() : nullptr);
-  else {
-    c.roundRect(r.x, r.y, r.w, r.h, p.coverRadius, tint(m_noct.color("surface_variant", m_paint.surface)));
-    noteGlyph(c, r.x + r.w / 2, r.y + r.h / 2, std::min(40.0F, r.w * 0.24F), tint(m_paint.dim));
+    if (!shaped && m_cfg.layout != "cyber")
+      c.roundRect(r.x, r.y, r.w, r.h, p.coverRadius, kClear, 1, tint(m_paint.ink, 0.14F));
+  } else {
+    c.roundRect(r.x, r.y, r.w, r.h, p.coverRadius, tint(m_noct.color("surface_variant", m_paint.surface)), 1, tint(m_paint.ink, 0.12F));
+    noteGlyph(c, r.x + r.w / 2, r.y + r.h / 2, std::min(40.0F, r.w * 0.24F), tint(m_paint.dim, 0.85F));
   }
   // cyber: tick brackets bridging the sleeve's corners, cyan apposing magenta
   if (m_cfg.layout == "cyber" && m_art.tex) {
@@ -1067,8 +1073,12 @@ void NowPlayingWidget::drawTransport(Canvas& c, const MediaState& s, const Place
   const float cy = p.ctrlY, k = p.playR / 19;  // the sheet's size is the measure
   auto moveBg = [&](const char* id, float x, float r, bool filled, bool enabled) {
     const bool hot = m_hover == id && enabled;
-    if (filled) c.circle(x, cy, r, tint(m_accent, enabled ? 1.0F : 0.4F));
-    else if (hot) c.circle(x, cy, r, tint(m_paint.ink, 0.12F));
+    if (filled) {
+      if (enabled) c.circle(x, cy, r * (hot ? 1.32F : 1.24F), tint(m_accent, hot ? 0.28F : 0.20F));
+      c.circle(x, cy, r, tint(m_accent, enabled ? 1.0F : 0.4F));
+    } else if (hot) {
+      c.circle(x, cy, r, tint(m_paint.ink, 0.14F));
+    }
   };
   moveBg("prev", p.prevX, p.sideR, false, s.canPrev);
   moveBg("play", p.playX, p.playR, true, s.canToggle);
@@ -1137,17 +1147,23 @@ void NowPlayingWidget::draw(const DrawContext& ctx) {
       const float y0 = top + (bottom - top) * static_cast<float>(i) / 18;
       c.roundRect(p.plate.x, y0, p.plate.w, bottom - y0, p.radius, Color{0, 0, 0, (0.012F + 0.125F * t * t) * m_paint.op});
     }
-    c.roundRect(p.plate.x, p.plate.y, p.plate.w, p.plate.h, p.radius, kClear, 1,
-                tint(m_paint.ink, m_hover.empty() ? 0.11F : 0.18F));
+    c.roundRect(p.plate.x, p.plate.y, p.plate.w, p.plate.h, p.radius, kClear, 1.2F,
+                tint(m_paint.ink, m_hover.empty() ? 0.16F : 0.24F));
+    if (p.plate.w > p.radius * 2 + 6)
+      c.segment(p.plate.x + p.radius * 0.8F, p.plate.y + 1.1F, p.plate.x + p.plate.w - p.radius * 0.8F, p.plate.y + 1.1F, 1.0F,
+                Color{1, 1, 1, 0.22F * m_paint.op}, true);
   } else if (m_cfg.plate == "cover") {
     // the sleeve, blurred, under a near-opaque plate tinted a tenth toward it
     if (s.present && m_art.tex)
       c.image(m_art.tex, m_art.w, m_art.h, p.plate.x, p.plate.y, p.plate.w, p.plate.h, p.radius, 0.55F * m_paint.op, 28);
     const Color plate = m_paint.surface.mix(m_accent, 0.10F);
-    c.roundRect(p.plate.x, p.plate.y, p.plate.w, p.plate.h, p.radius, tint(plate, 0.80F),
-                1, tint(m_paint.ink, m_hover.empty() ? 0.11F : 0.18F));
+    c.roundRect(p.plate.x, p.plate.y, p.plate.w, p.plate.h, p.radius, tint(plate, 0.82F),
+                1.2F, tint(m_paint.ink, m_hover.empty() ? 0.16F : 0.24F));
+    if (p.plate.w > p.radius * 2 + 6)
+      c.segment(p.plate.x + p.radius * 0.8F, p.plate.y + 1.1F, p.plate.x + p.plate.w - p.radius * 0.8F, p.plate.y + 1.1F, 1.0F,
+                Color{1, 1, 1, 0.22F * m_paint.op}, true);
   } else if (m_cfg.plate == "glass") {
-    c.roundRect(p.plate.x, p.plate.y, p.plate.w, p.plate.h, p.radius, tint(m_paint.surface, 0.35F), 1, tint(m_paint.ink, 0.12F));
+    c.card(p.plate.x, p.plate.y, p.plate.w, p.plate.h, p.radius, m_paint.surface, m_accent, m_paint.ink, false, m_paint.op);
   }
 
   const bool seekable = s.present && !s.radio() && s.lengthUs > 0;

@@ -166,6 +166,25 @@ void Canvas::roundRect(float x, float y, float w, float h, float radius, Color f
   shape(0, X, Y, X + W, Y + H, p, fill, strokeW * m_scale, stroke);
 }
 
+void Canvas::card(float x, float y, float w, float h, float radius, Color surface, Color accent, Color ink, bool solid,
+                  float opacity, bool shadow) {
+  const float r = std::min({radius, w * 0.5F, h * 0.5F});
+  if (shadow) {
+    roundRect(x - 1, y + 4, w + 2, h + 1, r + 1, Color{0, 0, 0, 0.20F * opacity});
+    roundRect(x, y + 2, w, h, r, Color{0, 0, 0, 0.16F * opacity});
+  }
+  Color body = surface.mix(accent, solid ? 0.07F : 0.10F);
+  body.a = (solid ? 0.95F : 0.74F) * opacity;
+  Color border = ink.mix(accent, 0.18F);
+  border.a = (solid ? 0.15F : 0.20F) * opacity;
+  roundRect(x, y, w, h, r, body, 1.2F, border);
+  // Subtle top specular rim for crisp glass depth without hard horizontal seams
+  if (w > r * 2 + 6 && h > 16) {
+    const float inset = std::max(r * 0.75F, 6.0F);
+    segment(x + inset, y + 1.1F, x + w - inset, y + 1.1F, 1.0F, Color{1, 1, 1, (solid ? 0.14F : 0.24F) * opacity}, true);
+  }
+}
+
 void Canvas::circle(float cx, float cy, float r, Color fill, float strokeW, Color stroke) {
   const float X = m_ox + cx * m_scale, Y = m_oy + cy * m_scale, R = r * m_scale;
   const float p[8] = {X, Y, R, 0, 0, 0, 0, 0};

@@ -1609,14 +1609,16 @@ ClockWidget::Scene ClockWidget::build(std::time_t now) {
       bg.h = sc.h;
       bg.r = rad;
       if (m_cfg.plate == "solid") {
-        bg.color = withAlpha(pc, 0.90F * pop);
+        bg.color = withAlpha(pc.mix(m_accent, 0.06F), 0.94F * pop);
+        bg.strokeW = 1.2F;
+        bg.stroke = withAlpha(m_ink, 0.14F * pop);
       } else if (m_cfg.plate == "outline") {
         bg.color = Color{0, 0, 0, 0};
         bg.strokeW = 2.2F;
         bg.stroke = withAlpha(pc, 0.85F * pop);
       } else {  // glass
-        bg.color = withAlpha(pc, 0.45F * pop);
-        bg.strokeW = 1.5F;
+        bg.color = withAlpha(pc.mix(m_accent, 0.08F), 0.66F * pop);
+        bg.strokeW = 1.4F;
         bg.stroke = withAlpha(m_ink, 0.22F * pop);
       }
       sc.items.insert(sc.items.begin(), std::move(bg));

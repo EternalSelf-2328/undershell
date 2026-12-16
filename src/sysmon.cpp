@@ -339,13 +339,13 @@ void SystemWidget::draw(const DrawContext& ctx) {
   c.begin(ctx.w, ctx.h, ctx.scale, ctx.text);
   const float W = ctx.w, H = ctx.h, op = static_cast<float>(m_cfg.opacity);
   if (m_cfg.plate != "none")
-    c.roundRect(0, 0, W, H, std::min(W, H) * 0.1F, withA(m_surface.mix(m_accent, 0.05F), (m_cfg.plate == "solid" ? 0.94F : 0.58F) * op), 1,
-                withA(m_ink, 0.1F * op));
+    c.card(0, 0, W, H, std::min(W, H) * 0.1F, m_surface, m_accent, m_ink, m_cfg.plate == "solid", op);
   const float pad = std::min(W, H) * 0.085F;
   const float x0 = pad, y0 = pad, w = W - 2 * pad, h = H - 2 * pad;
   const std::vector<Metric> ms = metrics();
   const int n = static_cast<int>(ms.size());
-  const Color ink = withA(m_ink, op), dim = withA(m_ink, 0.72F * op), track = withA(m_ink, 0.16F * op);
+  const Color ink = withA(m_ink, op), dim = withA(m_ink, 0.74F * op), track = withA(m_ink, 0.16F * op);
+  const Color cellBg = withA(m_ink, 0.045F * op), cellBorder = withA(m_ink, 0.085F * op);
   auto tone = [&](const Metric& m) { return withA(m.alert ? m_alert : m_accent, op); };
   if (n == 0 || w <= 0 || h <= 0) {
     place(c, m_es ? "Nada que mostrar" : "Nothing to show", {.family = m_cfg.font, .size = std::max(10.0F, H * 0.12F), .weight = 500}, W / 2,
@@ -364,27 +364,37 @@ void SystemWidget::draw(const DrawContext& ctx) {
     float best = 0;
     for (int k = 1; k <= n; ++k) {
       const int rk = (n + k - 1) / k;
-      const float rad = std::min(w / static_cast<float>(k) * 0.36F, h / static_cast<float>(rk) * 0.285F);
+      const float rad = std::min(w / static_cast<float>(k) * 0.34F, h / static_cast<float>(rk) * 0.275F);
       if (rad > best + 0.01F) best = rad, cols = k, rows = rk;
     }
-    const float cw = w / static_cast<float>(cols), ch = h / static_cast<float>(rows);
-    const float r = std::min(cw * 0.36F, ch * 0.285F), lw = std::max(2.2F, r * 0.18F);
+    const float gap = std::min(w, h) * 0.035F;
+    const float cw = (w - gap * static_cast<float>(cols - 1)) / static_cast<float>(cols);
+    const float ch = (h - gap * static_cast<float>(rows - 1)) / static_cast<float>(rows);
+    const float r = std::min(cw * 0.34F, ch * 0.275F), lw = std::max(2.4F, r * 0.19F);
     for (int i = 0; i < n; ++i) {
       const Metric& m = ms[static_cast<size_t>(i)];
-      const float cx = x0 + (static_cast<float>(i % cols) + 0.5F) * cw;
-      const float cy = y0 + static_cast<float>(i / cols) * ch + ch * 0.39F;
+      const float rx = x0 + static_cast<float>(i % cols) * (cw + gap);
+      const float ry = y0 + static_cast<float>(i / cols) * (ch + gap);
+      c.roundRect(rx, ry, cw, ch, std::min(cw, ch) * 0.16F, cellBg, 1, cellBorder);
+      const float cx = rx + cw * 0.5F, cy = ry + ch * 0.40F;
       c.arc(cx, cy, r, lw, 0, 6.2831853F, track, false);  // (angles from 12 o'clock, clockwise)
-      if (m.frac > 0.002) c.arc(cx, cy, r, lw, 0, static_cast<float>(m.frac) * 6.2831853F, tone(m), true);
+      if (m.frac > 0.002) {
+        const float span = static_cast<float>(m.frac) * 6.2831853F;
+        c.arc(cx, cy, r, lw * 1.55F, 0, span, withA(tone(m), 0.18F), true);
+        c.arc(cx, cy, r, lw, 0, span, tone(m), true);
+      }
       const std::string v = m.history2 ? rate(m_sample.down, false) : m.value;  // the network's ring: the download, short
       place(c, v, {.family = m_cfg.font, .size = r * (v.size() > 5 ? 0.35F : 0.45F), .weight = 650}, cx, cy, 1, ink);
-      const float labelY = cy + r + lw * 0.5F + std::max(7.5F, ch * 0.14F);
-      place(c, m.label, {.family = m_cfg.font, .size = std::max(9.0F, r * 0.33F), .weight = 500}, cx, labelY, 1, dim);
+      const float labelY = cy + r + lw * 0.5F + std::max(7.5F, ch * 0.13F);
+      place(c, m.label, {.family = m_cfg.font, .size = std::max(9.0F, r * 0.32F), .weight = 500}, cx, labelY, 1, dim);
     }
   } else if (m_cfg.layout == "bars" || m_cfg.layout == "text") {
     int cols = 1, rows = 1;
     grid(m_cfg.layout == "bars" ? 5.0F : 4.0F, cols, rows);
-    const float colGap = cols > 1 ? std::max(16.0F, w * 0.06F) : 0.0F;
-    const float cw = (w - colGap * static_cast<float>(cols - 1)) / static_cast<float>(cols), rh = h / static_cast<float>(rows);
+    const float colGap = cols > 1 ? std::max(12.0F, w * 0.045F) : 0.0F;
+    const float rowGap = m_cfg.layout == "text" ? std::max(5.0F, h * 0.045F) : std::max(3.0F, h * 0.02F);
+    const float cw = (w - colGap * static_cast<float>(cols - 1)) / static_cast<float>(cols);
+    const float rh = (h - rowGap * static_cast<float>(rows - 1)) / static_cast<float>(rows);
     const float fs = std::min(rh * 0.40F, cw * 0.072F);
     const TextStyle label{.family = m_cfg.font, .size = fs, .weight = 500}, value{.family = m_cfg.font, .size = fs, .weight = 650};
     float labelW = 0, valW = 0;
@@ -395,26 +405,38 @@ void SystemWidget::draw(const DrawContext& ctx) {
     for (int i = 0; i < n; ++i) {
       const Metric& m = ms[static_cast<size_t>(i)];
       const int col = i / rows, row = i % rows;
-      const float x = x0 + static_cast<float>(col) * (cw + colGap), cy = y0 + (static_cast<float>(row) + 0.5F) * rh;
-      const float gap = std::max(fs * 0.75F, cw * 0.045F), right = x + cw;
-      place(c, m.label, label, x, cy, 0, dim);
+      const float rx = x0 + static_cast<float>(col) * (cw + colGap);
+      const float ry = y0 + static_cast<float>(row) * (rh + rowGap);
+      const float cy = ry + rh * 0.5F;
+      const float innerPad = m_cfg.layout == "text" ? std::max(8.0F, rh * 0.24F) : 0.0F;
+      if (m_cfg.layout == "text") {
+        c.roundRect(rx, ry, cw, rh, std::min(10.0F, rh * 0.28F), cellBg, 1, cellBorder);
+        c.circle(rx + innerPad, cy, std::max(2.5F, fs * 0.22F), tone(m));
+      }
+      const float lx = rx + (m_cfg.layout == "text" ? innerPad + std::max(7.0F, fs * 0.55F) : 0.0F);
+      const float gap = std::max(fs * 0.75F, cw * 0.045F), right = rx + cw - innerPad;
+      place(c, m.label, label, lx, cy, 0, dim);
       // the detail too when it fits beside the label with comfortable breathing room
       std::string v = m.value;
       if (m_cfg.layout == "text" && !m.detail.empty() &&
-          Canvas::measure(m.value + " · " + m.detail, value).w <= right - x - labelW - gap * 1.4F)
+          Canvas::measure(m.value + " · " + m.detail, value).w <= right - lx - labelW - gap * 1.1F)
         v = m.value + " · " + m.detail;
       place(c, v, value, right, cy, 2, m.alert ? tone(m) : ink);
       if (m_cfg.layout == "bars") {
-        const float bx = x + labelW + gap, bw = std::max(4.0F, right - valW - gap - bx);
-        const float bh = std::max(4.0F, std::min(8.0F, rh * 0.24F));
-        c.roundRect(bx, cy - bh / 2, bw, bh, bh / 2, track);
-        if (m.frac > 0.002) c.roundRect(bx, cy - bh / 2, std::max(bh, bw * static_cast<float>(m.frac)), bh, bh / 2, tone(m));
+        const float bx = lx + labelW + gap, bw = std::max(4.0F, right - valW - gap - bx);
+        const float bh = std::max(5.0F, std::min(9.0F, rh * 0.28F));
+        c.roundRect(bx, cy - bh / 2, bw, bh, bh / 2, track, 1, withA(m_ink, 0.07F * op));
+        if (m.frac > 0.002) {
+          const float fw = std::max(bh, bw * static_cast<float>(m.frac));
+          c.roundRect(bx, cy - bh / 2, fw, bh, bh / 2, tone(m));
+          if (fw > bh + 4) c.segment(bx + bh * 0.5F, cy - bh * 0.26F, bx + fw - bh * 0.5F, cy - bh * 0.26F, 1.0F, Color{1, 1, 1, 0.28F * op}, true);
+        }
       }
     }
   } else {  // graph: the last minute of each, as an area under a line
     int cols = 1, rows = 1;
     grid(3.2F, cols, rows);
-    const float colGap = cols > 1 ? std::max(14.0F, w * 0.055F) : 0.0F;
+    const float colGap = cols > 1 ? std::max(12.0F, w * 0.048F) : 0.0F;
     const float rowGap = rows > 1 ? std::max(8.0F, h * 0.045F) : 0.0F;
     const float cw = (w - colGap * static_cast<float>(cols - 1)) / static_cast<float>(cols);
     const float rh = (h - rowGap * static_cast<float>(rows - 1)) / static_cast<float>(rows);
@@ -432,33 +454,41 @@ void SystemWidget::draw(const DrawContext& ctx) {
       const float gy = y + fs * 1.38F, gh = rh - fs * 1.38F;
       if (gh < 6) continue;
       // subtle recessed plot surface and mid-line reference
-      c.roundRect(x, gy, gw, gh, std::min(4.0F, gh * 0.16F), withA(m_ink, 0.045F * op), 1, withA(m_ink, 0.08F * op));
-      c.segment(x + 1, gy + gh * 0.5F, x + gw - 1, gy + gh * 0.5F, 1, withA(m_ink, 0.06F * op), false);
+      c.roundRect(x, gy, gw, gh, std::min(6.0F, gh * 0.18F), cellBg, 1, cellBorder);
+      c.segment(x + 2, gy + gh * 0.5F, x + gw - 2, gy + gh * 0.5F, 1, withA(m_ink, 0.065F * op), false);
       auto plot = [&](const std::deque<float>& hist, float scale, Color line, bool area) {
         const size_t k = hist.size();
         if (k == 0) return;
+        float lastX = x + gw - 2, lastY = gy + gh - 2;
         if (k == 1) {
-          const float vy = gy + gh - std::clamp(hist[0] / scale, 0.0F, 1.0F) * (gh - 2) - 1;
+          const float vy = gy + gh - 2 - std::clamp(hist[0] / scale, 0.0F, 1.0F) * (gh - 4);
           if (area) {
-            c.triangle(x + 1, vy, x + gw - 1, vy, x + gw - 1, gy + gh - 1, withA(line, 0.18F));
-            c.triangle(x + 1, vy, x + gw - 1, gy + gh - 1, x + 1, gy + gh - 1, withA(line, 0.18F));
+            c.triangle(x + 2, vy, x + gw - 2, vy, x + gw - 2, gy + gh - 2, withA(line, 0.22F));
+            c.triangle(x + 2, vy, x + gw - 2, gy + gh - 2, x + 2, gy + gh - 2, withA(line, 0.22F));
           }
-          c.segment(x + 1, vy, x + gw - 1, vy, std::max(1.4F, rh * 0.03F), line);
-          return;
-        }
-        const float step = (gw - 2) / static_cast<float>(kHistory - 1);
-        float px = x + gw - 1 - static_cast<float>(k - 1) * step, py = 0;
-        for (size_t j = 0; j < k; ++j) {
-          const float vx = x + gw - 1 - static_cast<float>(k - 1 - j) * step;
-          const float vy = gy + gh - 1 - std::clamp(hist[j] / scale, 0.0F, 1.0F) * (gh - 2);
-          if (j > 0) {
-            if (area) {
-              c.triangle(px, py, vx, vy, vx, gy + gh - 1, withA(line, 0.22F));
-              c.triangle(px, py, vx, gy + gh - 1, px, gy + gh - 1, withA(line, 0.22F));
+          c.segment(x + 2, vy, x + gw - 2, vy, std::max(1.6F, rh * 0.032F), line);
+          lastY = vy;
+        } else {
+          const float step = (gw - 4) / static_cast<float>(kHistory - 1);
+          float px = x + gw - 2 - static_cast<float>(k - 1) * step, py = 0;
+          for (size_t j = 0; j < k; ++j) {
+            const float vx = x + gw - 2 - static_cast<float>(k - 1 - j) * step;
+            const float vy = gy + gh - 2 - std::clamp(hist[j] / scale, 0.0F, 1.0F) * (gh - 4);
+            if (j > 0) {
+              if (area) {
+                c.triangle(px, py, vx, vy, vx, gy + gh - 2, withA(line, 0.24F));
+                c.triangle(px, py, vx, gy + gh - 2, px, gy + gh - 2, withA(line, 0.24F));
+              }
+              c.segment(px, py, vx, vy, std::max(1.6F, rh * 0.032F), line);
             }
-            c.segment(px, py, vx, vy, std::max(1.4F, rh * 0.03F), line);
+            px = vx, py = vy;
           }
-          px = vx, py = vy;
+          lastX = px;
+          lastY = py;
+        }
+        if (area) {
+          c.circle(lastX, lastY, std::max(3.6F, rh * 0.06F), withA(line, 0.26F));
+          c.circle(lastX, lastY, std::max(2.0F, rh * 0.034F), line);
         }
       };
       if (m.history2) {

@@ -197,7 +197,7 @@ void NotesWidget::draw(const DrawContext& ctx) {
     const float tw = std::min(W * 0.34F, S * 6);
     c.roundRect(W / 2 - tw / 2, inset - S * 0.45F, tw, S * 1.1F, 2, Color{1, 1, 1, 0.38F * op});
   } else if (m_cfg.plate == "glass") {
-    c.roundRect(0, 0, W, H, std::min(W, H) * 0.06F, withA(m_surfaceC, 0.6F * op), 1, withA(m_inkC, 0.1F * op));
+    c.card(0, 0, W, H, std::min(W, H) * 0.07F, m_surfaceC, m_accentC, m_inkC, false, op);
   }
   const float pad = inset + std::max(12.0F, S * 0.95F);
   const float x0 = pad, maxW = std::max(20.0F, W - 2 * pad), bottom = H - pad * 0.7F;

@@ -3858,8 +3858,9 @@ void App::drawUi(EditSurface& e) {
   layoutUi(e);
   const float W = static_cast<float>(e.w), H = static_cast<float>(e.h);
   const bool es = spanishUi();
-  const Color plate{0.075F, 0.075F, 0.085F, 0.94F}, raised{1, 1, 1, 0.06F}, line{1, 1, 1, 0.09F};
-  const Color ink{0.96F, 0.95F, 0.93F, 1}, dim{0.96F, 0.95F, 0.93F, 0.55F};
+  const Color basePlate = m_noctalia.state().color("surface", Color{0.075F, 0.075F, 0.090F, 1}).mix(Color{0.06F, 0.06F, 0.075F, 1}, 0.65F);
+  const Color plate{basePlate.r, basePlate.g, basePlate.b, 0.94F}, raised{1, 1, 1, 0.085F}, line{1, 1, 1, 0.13F};
+  const Color ink{0.96F, 0.95F, 0.93F, 1}, dim{0.96F, 0.95F, 0.93F, 0.68F};
   const Color accent = readableAccent(m_selected && m_selected->impl ? m_selected->impl->accent() : m_noctalia.state().color("primary"));
   const Color onAccent{0.06F, 0.06F, 0.07F, 1};
   Canvas& cv = m_editCanvas;
@@ -3902,8 +3903,13 @@ void App::drawUi(EditSurface& e) {
     return m_uiHover >= 0 && m_uiHover < static_cast<int>(m_ui.size()) && &m_ui[static_cast<size_t>(m_uiHover)] == &c;
   };
   auto plateAt = [&](const Rect& r, float radius) {
-    cv.roundRect(r.x, r.y + 3, r.w, r.h, radius, Color{0, 0, 0, 0.28F});  // soft drop shadow
-    cv.roundRect(r.x, r.y, r.w, r.h, radius, plate, 1, line);
+    cv.roundRect(r.x - 1, r.y + 5, r.w + 2, r.h + 1, radius + 1, Color{0, 0, 0, 0.24F});  // ambient drop shadow
+    cv.roundRect(r.x, r.y + 2, r.w, r.h, radius, Color{0, 0, 0, 0.22F});                  // contact shadow
+    cv.roundRect(r.x, r.y, r.w, r.h, radius, plate, 1.2F, line);
+    if (r.w > radius * 2 + 8 && r.h > 18) {
+      const float inset = std::max(radius * 0.75F, 6.0F);
+      cv.segment(r.x + inset, r.y + 1.1F, r.x + r.w - inset, r.y + 1.1F, 1.0F, Color{1, 1, 1, 0.18F}, true);
+    }
   };
 
   if (m_wallPatchPicking) {

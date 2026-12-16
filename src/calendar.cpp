@@ -195,10 +195,8 @@ void CalendarWidget::draw(const DrawContext& ctx) {
   c.begin(ctx.w, ctx.h, ctx.scale, ctx.text);
   const float w = ctx.w, h = ctx.h, op = static_cast<float>(m_cfg.opacity);
   const float radius = std::min(w, h) * 0.08F;
-  if (m_cfg.plate != "none") {
-    const float a = m_cfg.plate == "solid" ? 0.94F : 0.58F;
-    c.roundRect(0, 0, w, h, radius, withA(m_surface.mix(m_accent, 0.06F), a * op), 1, withA(m_ink, 0.10F * op));
-  }
+  if (m_cfg.plate != "none")
+    c.card(0, 0, w, h, radius, m_surface, m_accent, m_ink, m_cfg.plate == "solid", op);
   const Day t = today();
   if (m_events.empty() && !m_sources.empty()) loadEvents(t);  // drawn before its first tick
   if (m_cfg.layout == "week") drawWeek(c, w, h, t);
@@ -221,14 +219,21 @@ void CalendarWidget::drawMonth(Canvas& c, float w, float h, const Day& t) {
   const float wkW = m_cfg.weekNumbers ? iw * 0.09F : 0;
   const float cw = (iw - wkW) / 7, ch = (ih - headH - dayRowH) / static_cast<float>(rows);
   const float fs = std::min(cw, ch);
-  // the month and the year
+  // the month and the year (year in a subtle accent pill)
   const TextStyle head{.family = m_cfg.font, .size = std::min(headH * 0.62F, iw * 0.09F), .weight = 700};
   const std::string month = m_es ? kMonthsEs[t.m - 1] : kMonthsEn[t.m - 1];
   const auto ms = Canvas::measure(month, head);
-  const float hy = pad + (headH * 0.8F - ms.h) / 2;
+  const float hy = pad + (headH * 0.78F - ms.h) / 2;
   c.text(month, head, pad + wkW + cw * 0.18F, hy, withA(m_ink, op));
-  c.text(std::to_string(t.y), TextStyle{.family = m_cfg.font, .size = head.size, .weight = 500}, pad + wkW + cw * 0.18F + ms.w + head.size * 0.35F,
-         hy, withA(m_accent, op));
+  const std::string yr = std::to_string(t.y);
+  const TextStyle yrSt{.family = m_cfg.font, .size = head.size * 0.62F, .weight = 650};
+  const auto ys = Canvas::measure(yr, yrSt);
+  const float pillW = ys.w + head.size * 0.56F, pillH = ys.h + head.size * 0.24F;
+  const float pillX = pad + iw - pillW - cw * 0.12F, pillY = hy + (ms.h - pillH) / 2;
+  c.roundRect(pillX, pillY, pillW, pillH, pillH * 0.5F, withA(m_accent, 0.16F * op), 1, withA(m_accent, 0.30F * op));
+  c.text(yr, yrSt, pillX + (pillW - ys.w) / 2, pillY + (pillH - ys.h) / 2, withA(m_accent, op));
+  // subtle divider below header
+  c.segment(pad + wkW + cw * 0.12F, pad + headH * 0.96F, pad + iw - cw * 0.12F, pad + headH * 0.96F, 1, withA(m_ink, 0.10F * op), false);
   // the days' initials
   const TextStyle ini{.family = m_cfg.font, .size = std::min(dayRowH * 0.55F, cw * 0.4F), .weight = 600};
   for (int k = 0; k < 7; ++k) {
@@ -254,6 +259,7 @@ void CalendarWidget::drawMonth(Canvas& c, float w, float h, const Day& t) {
       const float cx = pad + wkW + cw * (k + 0.5F), cy = gy + ch * (r + 0.5F);
       if (d == t.d) {
         const bool hasEv = !eventsOn(t.y, t.m, d).empty();
+        c.circle(cx, cy, fs * 0.48F, withA(m_accent, 0.20F * op));
         c.circle(cx, cy, fs * 0.42F, withA(m_accent, op));
         centred(c, std::to_string(d), numToday, cx, hasEv ? cy - fs * 0.07F : cy, withA(m_onAccent, op));
         if (hasEv) dots(c, t.y, t.m, d, cx, cy + fs * 0.24F, fs * 0.036F, m_onAccent);
@@ -319,6 +325,7 @@ void CalendarWidget::drawPage(Canvas& c, float w, float h, const Day& t) {
     c.clip(0, 0, w, band);
     c.roundRect(0, 0, w, h, radius, withA(m_accent, op));
     c.clip();
+    c.segment(0, band + 0.5F, w, band + 0.5F, 2, Color{0, 0, 0, 0.22F * op}, false);
     centred(c, upper, head, w / 2, band / 2, withA(m_onAccent, op));
   } else {
     centred(c, upper, head, w / 2, band / 2, withA(m_accent, op));
@@ -352,13 +359,14 @@ void CalendarWidget::drawPage(Canvas& c, float w, float h, const Day& t) {
       break;
     }
     const Color col = e.color.empty() ? m_accent : Color::fromHex(e.color);
-    c.roundRect(pad, y + rowH * 0.18F, std::max(2.0F, rowH * 0.1F), rowH * 0.64F, 1, withA(col, op));
+    c.roundRect(pad - 4, y + 1, w - 2 * pad + 8, rowH - 3, std::min(7.0F, rowH * 0.26F), withA(m_ink, 0.055F * op), 1, withA(m_ink, 0.085F * op));
+    c.roundRect(pad + 1, y + rowH * 0.20F, std::max(2.5F, rowH * 0.1F), rowH * 0.58F, 1.5F, withA(col, op));
     std::tm tm{};
     const std::time_t st = static_cast<std::time_t>(e.start);
     localtime_r(&st, &tm);
     const std::string when = e.allDay ? std::string("·") : std::format("{:02}:{:02}", tm.tm_hour, tm.tm_min);
-    c.text(when, time, pad + rowH * 0.35F, y + (rowH - Canvas::measure(when, time).h) / 2, withA(m_ink, 0.65F * op));
-    c.text(e.title, row, pad + rowH * 2.6F, y + (rowH - Canvas::measure(e.title, row).h) / 2, withA(m_ink, op));
+    c.text(when, time, pad + rowH * 0.38F, y + (rowH - Canvas::measure(when, time).h) / 2, withA(m_ink, 0.72F * op));
+    c.text(e.title, row, pad + rowH * 2.65F, y + (rowH - Canvas::measure(e.title, row).h) / 2, withA(m_ink, op));
   }
 }
 
@@ -392,21 +400,23 @@ void CalendarWidget::drawAgenda(Canvas& c, float w, float h, const Day& t) {
     c.text(label, dayStyle, pad, y, withA(k == 0 ? m_accent : m_ink, (k == 0 ? 1.0F : 0.55F) * op));
     y += unit * 1.35F;
     for (const CalEvent* e : ev) {
-      const float rh = e->place.empty() ? unit * 1.6F : unit * 2.35F;
+      const float rh = e->place.empty() ? unit * 1.85F : unit * 2.55F;
       if (y + rh > h - pad * 0.6F) {
         y = h;  // out of room
         break;
       }
       const Color col = e->color.empty() ? m_accent : Color::fromHex(e->color);
-      c.roundRect(pad, y + unit * 0.2F, std::max(2.5F, unit * 0.16F), rh - unit * 0.55F, 1.5F, withA(col, op));
+      c.roundRect(pad, y, w - 2 * pad, rh - unit * 0.25F, std::min(9.0F, unit * 0.45F), withA(m_ink, 0.055F * op), 1, withA(m_ink, 0.09F * op));
+      c.roundRect(pad + unit * 0.35F, y + unit * 0.32F, std::max(3.0F, unit * 0.18F), rh - unit * 0.88F, 1.5F, withA(col, op));
       std::tm tm{};
       const std::time_t st = static_cast<std::time_t>(std::max(e->start, localMidnight(dy, dm, dd)));
       localtime_r(&st, &tm);
       const std::string when = e->allDay ? (m_es ? "Todo el día" : "All day") : std::format("{:02}:{:02}", tm.tm_hour, tm.tm_min);
-      c.text(when, e->allDay ? TextStyle{.family = m_cfg.font, .size = unit * 0.66F, .weight = 600} : time, pad + unit * 0.6F, y + unit * 0.12F,
-             withA(m_ink, 0.6F * op));
-      c.text(e->title, what, pad + unit * 4.4F, y, withA(m_ink, op));
-      if (!e->place.empty()) c.text(e->place, where, pad + unit * 4.4F, y + unit * 1.25F, withA(m_ink, 0.5F * op));
+      const float titleX = pad + unit * (e->allDay ? 5.1F : 4.5F);
+      c.text(when, e->allDay ? TextStyle{.family = m_cfg.font, .size = unit * 0.64F, .weight = 600} : time, pad + unit * 0.9F, y + unit * 0.32F,
+             withA(m_ink, 0.72F * op));
+      c.text(e->title, what, titleX, y + unit * 0.22F, withA(m_ink, op));
+      if (!e->place.empty()) c.text(e->place, where, titleX, y + unit * 1.42F, withA(m_ink, 0.62F * op));
       y += rh;
     }
     y += unit * 0.45F;

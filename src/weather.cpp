@@ -198,9 +198,11 @@ void WeatherWidget::drawHours(Canvas& c, float x, float y, float w, float h, int
     const int64_t local = hs[i].at + m_report.utcOffset;
     const int hour = static_cast<int>(((local % 86400) + 86400) % 86400 / 3600);
     const std::string when = i == 0 ? (m_es ? "Ahora" : "Now") : std::format("{:02}h", hour);
-    centred(c, when, lab, cx, y + h * 0.13F, withA(m_ink, (i == 0 ? 0.9F : 0.55F) * op));
-    drawSky(c, skyOf(hs[i].code), hs[i].day, cx, y + h * 0.5F, std::min(cw, h) * 0.25F, m_cfg.icons != "mono", m_ink, m_accent, op);
-    centred(c, degrees(hs[i].temp), tmp, cx, y + h * 0.86F, withA(m_ink, op));
+    if (i == 0)
+      c.roundRect(cx - cw * 0.44F, y, cw * 0.88F, h, std::min(cw, h) * 0.20F, withA(m_accent, 0.14F * op), 1, withA(m_accent, 0.26F * op));
+    centred(c, when, lab, cx, y + h * 0.15F, withA(i == 0 ? m_accent : m_ink, (i == 0 ? 1.0F : 0.64F) * op));
+    drawSky(c, skyOf(hs[i].code), hs[i].day, cx, y + h * 0.5F, std::min(cw, h) * 0.24F, m_cfg.icons != "mono", m_ink, m_accent, op);
+    centred(c, degrees(hs[i].temp), tmp, cx, y + h * 0.84F, withA(m_ink, op));
   }
 }
 
@@ -234,8 +236,7 @@ void WeatherWidget::draw(const DrawContext& ctx) {
   c.begin(ctx.w, ctx.h, ctx.scale, ctx.text);
   const float W = ctx.w, H = ctx.h, op = static_cast<float>(m_cfg.opacity);
   if (m_cfg.plate != "none")
-    c.roundRect(0, 0, W, H, std::min(W, H) * 0.1F, withA(m_surface.mix(m_accent, 0.05F), (m_cfg.plate == "solid" ? 0.94F : 0.58F) * op), 1,
-                withA(m_ink, 0.1F * op));
+    c.card(0, 0, W, H, std::min(W, H) * 0.1F, m_surface, m_accent, m_ink, m_cfg.plate == "solid", op);
   const float pad = std::min(W, H) * 0.09F;
   const float x = pad, y = pad, w = W - 2 * pad, h = H - 2 * pad;
   using S = WeatherReport::State;
@@ -256,14 +257,15 @@ void WeatherWidget::draw(const DrawContext& ctx) {
     drawHours(c, x, y, w, h, std::clamp(static_cast<int>(w / std::max(40.0F, h * 0.55F)), 3, 12));
   } else if (m_cfg.layout == "card") {
     drawNow(c, x, y, w, h * 0.52F, true);
-    // a line of feel, humidity and wind, then the next hours
-    const TextStyle st{.family = m_cfg.font, .size = std::min(h * 0.065F, w * 0.045F), .weight = 500};
-    const std::string line = std::format("{} {}   ·   {} {}%   ·   {} {} {}", m_es ? "Sensación" : "Feels", degrees(m_report.feels),
+    // a pill for feel, humidity and wind, then the next hours
+    const TextStyle st{.family = m_cfg.font, .size = std::min(h * 0.062F, w * 0.043F), .weight = 500};
+    const std::string line = std::format("{} {}  ·  {} {}%  ·  {} {} {}", m_es ? "Sensación" : "Feels", degrees(m_report.feels),
                                          m_es ? "Humedad" : "Humidity", m_report.humidity, m_es ? "Viento" : "Wind",
                                          static_cast<int>(std::lround(m_report.wind)), m_report.imperial ? "mph" : "km/h");
-    centred(c, line, st, x + w / 2, y + h * 0.595F, withA(m_ink, 0.72F * op));
-    c.segment(x + w * 0.03F, y + h * 0.67F, x + w * 0.97F, y + h * 0.67F, 1, withA(m_ink, 0.14F * op), false);
-    drawHours(c, x, y + h * 0.7F, w, h * 0.3F, std::clamp(static_cast<int>(w / std::max(40.0F, h * 0.17F)), 3, 8));
+    const float pillY = y + h * 0.545F, pillH = h * 0.105F;
+    c.roundRect(x, pillY, w, pillH, pillH * 0.45F, withA(m_ink, 0.06F * op), 1, withA(m_ink, 0.10F * op));
+    centred(c, line, st, x + w / 2, pillY + pillH * 0.5F, withA(m_ink, 0.80F * op));
+    drawHours(c, x, y + h * 0.69F, w, h * 0.31F, std::clamp(static_cast<int>(w / std::max(40.0F, h * 0.17F)), 3, 8));
   } else {
     drawNow(c, x, y, w, h, false);
   }

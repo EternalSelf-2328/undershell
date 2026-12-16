@@ -163,6 +163,14 @@ void ActivityWidget::startScan(double now) {
       if (!author.empty()) cmd += " --author=" + shellQuote(author);
       countDays(runCommand(cmd, 10), days);
     }
+    // If global git email didn't match repo commits (e.g. noreply email per repo),
+    // fall back to showing all commits in the configured folders instead of an empty grid.
+    if (cfg.author.empty() && !author.empty() && days.empty() && !repos.empty()) {
+      for (const std::string& r : repos) {
+        std::string cmd = "git -C " + shellQuote(r) + " log --all --no-merges --since=" + since + " --format=%at";
+        countDays(runCommand(cmd, 10), days);
+      }
+    }
     std::lock_guard g(scan->mutex);
     scan->days = std::move(days);
     scan->repos = static_cast<int>(repos.size());
@@ -213,15 +221,14 @@ void ActivityWidget::draw(const DrawContext& ctx) {
   c.begin(ctx.w, ctx.h, ctx.scale, ctx.text);
   const float W = ctx.w, H = ctx.h, op = static_cast<float>(m_cfg.opacity);
   if (m_cfg.plate != "none")
-    c.roundRect(0, 0, W, H, std::min(W, H) * 0.08F, withA(m_surface.mix(m_accent, 0.05F), (m_cfg.plate == "solid" ? 0.94F : 0.58F) * op), 1,
-                withA(m_ink, 0.1F * op));
-  const float pad = std::min(W, H) * 0.08F;
+    c.card(0, 0, W, H, std::min(W, H) * 0.09F, m_surface, m_accent, m_ink, m_cfg.plate == "solid", op);
+  const float pad = std::min(W, H) * 0.085F;
   float x0 = pad, y0 = pad, w = W - 2 * pad, h = H - 2 * pad;
-  const Color dim = withA(m_ink, 0.62F * op);
-  const TextStyle note{.family = m_cfg.font, .size = std::clamp(h * 0.11F, 9.0F, 18.0F), .weight = 500};
+  const Color dim = withA(m_ink, 0.72F * op);
+  const TextStyle note{.family = m_cfg.font, .size = std::clamp(h * 0.11F, 10.0F, 17.0F), .weight = 500};
   if (m_repos <= 0) {
     std::string s = m_repos < 0 ? (m_es ? "Leyendo los repositorios…" : "Reading the repositories…")
-                                : (m_es ? "No hay repositorios de git en esas carpetas" : "No git repositories in those folders");
+                                : (m_es ? "Sin repositorios git — revisa Carpetas en el inspector" : "No git repositories — check Folders in the inspector");
     place(c, s, note, W / 2, H / 2, 1, dim);
     return;
   }
@@ -235,12 +242,28 @@ void ActivityWidget::draw(const DrawContext& ctx) {
       total += it->second;
       peak = std::max(peak, it->second);
     }
+  static constexpr float kAlpha[5] = {0.12F, 0.34F, 0.56F, 0.78F, 1.0F};
   if (m_cfg.total && h > note.size * 3) {
     const std::string span = weeks >= 52 ? (m_es ? "en el último año" : "in the last year")
                                          : std::format("{} {} {}", m_es ? "en las últimas" : "in the last", weeks, m_es ? "semanas" : "weeks");
-    place(c, std::format("{} {} {}", total, total == 1 ? "commit" : "commits", span), note, x0, y0 + note.size * 0.6F, 0, dim);
-    y0 += note.size * 1.6F;
-    h -= note.size * 1.6F;
+    const std::string countStr = std::to_string(total);
+    const TextStyle boldNote{.family = m_cfg.font, .size = note.size, .weight = 700};
+    const float hy = y0 + note.size * 0.55F;
+    place(c, countStr, boldNote, x0, hy, 0, withA(m_ink, op));
+    const float cw0 = Canvas::measure(countStr, boldNote).w;
+    place(c, std::format(" {} {}", total == 1 ? "commit" : "commits", span), note, x0 + cw0, hy, 0, dim);
+    // Compact intensity legend on the right when space allows
+    if (w > 260) {
+      const float sw = std::clamp(note.size * 0.78F, 7.0F, 12.0F), sg = sw * 0.35F;
+      const float legendW = 5 * sw + 4 * sg;
+      float lx = x0 + w - legendW;
+      for (int lv = 0; lv < 5; ++lv) {
+        const Color col = lv == 0 ? withA(m_ink, kAlpha[0] * op) : withA(m_accent, kAlpha[lv] * op);
+        c.roundRect(lx + lv * (sw + sg), hy - sw * 0.5F, sw, sw, sw * 0.24F, col);
+      }
+    }
+    y0 += note.size * 1.7F;
+    h -= note.size * 1.7F;
   }
   // four levels, as a share of the busiest day (quartiles of the busy days
   // put a steady streak on the lowest level)
@@ -249,7 +272,6 @@ void ActivityWidget::draw(const DrawContext& ctx) {
     const double f = static_cast<double>(n) / std::max(1, peak);
     return f <= 0.25 ? 1 : f <= 0.5 ? 2 : f <= 0.75 ? 3 : 4;
   };
-  static constexpr float kAlpha[5] = {0.09F, 0.32F, 0.55F, 0.78F, 1.0F};
   if (m_cfg.layout == "grid") {
     const float s = std::min(w / static_cast<float>(weeks), h / 7.0F);
     const float gx = x0 + (w - s * static_cast<float>(weeks)) / 2, gy = y0 + (h - s * 7) / 2;
