@@ -1106,42 +1106,47 @@ static void drawCenteredTime(FaceBuilder& b, const Parts& t, float cx, float cy,
   }
 }
 
-// chinese: imperial lattice plaque with huiwen corners, red/accent seal & cloud knot
+// chinese: imperial lacquered plaque with huiwen lattice corners, side fretwork,
+// ruyi cloud knots & authentic vermilion seal stamp
 static void faceChinese(FaceBuilder& b, const Parts& t) {
   const int lvl = ornamentDetailLvl(b.cfg.ornamentDetail);
-  const float W = 400, H = 230, m = 10, cx = W * 0.5F, cy = H * 0.5F;
-  const float cs = lvl == 0 ? 28.0F : lvl == 1 ? 38.0F : 48.0F;
+  const float W = 420, H = 236, m = 12, cx = W * 0.5F, cy = H * 0.5F;
+  const float cs = lvl == 0 ? 30.0F : lvl == 1 ? 40.0F : 48.0F;
   const float sw = 2.6F;
+
+  // Lacquered dark plaque backing for rich contrast on any wallpaper
+  b.rect(m, m, W - 2 * m, H - 2 * m, 4, Color{0.075F, 0.042F, 0.048F, 0.76F}, 1.4F, withAlpha(b.accent, 0.35F));
 
   clock_art::chineseCorner(b.sc.items, m, m, 1, 1, cs, sw, b.accent, lvl);
   clock_art::chineseCorner(b.sc.items, W - m, m, -1, 1, cs, sw, b.accent, lvl);
   clock_art::chineseCorner(b.sc.items, m, H - m, 1, -1, cs, sw, b.accent, lvl);
   clock_art::chineseCorner(b.sc.items, W - m, H - m, -1, -1, cs, sw, b.accent, lvl);
 
-  b.segment(m + cs, m, W - m - cs, m, 2.0F, b.inkSoft, false);
-  b.segment(m + cs, H - m, W - m - cs, H - m, 2.0F, b.inkSoft, false);
-  b.segment(m, m + cs, m, H - m - cs, 2.0F, b.inkSoft, false);
-  b.segment(W - m, m + cs, W - m, H - m - cs, 2.0F, b.inkSoft, false);
+  b.segment(m + cs, m, W - m - cs, m, 2.2F, b.inkSoft, false);
+  b.segment(m + cs, H - m, W - m - cs, H - m, 2.2F, b.inkSoft, false);
+  b.segment(m, m + cs, m, H - m - cs, 2.2F, b.inkSoft, false);
+  b.segment(W - m, m + cs, W - m, H - m - cs, 2.2F, b.inkSoft, false);
 
   if (lvl >= 1) {
-    b.rect(m + 14, m + 14, W - 2 * (m + 14), H - 2 * (m + 14), 2, Color{0, 0, 0, 0}, 1.5F, withAlpha(b.ink, 0.35F));
-    // Imperial seal stamp (yinzhang) top-right
-    const float sx = W - m - 48, sy = m + 24, sz = 24;
-    b.rect(sx, sy, sz, sz, 2, withAlpha(b.accent, 0.25F), 1.8F, b.accent);
-    b.segment(sx + 5, sy + sz * 0.5F, sx + sz - 5, sy + sz * 0.5F, 1.5F, b.accent, false);
-    b.segment(sx + sz * 0.5F, sy + 5, sx + sz * 0.5F, sy + sz - 5, 1.5F, b.accent, false);
-    // Top & bottom cloud-knot diamonds
-    clock_art::polyline(b.sc.items, {{cx, m - 5}, {cx + 12, m}, {cx, m + 5}, {cx - 12, m}}, 1.8F, b.accent, true, false);
-    clock_art::polyline(b.sc.items, {{cx, H - m - 5}, {cx + 12, H - m}, {cx, H - m + 5}, {cx - 12, H - m}}, 1.8F, b.accent, true, false);
-  }
-  if (lvl >= 2) {
-    // Cloud scroll arcs flanking top & bottom knots + side diamond medallions
-    for (float y : {m + 14.0F, H - m - 14.0F}) {
-      b.arc(cx - 26, y, 8, 1.8F, -PI * 0.5F, PI * 0.5F, withAlpha(b.accent, 0.8F), true);
-      b.arc(cx + 26, y, 8, 1.8F, -PI * 0.5F, PI * 0.5F, withAlpha(b.accent, 0.8F), true);
+    // Inner gilt frame line
+    b.rect(m + 14, m + 14, W - 2 * (m + 14), H - 2 * (m + 14), 2, Color{0, 0, 0, 0}, 1.3F, withAlpha(b.ink, 0.34F));
+    // Side traditional window-lattice (binglie) bars
+    for (float lx : {m + 24.0F, W - m - 24.0F}) {
+      b.segment(lx, m + 42, lx, H - m - 42, 1.4F, withAlpha(b.accent, 0.45F), false);
+      b.rect(lx - 4, cy - 16, 8, 32, 1.5F, withAlpha(b.accent, 0.16F), 1.3F, withAlpha(b.accent, 0.75F));
     }
-    for (float x : {m + 14.0F, W - m - 14.0F}) {
-      clock_art::polyline(b.sc.items, {{x, cy - 12}, {x + 6, cy}, {x, cy + 12}, {x - 6, cy}}, 1.6F, b.accent, true, false);
+    // Authentic imperial seal stamp (yinzhang) top-right with stylized calligraphy glyph
+    const float sx = W - m - 58, sy = m + 22, sz = 26;
+    b.rect(sx, sy, sz, sz, 2.5F, withAlpha(b.accent, 0.88F), 1.4F, withAlpha(b.ink, 0.85F));
+    auto sealS = b.st(DISPLAY, 16, 700);
+    auto sealZ = b.size("時", sealS);
+    b.text("時", sealS, sx + (sz - sealZ.w) * 0.5F, sy + (sz - sealZ.h) * 0.5F - 1, Color{0.08F, 0.03F, 0.03F, 0.95F});
+    // Top & bottom ruyi cloud-knot medallions
+    for (float ky : {m, H - m}) {
+      b.circle(cx, ky, 6.5F, Color{0.075F, 0.042F, 0.048F, 0.95F}, 1.8F, b.accent);
+      b.circle(cx, ky, 2.5F, b.accent);
+      b.arc(cx - 14, ky, 6.5F, 1.7F, -PI * 0.5F, PI * 0.5F, withAlpha(b.accent, 0.85F), true);
+      b.arc(cx + 14, ky, 6.5F, 1.7F, PI * 0.5F, PI * 1.5F, withAlpha(b.accent, 0.85F), true);
     }
   }
 
@@ -1150,40 +1155,51 @@ static void faceChinese(FaceBuilder& b, const Parts& t) {
   b.sc.h = H;
 }
 
-// japanese: tall serene zen card with torii crown, rising sun disc, shoji rules & seigaiha waves
+// japanese: vertical kakejiku zen scroll with curved sori torii crown,
+// rising sun aura, shoji side lattice, hanko seal & layered seigaiha waves
 static void faceJapanese(FaceBuilder& b, const Parts& t) {
   const int lvl = ornamentDetailLvl(b.cfg.ornamentDetail);
-  const float W = 310, H = 448, cx = W * 0.5F;
-  // Torii crown at top
-  clock_art::toriiCrown(b.sc.items, cx, 14, 240, 56, 3.0F, b.inkSoft, b.accent, lvl);
-
-  // Rising sun / moon disc
-  const float sunY = 118;
-  b.circle(cx, sunY, 28, withAlpha(b.accent, 0.24F), 2.2F, b.accent);
-  if (lvl >= 2) b.circle(cx, sunY, 38, Color{0, 0, 0, 0}, 1.2F, withAlpha(b.ink, 0.28F));
-
-  // Stacked vertical-rhythm time
+  const float W = 316, H = 456, cx = W * 0.5F;
   const float ls = static_cast<float>(b.cfg.lineSpacing);
   const float extra = (ls - 1.0F) * 26.0F;
-  const float Htot = std::max(396.0F, H + extra * 2.0F);
+  const float Htot = std::max(404.0F, H + extra * 2.0F);
 
-  // Subtle shoji side pillars
+  // Kakejiku hanging scroll dark washi backing + wooden roller bar at bottom
+  b.rect(28, 64, W - 56, Htot - 76, 6, Color{0.055F, 0.055F, 0.072F, 0.74F}, 1.4F, withAlpha(b.ink, 0.22F));
+  b.rect(18, Htot - 14, W - 36, 8, 4, withAlpha(b.ink, 0.28F), 1.2F, withAlpha(b.accent, 0.55F));
+
+  // Authentic curved Torii crown at top
+  clock_art::toriiCrown(b.sc.items, cx, 10, 254, 58, 3.0F, b.inkSoft, b.accent, lvl);
+
+  // Rising sun / moon disc with soft halo
+  const float sunY = 118;
+  b.circle(cx, sunY, 36, withAlpha(b.accent, 0.12F));
+  b.circle(cx, sunY, 24, withAlpha(b.accent, 0.82F), 1.8F, withAlpha(b.ink, 0.45F));
+
+  // Delicate shoji lattice rails on left & right
   if (lvl >= 1) {
-    b.segment(36, 72, 36, Htot - 36, 1.8F, withAlpha(b.ink, 0.28F), false);
-    b.segment(W - 36, 72, W - 36, Htot - 36, 1.8F, withAlpha(b.ink, 0.28F), false);
+    for (float sx : {40.0F, W - 40.0F}) {
+      b.segment(sx, 78, sx, Htot - 52, 1.4F, withAlpha(b.ink, 0.24F), false);
+      for (int k = 0; k < 4; ++k) {
+        const float ry = 104.0F + static_cast<float>(k) * 76.0F;
+        if (ry < Htot - 60) b.segment(sx - 6, ry, sx + 6, ry, 1.1F, withAlpha(b.ink, 0.20F), false);
+      }
+    }
   }
+
   auto hhS = b.st(FONT, 86, 300, 4);
   auto mmS = b.st(FONT, 86, 500, 4);
   auto hhZ = b.size(t.hh, hhS), mmZ = b.size(t.mm, mmS);
-  const float hhY = 160;
-  const float ruleY = 252 + extra;
-  const float mmY = 262 + extra * 1.5F;
+  const float hhY = 158;
+  const float ruleY = 250 + extra;
+  const float mmY = 260 + extra * 1.5F;
   const std::string al = b.resolvedAlign("center");
   const float innerL = 52.0F, innerW = W - 104.0F;
   auto jx = [&](float itemW) { return innerL + FaceBuilder::alignX(innerW, itemW, al); };
   b.text(t.hh, hhS, jx(hhZ.w), hhY, b.ink);
-  // Crisp horizontal zen divider rule
-  b.rect(jx(56), ruleY, 56, 2.5F, 1.2F, b.accent);
+  // Crisp horizontal zen divider rule with center knot
+  b.rect(jx(64), ruleY, 64, 2.2F, 1.1F, withAlpha(b.accent, 0.85F));
+  b.circle(cx, ruleY + 1.1F, 3.2F, b.accent);
   b.text(t.mm, mmS, jx(mmZ.w), mmY, b.ink);
 
   // Optional seconds / AM-PM (kept clear of the seigaiha wave arcs below)
@@ -1192,67 +1208,83 @@ static void faceJapanese(FaceBuilder& b, const Parts& t) {
                       (!b.cfg.clock24 ? t.ampm : "");
     auto subS = b.st(MONO, 20, 600, 3);
     auto subZ = b.size(sub, subS);
-    b.text(sub, subS, jx(subZ.w), 356 + extra * 2.0F, b.accent);
+    b.text(sub, subS, jx(subZ.w), 354 + extra * 2.0F, b.accent);
   }
 
-  // Seigaiha wave arcs along the base in balanced/ornate
+  // Small vermilion hanko stamp at lower-right
   if (lvl >= 1) {
-    const int n = lvl == 2 ? 5 : 3;
-    const float r = 24.0F, step = 42.0F;
+    const float hx = W - 64, hy = Htot - 78;
+    b.rect(hx, hy, 18, 18, 2, withAlpha(b.accent, 0.82F));
+    auto hkS = b.st(DISPLAY, 11, 700);
+    auto hkZ = b.size("和", hkS);
+    b.text("和", hkS, hx + (18 - hkZ.w) * 0.5F, hy + (18 - hkZ.h) * 0.5F - 0.5F, Color{0.06F, 0.04F, 0.05F, 0.95F});
+  }
+
+  // Layered Seigaiha wave arcs along the base
+  if (lvl >= 1) {
+    const int n = lvl == 2 ? 5 : 4;
+    const float r = 24.0F, step = 44.0F;
     const float sx = cx - (n - 1) * step * 0.5F;
     for (int i = 0; i < n; ++i) {
-      b.arc(sx + i * step, Htot - 10, r, 1.6F, -PI * 0.45F, PI * 0.45F, withAlpha(b.ink, 0.35F), false);
-      if (lvl >= 2) b.arc(sx + i * step, Htot - 10, r * 0.58F, 1.4F, -PI * 0.45F, PI * 0.45F, withAlpha(b.accent, 0.65F), false);
+      b.arc(sx + i * step, Htot - 16, r, 1.7F, -PI * 0.44F, PI * 0.44F, withAlpha(b.ink, 0.40F), false);
+      b.arc(sx + i * step, Htot - 16, r * 0.62F, 1.4F, -PI * 0.44F, PI * 0.44F, withAlpha(b.accent, 0.65F), false);
     }
   }
   b.sc.w = W;
   b.sc.h = Htot;
 }
 
-// korean: hanok timber lattice window with taegeuk emblem & flanking trigram bars
+// korean: Joseon hanok changsal lattice window with filled Taegeuk emblem & all
+// four authentic corner trigrams (Geon, Gam, Ri, Gon)
 static void faceKorean(FaceBuilder& b, const Parts& t) {
   const int lvl = ornamentDetailLvl(b.cfg.ornamentDetail);
-  const float W = 400, H = 240, cx = W * 0.5F, cy = H * 0.5F, inset = 22, sw = 2.6F;
+  const float W = 420, H = 248, cx = W * 0.5F, cy = H * 0.5F, inset = 22, sw = 2.6F;
 
-  b.rect(inset, inset, W - 2 * inset, H - 2 * inset, 2, Color{0, 0, 0, 0}, sw, b.inkSoft);
-  // Extended hanok wooden joinery corners
-  const float ext = 11, box = 28;
+  // Translucent dark hanji paper / timber window backing
+  b.rect(inset, inset, W - 2 * inset, H - 2 * inset, 4, Color{0.055F, 0.058F, 0.075F, 0.76F}, sw, b.inkSoft);
+  b.rect(inset + 10, inset + 10, W - 2 * (inset + 10), H - 2 * (inset + 10), 2, Color{0, 0, 0, 0}, 1.3F,
+         withAlpha(b.accent, 0.42F));
+
+  // Extended hanok wooden joinery corners (cheoma / changsal)
+  const float ext = 12, box = 30;
   for (int sx : {-1, 1}) {
     for (int sy : {-1, 1}) {
       const float kx = sx < 0 ? inset : W - inset;
       const float ky = sy < 0 ? inset : H - inset;
       const float dx = static_cast<float>(-sx), dy = static_cast<float>(-sy);
-      b.segment(kx - dx * ext, ky, kx + dx * box, ky, sw * 1.1F, b.accent, false);
-      b.segment(kx, ky - dy * ext, kx, ky + dy * box, sw * 1.1F, b.accent, false);
-      if (lvl >= 1) {
-        b.segment(kx, ky + dy * 16, kx + dx * 16, ky + dy * 16, 1.6F, withAlpha(b.ink, 0.38F), false);
-        b.segment(kx + dx * 16, ky, kx + dx * 16, ky + dy * 16, 1.6F, withAlpha(b.ink, 0.38F), false);
-      }
+      b.segment(kx - dx * ext, ky, kx + dx * box, ky, sw * 1.15F, b.accent, false);
+      b.segment(kx, ky - dy * ext, kx, ky + dy * box, sw * 1.15F, b.accent, false);
     }
   }
 
-  // Taegeuk emblem at top center
-  clock_art::taegeuk(b.sc.items, cx, inset, lvl == 0 ? 13.0F : 16.0F, 2.0F, b.ink, b.accent);
+  // Authentic filled Taegeuk emblem crowning top center
+  clock_art::taegeuk(b.sc.items, cx, inset, lvl == 0 ? 15.0F : 19.0F, 2.0F, b.ink, b.accent);
 
-  // Flanking trigram bars (gwae) on left & right
+  // All four authentic Joseon trigrams (Geon ☰, Gam ☵, Ri ☲, Gon ☷) in the four inner corners
   if (lvl >= 1) {
-    for (int side : {-1, 1}) {
-      const float gx = side < 0 ? inset + 22 : W - inset - 22;
-      for (int k = -1; k <= 1; ++k) {
-        const float gy = cy + k * 10.0F;
-        if (side > 0 && k == 0) {
-          b.segment(gx - 9, gy, gx - 2, gy, 2.4F, b.accent, false);
-          b.segment(gx + 2, gy, gx + 9, gy, 2.4F, b.accent, false);
+    struct Tri {
+      float x, y;
+      int brokenMask;
+    };
+    const Tri tris[4] = {
+        {inset + 34, inset + 32, 0b000},        // Geon (Heaven) top-left
+        {W - inset - 34, inset + 32, 0b101},    // Gam (Water) top-right
+        {inset + 34, H - inset - 32, 0b010},    // Ri (Fire) bottom-left
+        {W - inset - 34, H - inset - 32, 0b111} // Gon (Earth) bottom-right
+    };
+    for (const auto& tr : tris) {
+      for (int k = 0; k < 3; ++k) {
+        const float gy = tr.y + (k - 1) * 6.5F;
+        if ((tr.brokenMask >> k) & 1) {
+          b.segment(tr.x - 12, gy, tr.x - 2.5F, gy, 2.4F, withAlpha(b.accent, 0.90F), false);
+          b.segment(tr.x + 2.5F, gy, tr.x + 12, gy, 2.4F, withAlpha(b.accent, 0.90F), false);
         } else {
-          b.segment(gx - 9, gy, gx + 9, gy, 2.4F, b.accent, false);
+          b.segment(tr.x - 12, gy, tr.x + 12, gy, 2.4F, withAlpha(b.accent, 0.90F), false);
         }
       }
     }
-  }
-  if (lvl >= 2) {
-    b.rect(inset + 12, inset + 12, W - 2 * (inset + 12), H - 2 * (inset + 12), 1.5F, Color{0, 0, 0, 0}, 1.4F,
-           withAlpha(b.accent, 0.5F));
-    b.segment(cx - 42, H - inset, cx + 42, H - inset, 3.2F, b.accent, true);
+    // Bottom center dancheong bar accent
+    b.segment(cx - 48, H - inset, cx + 48, H - inset, 3.2F, b.accent, true);
   }
 
   drawCenteredTime(b, t, cx, cy + 4, FONT, 84, 500, 3, true);
@@ -1260,185 +1292,216 @@ static void faceKorean(FaceBuilder& b, const Parts& t) {
   b.sc.h = H;
 }
 
-// medieval: tall gothic cathedral arch with rose-window tracery & lance pillars
+// medieval: Gothic stained-glass lancet cathedral arch with luminous rose window,
+// clustered stone columns & integrated nave date
 static void faceMedieval(FaceBuilder& b, const Parts& t) {
   const int lvl = ornamentDetailLvl(b.cfg.ornamentDetail);
-  const float W = 320, H = 430, cx = W * 0.5F;
-  const float x0 = 24, x1 = W - 24, archBase = 152, apexY = 16, botY = H - 24;
+  const float W = 326, H = 438, cx = W * 0.5F;
+  const float x0 = 26, x1 = W - 26, archBase = 158, apexY = 22, botY = H - 24;
 
-  // Pointed gothic arch
-  clock_art::gothicArch(b.sc.items, x0, x1, archBase, apexY, 3.2F, b.accent);
-  if (lvl >= 1) clock_art::gothicArch(b.sc.items, x0 + 12, x1 - 12, archBase + 6, apexY + 16, 1.8F, b.inkSoft);
+  // Stained-glass dark nave backing
+  b.rect(x0, archBase, x1 - x0, botY - archBase, 4, Color{0.05F, 0.048F, 0.078F, 0.78F});
+  b.circle(cx, archBase - 14, (x1 - x0) * 0.44F, Color{0.05F, 0.048F, 0.078F, 0.68F});
 
-  // Rose-window rosette inside upper arch
-  clock_art::roseWindow(b.sc.items, cx, 108, lvl == 0 ? 28.0F : 36.0F, 2.0F, b.ink, b.accent, lvl);
+  // Double pointed Gothic ogive arch + apex finial
+  clock_art::gothicArch(b.sc.items, x0, x1, archBase, apexY, 3.4F, b.accent);
+  if (lvl >= 1) clock_art::gothicArch(b.sc.items, x0 + 12, x1 - 12, archBase + 6, apexY + 18, 1.8F, b.inkSoft);
 
-  // Side lance pillars + base
-  b.segment(x0, archBase, x0, botY, 2.8F, b.inkSoft, false);
-  b.segment(x1, archBase, x1, botY, 2.8F, b.inkSoft, false);
-  b.segment(x0, botY, x1, botY, 2.8F, b.inkSoft, false);
+  // Luminous rose-window tracery inside upper arch
+  clock_art::roseWindow(b.sc.items, cx, 114, lvl == 0 ? 30.0F : 38.0F, 2.2F, b.ink, b.accent, lvl);
+
+  // Clustered stone lance pillars + stepped cathedral plinth
+  b.segment(x0, archBase, x0, botY, 3.4F, b.inkSoft, false);
+  b.segment(x1, archBase, x1, botY, 3.4F, b.inkSoft, false);
+  b.segment(x0 - 8, botY, x1 + 8, botY, 3.4F, b.inkSoft, false);
+  b.segment(x0 - 14, botY + 7, x1 + 14, botY + 7, 2.2F, withAlpha(b.accent, 0.65F), false);
   if (lvl >= 1) {
-    b.segment(x0 + 12, archBase + 6, x0 + 12, botY - 12, 1.4F, withAlpha(b.ink, 0.35F), false);
-    b.segment(x1 - 12, archBase + 6, x1 - 12, botY - 12, 1.4F, withAlpha(b.ink, 0.35F), false);
-    b.segment(x0 + 12, botY - 12, x1 - 12, botY - 12, 1.4F, withAlpha(b.ink, 0.35F), false);
-    // Spear finials at arch springpoints & base center
+    b.segment(x0 + 12, archBase + 6, x0 + 12, botY - 12, 1.5F, withAlpha(b.ink, 0.36F), false);
+    b.segment(x1 - 12, archBase + 6, x1 - 12, botY - 12, 1.5F, withAlpha(b.ink, 0.36F), false);
+    b.segment(x0 + 12, botY - 12, x1 - 12, botY - 12, 1.5F, withAlpha(b.ink, 0.36F), false);
+    // Horizontal tracery transom bar separating rose window from time nave
+    b.segment(x0 + 16, 174, x1 - 16, 174, 1.4F, withAlpha(b.accent, 0.45F), false);
+    // Capitals at arch springpoints
     for (float sx : {x0, x1})
-      clock_art::polyline(b.sc.items, {{sx, archBase - 9}, {sx + 6, archBase}, {sx, archBase + 9}, {sx - 6, archBase}},
-                          2.0F, b.accent, true, false);
+      b.rect(sx - 7, archBase - 4, 14, 8, 2, withAlpha(b.accent, 0.85F));
   }
-  clock_art::polyline(b.sc.items, {{cx, botY - 8}, {cx + 12, botY}, {cx, botY + 8}, {cx - 12, botY}}, 2.2F, b.accent, true, false);
+  clock_art::polyline(b.sc.items, {{cx, botY - 9}, {cx + 13, botY}, {cx, botY + 9}, {cx - 13, botY}}, 2.2F, b.accent, true, false);
 
   // Bold gothic serif time centered in lower nave
-  drawCenteredTime(b, t, cx, 268, DISPLAY, 76, 700, 0, true);
+  drawCenteredTime(b, t, cx, 266, DISPLAY, 78, 700, 0, true);
   // Date inside cathedral base
   const std::string dt = upper(t.weekdayShort + " · " + pad2(t.mday) + " " + t.monthShort);
   auto dtS = b.st(DISPLAY, 17, 600, 3);
   auto dtZ = b.size(dt, dtS);
-  b.text(dt, dtS, cx - dtZ.w * 0.5F, 356, b.inkDim);
+  b.text(dt, dtS, cx - dtZ.w * 0.5F, 354, b.inkSoft);
 
   b.sc.w = W;
   b.sc.h = H;
 }
 
-// islamic: geometric rub el hizb 8-pointed star astrolabe medallion
+// islamic: geometric Shamsa / Andalusian rub el hizb 8-pointed star astrolabe medallion
 static void faceIslamic(FaceBuilder& b, const Parts& t) {
   const int lvl = ornamentDetailLvl(b.cfg.ornamentDetail);
-  const float W = 310, H = 310, cx = W * 0.5F, cy = H * 0.5F;
-  const float R = 136;
+  const float W = 320, H = 320, cx = W * 0.5F, cy = H * 0.5F;
+  const float R = 138;
 
-  // Outer astrolabe ring + 8-pointed rub el hizb star
-  b.circle(cx, cy, R, Color{0, 0, 0, 0}, 2.2F, withAlpha(b.ink, 0.45F));
+  // Deep lapis/midnight astrolabe disc backing + outer engraved ring
+  b.circle(cx, cy, R, Color{0.045F, 0.052F, 0.085F, 0.78F}, 2.4F, withAlpha(b.ink, 0.55F));
   clock_art::rubElHizb(b.sc.items, cx, cy, R * 0.96F, 2.8F, b.accent, false, {});
   if (lvl >= 1) {
-    clock_art::rubElHizb(b.sc.items, cx, cy, R * 0.84F, 1.5F, withAlpha(b.ink, 0.45F), false, {});
-    // 8 cardinal star-tip gems
+    // 8 cardinal star-tip gems + inner octagonal medallion ring framing the time
     for (int i = 0; i < 8; ++i) {
-      const float a = i * (PI / 4.0F);
-      b.circle(cx + std::sin(a) * R * 0.96F, cy - std::cos(a) * R * 0.96F, 3.5F, b.accent);
+      const float a = static_cast<float>(i) * (PI / 4.0F);
+      b.circle(cx + std::sin(a) * R * 0.96F, cy - std::cos(a) * R * 0.96F, 4.2F, b.accent);
+      b.circle(cx + std::sin(a) * R * 0.96F, cy - std::cos(a) * R * 0.96F, 1.8F, b.ink);
     }
+    b.circle(cx, cy, R * 0.64F, Color{0.035F, 0.042F, 0.070F, 0.68F}, 1.5F, withAlpha(b.accent, 0.62F));
   }
   if (lvl >= 2) {
-    // 24 delicate astrolabe degree ticks + inner medallion ring
+    // 24 delicate astrolabe degree ticks around the outer rim
     for (int i = 0; i < 24; ++i) {
-      const float a = i * (2 * PI / 24.0F);
+      const float a = static_cast<float>(i) * (2.0F * PI / 24.0F);
       const float dx = std::sin(a), dy = -std::cos(a);
-      b.segment(cx + dx * (R + 2), cy + dy * (R + 2), cx + dx * (R + 9), cy + dy * (R + 9), 1.6F,
-                i % 3 == 0 ? b.accent : withAlpha(b.ink, 0.4F), false);
+      b.segment(cx + dx * (R + 2), cy + dy * (R + 2), cx + dx * (R + 10), cy + dy * (R + 10), 1.7F,
+                i % 3 == 0 ? b.accent : withAlpha(b.ink, 0.45F), false);
     }
-    b.circle(cx, cy, R * 0.66F, Color{0, 0, 0, 0}, 1.3F, withAlpha(b.accent, 0.42F));
   }
+  // Delicate crescent crowning 12 o'clock
+  b.arc(cx, cy - R * 0.76F, 7.5F, 2.0F, PI * 0.25F, PI * 1.45F, b.accent, true);
 
-  drawCenteredTime(b, t, cx, cy, DISPLAY, 64, 600, 1, true);
+  drawCenteredTime(b, t, cx, cy, DISPLAY, 66, 600, 1, true);
   b.sc.w = W;
   b.sc.h = H;
 }
 
-// egyptian: monumental temple portal crowned by winged solar disc & lotus columns
+// egyptian: monumental battered temple pylon crowned by sculpted Behdety winged sun,
+// lotus columns, royal shenu cartouche & ankh
 static void faceEgyptian(FaceBuilder& b, const Parts& t) {
   const int lvl = ornamentDetailLvl(b.cfg.ornamentDetail);
-  const float W = 420, H = 264, cx = W * 0.5F;
+  const float W = 436, H = 276, cx = W * 0.5F;
+  const float topY = 74, botY = H - 24, cL = 44, cR = W - 44;
 
-  // Winged solar disc (Behdety)
-  clock_art::wingedSun(b.sc.items, cx, 34, 356, 15, b.accent, b.ink, lvl);
+  // Monumental dark sandstone backing inside the pylon portal
+  b.rect(cL - 8, topY, (cR - cL) + 16, botY - topY, 4, Color{0.07F, 0.058F, 0.045F, 0.78F});
 
-  // Temple cornice & stepped plinth
-  const float topY = 66, botY = H - 22, cL = 38, cR = W - 38;
-  b.segment(cL - 18, topY, cR + 18, topY, 3.2F, b.inkSoft, false);
-  b.segment(cL - 22, botY, cR + 22, botY, 3.4F, b.inkSoft, false);
-  b.segment(cL - 12, botY - 10, cR + 12, botY - 10, 1.8F, withAlpha(b.ink, 0.45F), false);
+  // Sculpted winged solar disc (Behdety) crowning the portal
+  clock_art::wingedSun(b.sc.items, cx, 36, 376, 16, b.accent, b.ink, lvl);
 
-  // Lotus columns on left & right
+  // Cavetto cornice & stepped temple plinth
+  b.segment(cL - 22, topY, cR + 22, topY, 3.6F, b.inkSoft, false);
+  b.segment(cL - 16, topY + 7, cR + 16, topY + 7, 1.8F, withAlpha(b.accent, 0.75F), false);
+  b.segment(cL - 26, botY, cR + 26, botY, 3.8F, b.inkSoft, false);
+  b.segment(cL - 16, botY - 9, cR + 16, botY - 9, 1.8F, withAlpha(b.accent, 0.65F), false);
+
+  // Battered (sloped) pylon walls + lotus columns on left & right
+  b.segment(cL - 14, topY, cL - 24, botY, 2.4F, withAlpha(b.ink, 0.45F), false);
+  b.segment(cR + 14, topY, cR + 24, botY, 2.4F, withAlpha(b.ink, 0.45F), false);
   for (float sx : {cL, cR}) {
-    b.segment(sx, topY + 14, sx, botY - 12, 4.0F, b.inkSoft, false);
+    b.segment(sx, topY + 18, sx, botY - 12, 4.4F, b.inkSoft, false);
+    // Flared lotus capital
     clock_art::polyline(b.sc.items,
-                        {{sx - 13, topY + 2}, {sx - 6, topY + 16}, {sx + 6, topY + 16}, {sx + 13, topY + 2}},
+                        {{sx - 14, topY + 6}, {sx - 7, topY + 20}, {sx + 7, topY + 20}, {sx + 14, topY + 6}},
                         2.2F, b.accent, true, false);
-    b.rect(sx - 10, botY - 18, 20, 8, 0, Color{0, 0, 0, 0}, 1.8F, b.accent);
+    b.rect(sx - 11, botY - 18, 22, 8, 1, withAlpha(b.accent, 0.25F), 1.8F, b.accent);
   }
+
+  // Authentic Royal Cartouche (shenu oval + tying bar on the right end)
+  const float cartX = cL + 22, cartY = topY + 20, cartW = (cR - cL) - 52, cartH = (botY - topY) - 38;
+  b.rect(cartX, cartY, cartW, cartH, cartH * 0.5F, Color{0.05F, 0.042F, 0.032F, 0.55F}, 2.2F, withAlpha(b.accent, 0.80F));
+  b.segment(cartX + cartW + 6, cartY + 8, cartX + cartW + 6, cartY + cartH - 8, 3.2F, b.accent, true);
 
   if (lvl >= 1) {
-    // Subtle royal cartouche oval framing the time
-    b.rect(cL + 24, topY + 16, (cR - cL) - 48, (botY - topY) - 34, 48, Color{0, 0, 0, 0}, 1.8F,
-           withAlpha(b.accent, 0.48F));
-  }
-  if (lvl >= 2) {
-    // Temple cornice frieze ticks & bottom ankh
-    for (int i = 0; i <= 14; ++i) {
-      const float tx = cL + (cR - cL) * (static_cast<float>(i) / 14.0F);
-      b.segment(tx, topY, tx, topY + 9, 1.6F, i % 2 == 0 ? b.accent : withAlpha(b.ink, 0.4F), false);
+    // Cornice frieze ticks & bottom Ankh emblem
+    for (int i = 0; i <= 16; ++i) {
+      const float tx = cL - 6 + (cR - cL + 12) * (static_cast<float>(i) / 16.0F);
+      b.segment(tx, topY, tx, topY + 7, 1.6F, i % 2 == 0 ? b.accent : withAlpha(b.ink, 0.45F), false);
     }
     const float ay = botY - 4;
-    b.circle(cx, ay - 10, 5, Color{0, 0, 0, 0}, 1.8F, b.accent);
-    b.segment(cx, ay - 5, cx, ay + 8, 1.8F, b.accent, false);
-    b.segment(cx - 7, ay - 1, cx + 7, ay - 1, 1.8F, b.accent, false);
+    b.circle(cx, ay - 9, 4.8F, Color{0, 0, 0, 0}, 1.9F, b.accent);
+    b.segment(cx, ay - 4, cx, ay + 8, 1.9F, b.accent, false);
+    b.segment(cx - 7, ay, cx + 7, ay, 1.9F, b.accent, false);
   }
 
-  drawCenteredTime(b, t, cx, (topY + botY) * 0.5F - 2, FONT, 80, 600, 4, true);
+  drawCenteredTime(b, t, cartX + cartW * 0.5F, cartY + cartH * 0.5F, FONT, 78, 600, 4, true);
   b.sc.w = W;
   b.sc.h = H;
 }
 
-// greek: classical Parthenon pediment, Doric columns & Greek key meander frieze
+// greek: classical Parthenon temple with filled pediment, acroteria, Greek key meander,
+// fluted Doric columns & 3-step stylobate
 static void faceGreek(FaceBuilder& b, const Parts& t) {
   const int lvl = ornamentDetailLvl(b.cfg.ornamentDetail);
-  const float W = 420, H = 268, cx = W * 0.5F;
-  const float x0 = 22, x1 = W - 22, entY = 66, botY = H - 22;
+  const float W = 432, H = 278, cx = W * 0.5F;
+  const float x0 = 24, x1 = W - 24, entY = 68, botY = H - 24;
 
-  // Triangular pediment
-  clock_art::polyline(b.sc.items, {{x0, entY}, {cx, 14}, {x1, entY}}, 3.0F, b.inkSoft, true, false);
-  b.circle(cx, 44, 7.5F, b.accent);
-  if (lvl >= 2) {
-    clock_art::polyline(b.sc.items, {{x0 + 36, entY - 6}, {cx, 26}, {x1 - 36, entY - 6}}, 1.5F,
-                        withAlpha(b.ink, 0.35F), true, false);
-  }
+  // Marble-dark portico cella backing
+  b.rect(x0 + 8, entY, (x1 - x0) - 16, botY - entY, 2, Color{0.055F, 0.058F, 0.072F, 0.76F});
+
+  // Triangular pediment + inner tympanum + corner/apex acroteria
+  clock_art::polyline(b.sc.items, {{x0 - 8, entY}, {cx, 14}, {x1 + 8, entY}}, 3.4F, b.inkSoft, true, false);
+  clock_art::polyline(b.sc.items, {{x0 + 28, entY - 6}, {cx, 25}, {x1 - 28, entY - 6}}, 1.5F,
+                      withAlpha(b.accent, 0.65F), true, false);
+  b.circle(cx, 46, 8.0F, withAlpha(b.accent, 0.25F), 1.8F, b.accent);
+  b.circle(cx, 46, 3.2F, b.accent);
+  // Acroteria finials at apex & both eaves
+  b.circle(cx, 11, 4.0F, b.accent);
+  b.circle(x0 - 8, entY - 3, 3.2F, b.accent);
+  b.circle(x1 + 8, entY - 3, 3.2F, b.accent);
 
   // Greek key (meander) frieze under pediment & above stylobate
   if (lvl >= 1) {
-    clock_art::greekMeander(b.sc.items, x0 + 10, x1 - 10, entY + 13, 14, 1.9F, b.accent);
-    clock_art::greekMeander(b.sc.items, x0 + 10, x1 - 10, botY - 12, 14, 1.9F, b.accent);
+    clock_art::greekMeander(b.sc.items, x0 + 10, x1 - 10, entY + 14, 13, 1.8F, b.accent);
+    clock_art::greekMeander(b.sc.items, x0 + 10, x1 - 10, botY - 14, 13, 1.8F, b.accent);
   } else {
-    b.segment(x0, botY, x1, botY, 2.4F, b.inkSoft, false);
+    b.segment(x0, botY, x1, botY, 2.6F, b.inkSoft, false);
   }
 
-  // Doric columns on left & right
+  // Fluted Doric columns with echinus & abacus capitals
   const float cTop = entY + (lvl >= 1 ? 26.0F : 10.0F);
-  const float cBot = botY - (lvl >= 1 ? 24.0F : 4.0F);
-  for (float sx : {x0 + 18.0F, x1 - 18.0F}) {
-    b.segment(sx, cTop, sx, cBot, 4.0F, b.inkSoft, false);
-    b.segment(sx - 12, cTop, sx + 12, cTop, 3.0F, b.inkSoft, false);
-    b.segment(sx - 12, cBot, sx + 12, cBot, 3.0F, b.inkSoft, false);
-    if (lvl >= 2) {
-      b.segment(sx - 6, cTop + 3, sx - 6, cBot - 3, 1.3F, withAlpha(b.ink, 0.38F), false);
-      b.segment(sx + 6, cTop + 3, sx + 6, cBot - 3, 1.3F, withAlpha(b.ink, 0.38F), false);
-    }
+  const float cBot = botY - (lvl >= 1 ? 26.0F : 4.0F);
+  for (float sx : {x0 + 22.0F, x1 - 22.0F}) {
+    b.rect(sx - 9, cTop + 5, 18, cBot - cTop - 10, 1, withAlpha(b.ink, 0.08F));
+    b.segment(sx - 7, cTop + 5, sx - 7, cBot - 5, 1.8F, b.inkSoft, false);
+    b.segment(sx, cTop + 5, sx, cBot - 5, 1.5F, withAlpha(b.ink, 0.55F), false);
+    b.segment(sx + 7, cTop + 5, sx + 7, cBot - 5, 1.8F, b.inkSoft, false);
+    // Abacus & base plinth
+    b.rect(sx - 14, cTop, 28, 5, 1, b.inkSoft);
+    b.rect(sx - 14, cBot - 5, 28, 5, 1, b.inkSoft);
   }
-  if (lvl >= 2) b.segment(x0 - 8, botY + 6, x1 + 8, botY + 6, 2.6F, b.inkSoft, false);
+
+  // Three-step classical stylobate base
+  b.segment(x0 - 6, botY, x1 + 6, botY, 3.0F, b.inkSoft, false);
+  b.segment(x0 - 12, botY + 6, x1 + 12, botY + 6, 2.8F, withAlpha(b.ink, 0.70F), false);
+  b.segment(x0 - 18, botY + 12, x1 + 18, botY + 12, 2.6F, withAlpha(b.accent, 0.72F), false);
 
   drawCenteredTime(b, t, cx, (cTop + cBot) * 0.5F, DISPLAY, 86, 500, 2, true);
   b.sc.w = W;
   b.sc.h = H;
 }
 
-// roman: imperial analog dial with Roman numerals I..XII framed by a laurel wreath
+// roman: imperial dark-marble analog dial with sculpted laurel wreath, railroad
+// minute track, Roman numerals I..XII & classical counterweighted hands
 static void faceRoman(FaceBuilder& b, const Parts& t) {
   const int lvl = ornamentDetailLvl(b.cfg.ornamentDetail);
-  const float W = 310, H = 310, c = W * 0.5F;
-  const float dialR = 112;
+  const float W = 324, H = 324, c = W * 0.5F;
+  const float dialR = 114;
 
-  // Laurel wreath framing the dial
-  const int leaves = lvl == 0 ? 7 : lvl == 1 ? 10 : 13;
-  clock_art::laurelArc(b.sc.items, c, c, dialR + 26, dialR + 26, PI * 1.08F, PI * 1.92F, leaves, 2.2F, b.inkSoft,
+  // Sculpted laurel wreath framing the dial
+  const int leaves = lvl == 0 ? 8 : lvl == 1 ? 11 : 14;
+  clock_art::laurelArc(b.sc.items, c, c, dialR + 28, dialR + 28, PI * 1.07F, PI * 1.93F, leaves, 2.2F, b.inkSoft,
                        b.accent, lvl);
-  clock_art::laurelArc(b.sc.items, c, c, dialR + 26, dialR + 26, PI * 0.92F, PI * 0.08F, leaves, 2.2F, b.inkSoft,
+  clock_art::laurelArc(b.sc.items, c, c, dialR + 28, dialR + 28, PI * 0.93F, PI * 0.07F, leaves, 2.2F, b.inkSoft,
                        b.accent, lvl);
-  // Top imperial diamond & bottom wreath tie
-  clock_art::polyline(b.sc.items, {{c, c - dialR - 34}, {c + 9, c - dialR - 25}, {c, c - dialR - 16}, {c - 9, c - dialR - 25}},
-                      2.0F, b.accent, true, false);
-  b.circle(c, c + dialR + 24, 5.5F, b.accent);
+  // Top imperial diamond crest & bottom ribbon tie
+  clock_art::polyline(b.sc.items, {{c, c - dialR - 38}, {c + 10, c - dialR - 28}, {c, c - dialR - 18}, {c - 10, c - dialR - 28}},
+                      2.2F, b.accent, true, false);
+  b.circle(c, c - dialR - 28, 3.0F, b.ink);
+  b.circle(c, c + dialR + 26, 6.0F, b.accent, 1.5F, b.ink);
 
-  // Dial rings
-  b.circle(c, c, dialR, Color{0, 0, 0, 0}, 2.2F, withAlpha(b.ink, 0.65F));
-  if (lvl >= 1) b.circle(c, c, dialR - 30, Color{0, 0, 0, 0}, 1.2F, withAlpha(b.ink, 0.28F));
+  // Dark imperial dial plate + double railroad chapter ring
+  b.circle(c, c, dialR, Color{0.05F, 0.048F, 0.068F, 0.80F}, 2.6F, withAlpha(b.ink, 0.78F));
+  b.circle(c, c, dialR - 5, Color{0, 0, 0, 0}, 1.0F, withAlpha(b.accent, 0.45F));
+  b.circle(c, c, dialR - 32, Color{0, 0, 0, 0}, 1.3F, withAlpha(b.ink, 0.34F));
 
   // Roman numerals I..XII
   static const char* kRoman[12] = {"XII", "I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X", "XI"};
@@ -1446,29 +1509,34 @@ static void faceRoman(FaceBuilder& b, const Parts& t) {
   auto majorS = b.st(DISPLAY, 20, 700, 0);
   for (int i = 0; i < 12; ++i) {
     const bool major = (i % 3 == 0);
-    const float a = i * 30.0F * PI / 180.0F;
-    const float r = dialR - 15.5F;
+    const float a = static_cast<float>(i) * 30.0F * PI / 180.0F;
+    const float r = dialR - 18.0F;
     const auto& st = major ? majorS : numS;
     auto z = b.size(kRoman[i], st);
     b.text(kRoman[i], st, c + std::sin(a) * r - z.w * 0.5F, c - std::cos(a) * r - z.h * 0.5F,
            major ? b.ink : b.inkSoft);
   }
-  if (lvl >= 2) {
+  if (lvl >= 1) {
     // 60 fine minute ticks on inner chapter ring
     for (int i = 0; i < 60; ++i) {
-      if (i % 5 == 0) continue;
-      const float a = i * 6.0F * PI / 180.0F;
+      const float a = static_cast<float>(i) * 6.0F * PI / 180.0F;
       const float dx = std::sin(a), dy = -std::cos(a);
-      b.segment(c + dx * (dialR - 30), c + dy * (dialR - 30), c + dx * (dialR - 35), c + dy * (dialR - 35), 1.1F,
-                withAlpha(b.ink, 0.35F), false);
+      const bool maj = (i % 5 == 0);
+      b.segment(c + dx * (dialR - 32), c + dy * (dialR - 32), c + dx * (dialR - (maj ? 39 : 36)),
+                c + dy * (dialR - (maj ? 39 : 36)), maj ? 1.8F : 1.0F,
+                maj ? b.accent : withAlpha(b.ink, 0.36F), false);
     }
   }
 
-  // Classical hands
-  b.hand(c, c, t.hourAngle, 7.0F, dialR * 0.50F, b.ink);
-  b.hand(c, c, t.minuteAngle, 4.8F, dialR * 0.72F, b.ink);
-  b.hand(c, c, t.secondAngle, 2.0F, dialR * 0.78F, b.accent);
-  b.circle(c, c, 6.5F, b.accent, 2.0F, b.ink);
+  // Classical hands with counterweights
+  b.hand(c, c, t.hourAngle, 7.2F, dialR * 0.48F, b.ink);
+  b.hand(c, c, t.hourAngle + PI, 5.0F, dialR * 0.12F, withAlpha(b.ink, 0.7F));
+  b.hand(c, c, t.minuteAngle, 4.8F, dialR * 0.70F, b.ink);
+  b.hand(c, c, t.minuteAngle + PI, 3.4F, dialR * 0.15F, withAlpha(b.ink, 0.7F));
+  b.hand(c, c, t.secondAngle, 2.0F, dialR * 0.76F, b.accent);
+  b.hand(c, c, t.secondAngle + PI, 2.0F, dialR * 0.20F, b.accent);
+  b.circle(c, c, 7.5F, b.accent, 2.0F, b.ink);
+  b.circle(c, c, 2.5F, Color{0.05F, 0.05F, 0.07F, 1});
 
   b.sc.w = W;
   b.sc.h = H;
