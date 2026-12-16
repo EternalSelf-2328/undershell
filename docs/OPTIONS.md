@@ -61,7 +61,7 @@ Ryoku's desktop spectrum.
 
 | Key | Values | Default | |
 |---|---|---|---|
-| `style` | `bars`, `split`, `dots`, `segments`, `wave`, `ribbon`, `curtain`, `line`, `frame`, `radial`, `orb`, `spiral`, `halo`, `vortex`, `fire`, `muzzle`, `electric`, `sfx`, `speedlines`, `rain`, `ripples`, `neon`, `fireworks`, `terminal`, `tv`, `pond`, `aura`, `stars`, `pixels`, `life`, `lava`, `globe`, `lasers` | `"bars"` | Look |
+| `style` | `bars`, `split`, `dots`, `segments`, `wave`, `ribbon`, `curtain`, `line`, `frame`, `radial`, `orb`, `spiral`, `halo`, `vortex`, `fire`, `muzzle`, `electric`, `sfx`, `speedlines`, `rain`, `ripples`, `neon`, `fireworks`, `terminal`, `tv`, `pond`, `aura`, `stars`, `pixels`, `life`, `lava`, `globe`, `lasers`, `bubbles` | `"bars"` | Look |
 | `color_mode` | `theme`, `gradient`, `custom` | `"theme"` | Colour |
 | `color` | palette role (`primary`, `secondary`, `tertiary`, `on_surface`, …) or `#rrggbb` | `"primary"` | Colour 1 |
 | `color2` | palette role (`primary`, `secondary`, `tertiary`, `on_surface`, …) or `#rrggbb` | `"tertiary"` | Colour 2 |
@@ -92,7 +92,7 @@ Ryoku's clock faces and date strips.
 
 | Key | Values | Default | |
 |---|---|---|---|
-| `face` | `digital`, `minimal`, `analog`, `flip`, `rings`, `bighour`, `metal`, `goodnight`, `grand`, `column`, `outline`, `banner`, `stacked`, `chinese`, `japanese`, `korean`, `medieval`, `islamic`, `egyptian`, `greek`, `roman` | `"digital"` | Face |
+| `face` | `digital`, `minimal`, `analog`, `flip`, `rings`, `bighour`, `metal`, `goodnight`, `grand`, `column`, `outline`, `banner`, `stacked`, `chinese`, `japanese`, `korean`, `medieval`, `islamic`, `egyptian`, `greek`, `roman`, `orbit`, `neon` | `"digital"` | Face |
 | `align` | `auto`, `left`, `center`, `right` | `"auto"` | Align |
 | `valign` | `center`, `top`, `bottom` | `"center"` | Vertical |
 | `font` |  | `"auto"` | Font |
@@ -137,7 +137,7 @@ Ryoku's now-playing card.
 
 | Key | Values | Default | |
 |---|---|---|---|
-| `layout` | `sheet`, `vinyl`, `cassette`, `tile`, `poster`, `strip`, `portrait`, `cyber`, `text` | `"sheet"` | Layout |
+| `layout` | `sheet`, `vinyl`, `cassette`, `pill`, `tile`, `poster`, `strip`, `portrait`, `cyber`, `text` | `"sheet"` | Layout |
 | `text_form` | `stacked`, `line` | `"stacked"` | Text form |
 | `text_align` | `left`, `center`, `right` | `"left"` | Align |
 | `text_valign` | `top`, `center`, `bottom` | `"center"` | Vertical |
@@ -414,7 +414,7 @@ Live system monitor (CPU, memory, GPU, temperature, network, disk, battery).
 
 | Key | Values | Default | |
 |---|---|---|---|
-| `layout` | `rings`, `bars`, `graph`, `text` | `"rings"` | Layout |
+| `layout` | `rings`, `gauges`, `bars`, `graph`, `text` | `"rings"` | Layout |
 | `show_cpu` | `true` / `false` | `true` | CPU |
 | `show_ram` | `true` / `false` | `true` | Memory |
 | `show_gpu` | `true` / `false` | `true` | GPU |

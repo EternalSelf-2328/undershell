@@ -93,7 +93,7 @@ inline const std::vector<PropSpec>& schemaFor(const std::string& type) {
       {K::Enum, "style", "Look", "Estilo",
        {"bars", "split", "dots", "segments", "wave", "ribbon", "curtain", "line", "frame", "radial", "orb", "spiral", "halo",
         "vortex", "fire", "muzzle", "electric", "sfx", "speedlines", "rain", "ripples", "neon", "fireworks", "terminal", "tv", "pond", "aura",
-        "stars", "pixels", "life", "lava", "globe", "lasers"}, 0, 0, 0,
+        "stars", "pixels", "life", "lava", "globe", "lasers", "bubbles"}, 0, 0, 0,
        0, "bars"},
       {K::Enum, "color_mode", "Colour", "Color", {"theme", "gradient", "custom"}, 0, 0, 0, 0, "theme"},
       {K::Color, "color", "Colour 1", "Color 1", {}, 0, 0, 0, 0, "primary"},
@@ -122,7 +122,7 @@ inline const std::vector<PropSpec>& schemaFor(const std::string& type) {
   static const std::vector<PropSpec> clock = {
       {K::Enum, "face", "Face", "Estilo",
        {"digital", "minimal", "analog", "flip", "rings", "bighour", "metal", "goodnight", "grand", "column", "outline", "banner",
-        "stacked", "chinese", "japanese", "korean", "medieval", "islamic", "egyptian", "greek", "roman"},
+        "stacked", "chinese", "japanese", "korean", "medieval", "islamic", "egyptian", "greek", "roman", "orbit", "neon"},
        0, 0, 0, 0, "digital"},
       {K::Enum, "align", "Align", "Alineación", {"auto", "left", "center", "right"}, 0, 0, 0, 0, "auto"},
       {K::Enum, "valign", "Vertical", "Vertical", {"center", "top", "bottom"}, 0, 0, 0, 0, "center"},
@@ -171,7 +171,7 @@ inline const std::vector<PropSpec>& schemaFor(const std::string& type) {
       {K::Number, "layer", "Layer", "Capa", {}, -999, 999, 1, 0, "", true},
   };
   static const std::vector<PropSpec> nowPlaying = {
-      {K::Enum, "layout", "Layout", "Disposición", {"sheet", "vinyl", "cassette", "tile", "poster", "strip", "portrait", "cyber", "text"}, 0, 0, 0, 0, "sheet"},
+      {K::Enum, "layout", "Layout", "Disposición", {"sheet", "vinyl", "cassette", "pill", "tile", "poster", "strip", "portrait", "cyber", "text"}, 0, 0, 0, 0, "sheet"},
       {K::Enum, "text_form", "Text form", "Forma del texto", {"stacked", "line"}, 0, 0, 0, 0, "stacked"},
       {K::Enum, "text_align", "Align", "Alinear", {"left", "center", "right"}, 0, 0, 0, 0, "left"},
       {K::Enum, "text_valign", "Vertical", "Vertical", {"top", "center", "bottom"}, 0, 0, 0, 0, "center"},
@@ -342,7 +342,7 @@ inline const std::vector<PropSpec>& schemaFor(const std::string& type) {
   };
   // the defaults are the "custom" style's (nothing changed); a style brings its own (FilterWidget::preset)
   static const std::vector<PropSpec> system = {
-      {K::Enum, "layout", "Layout", "Disposición", {"rings", "bars", "graph", "text"}, 0, 0, 0, 0, "rings"},
+      {K::Enum, "layout", "Layout", "Disposición", {"rings", "gauges", "bars", "graph", "text"}, 0, 0, 0, 0, "rings"},
       {K::Bool, "show_cpu", "CPU", "CPU", {}, 0, 1, 1, 1},
       {K::Bool, "show_ram", "Memory", "Memoria", {}, 0, 1, 1, 1},
       {K::Bool, "show_gpu", "GPU", "GPU", {}, 0, 1, 1, 1},

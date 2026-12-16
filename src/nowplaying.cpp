@@ -384,6 +384,39 @@ NowPlayingWidget::Places NowPlayingWidget::places() const {
     return p;
   }
 
+  // Floating Dynamic-Island style capsule: round sleeve on the left, compact
+  // track readout in the middle, and a single crisp play/pause button on the right.
+  if (l == "pill") {
+    const float pad = 10, art = cover ? 48.0F : 0;
+    p.w = 356;
+    const float playR = moves ? 17.0F : 0;
+    const float baseH = std::max({art, textH, 2 * playR}) + 2 * pad;
+    p.h = baseH + (rail ? 14.0F : 0.0F);
+    p.plate = {0, 0, p.w, p.h};
+    p.radius = std::min(34.0F, p.h * 0.5F);
+    float x = pad;
+    const float midY = pad + (baseH - 2 * pad) * 0.5F;
+    if (cover) {
+      p.cover = {x, midY - art * 0.5F, art, art};
+      p.coverRadius = art * 0.5F;
+      x += art + 12;
+    }
+    float right = p.w - pad - 4;
+    if (moves) {
+      p.playR = playR;
+      p.sideR = 0;
+      p.ctrlY = midY;
+      p.playX = right - playR;
+      p.prevX = p.nextX = -1000;  // single play/pause pill
+      right = p.playX - playR - 12;
+    } else {
+      p.playR = 0;
+    }
+    p.text = {x, midY - textH * 0.5F, std::max(60.0F, right - x), textH};
+    if (rail) p.rail = {pad + 26.0F, p.h - 14.0F, p.w - 2 * (pad + 26.0F), 10.0F};
+    return p;
+  }
+
   // A retro translucent cassette shell: top label for the track, central tape
   // window with twin spinning reels, and the rail + transport controls below.
   if (l == "cassette") {
@@ -576,9 +609,9 @@ NowPlayingWidget::Places NowPlayingWidget::places() const {
 void NowPlayingWidget::layoutTargets(const Places& p, bool seekable) {
   m_targets.clear();
   if (p.playR > 0) {
-    m_targets.push_back({"next", {p.nextX - p.sideR, p.ctrlY - p.sideR, p.sideR * 2, p.sideR * 2}});
+    if (p.sideR > 0) m_targets.push_back({"next", {p.nextX - p.sideR, p.ctrlY - p.sideR, p.sideR * 2, p.sideR * 2}});
     m_targets.push_back({"play", {p.playX - p.playR, p.ctrlY - p.playR, p.playR * 2, p.playR * 2}});
-    m_targets.push_back({"prev", {p.prevX - p.sideR, p.ctrlY - p.sideR, p.sideR * 2, p.sideR * 2}});
+    if (p.sideR > 0) m_targets.push_back({"prev", {p.prevX - p.sideR, p.ctrlY - p.sideR, p.sideR * 2, p.sideR * 2}});
   }
   if (seekable && p.rail.w > 0) m_targets.push_back({"rail", p.rail});
   if (p.open.w > 0) m_targets.push_back({"open", p.open});
@@ -1115,16 +1148,18 @@ void NowPlayingWidget::drawTransport(Canvas& c, const MediaState& s, const Place
       c.circle(x, cy, r, tint(m_paint.ink, 0.14F));
     }
   };
-  moveBg("prev", p.prevX, p.sideR, false, s.canPrev);
+  if (p.sideR > 0) moveBg("prev", p.prevX, p.sideR, false, s.canPrev);
   moveBg("play", p.playX, p.playR, true, s.canToggle);
-  moveBg("next", p.nextX, p.sideR, false, s.canNext);
+  if (p.sideR > 0) moveBg("next", p.nextX, p.sideR, false, s.canNext);
   const Color onAccent = tint(m_paint.surface), glyph = tint(m_paint.ink);
-  // previous: bar + left triangle
-  c.roundRect(p.prevX - 5.5F * k, cy - 5 * k, 2 * k, 10 * k, k, withAlpha(glyph, s.canPrev ? 1 : 0.4F));
-  c.triangle(p.prevX + 5 * k, cy - 5 * k, p.prevX + 5 * k, cy + 5 * k, p.prevX - 3 * k, cy, withAlpha(glyph, s.canPrev ? 1 : 0.4F));
-  // next: right triangle + bar
-  c.triangle(p.nextX - 5 * k, cy - 5 * k, p.nextX - 5 * k, cy + 5 * k, p.nextX + 3 * k, cy, withAlpha(glyph, s.canNext ? 1 : 0.4F));
-  c.roundRect(p.nextX + 3.5F * k, cy - 5 * k, 2 * k, 10 * k, k, withAlpha(glyph, s.canNext ? 1 : 0.4F));
+  if (p.sideR > 0) {
+    // previous: bar + left triangle
+    c.roundRect(p.prevX - 5.5F * k, cy - 5 * k, 2 * k, 10 * k, k, withAlpha(glyph, s.canPrev ? 1 : 0.4F));
+    c.triangle(p.prevX + 5 * k, cy - 5 * k, p.prevX + 5 * k, cy + 5 * k, p.prevX - 3 * k, cy, withAlpha(glyph, s.canPrev ? 1 : 0.4F));
+    // next: right triangle + bar
+    c.triangle(p.nextX - 5 * k, cy - 5 * k, p.nextX - 5 * k, cy + 5 * k, p.nextX + 3 * k, cy, withAlpha(glyph, s.canNext ? 1 : 0.4F));
+    c.roundRect(p.nextX + 3.5F * k, cy - 5 * k, 2 * k, 10 * k, k, withAlpha(glyph, s.canNext ? 1 : 0.4F));
+  }
   // play / pause on the filled tile
   if (s.playing) {
     c.roundRect(p.playX - 5 * k, cy - 6.5F * k, 3.5F * k, 13 * k, 1.2F * k, onAccent);

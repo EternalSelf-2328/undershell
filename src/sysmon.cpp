@@ -78,7 +78,7 @@ void place(Canvas& c, const std::string& s, const TextStyle& st, float x, float 
 SystemConfig SystemConfig::fromTable(const toml::table& t) {
   SystemConfig c;
   c.layout = get<std::string>(t, "layout", c.layout);
-  if (c.layout != "bars" && c.layout != "graph" && c.layout != "text") c.layout = "rings";
+  if (c.layout != "bars" && c.layout != "graph" && c.layout != "text" && c.layout != "gauges") c.layout = "rings";
   c.cpu = get<bool>(t, "show_cpu", c.cpu);
   c.ram = get<bool>(t, "show_ram", c.ram);
   c.gpu = get<bool>(t, "show_gpu", c.gpu);
@@ -387,6 +387,48 @@ void SystemWidget::draw(const DrawContext& ctx) {
       place(c, v, {.family = m_cfg.font, .size = r * (v.size() > 5 ? 0.35F : 0.45F), .weight = 650}, cx, cy, 1, ink);
       const float labelY = cy + r + lw * 0.5F + std::max(7.5F, ch * 0.13F);
       place(c, m.label, {.family = m_cfg.font, .size = std::max(9.0F, r * 0.32F), .weight = 500}, cx, labelY, 1, dim);
+    }
+  } else if (m_cfg.layout == "gauges") {
+    // 240-degree dashboard dial gauges with tick marks, glowing active arc and tip dot
+    int cols = 1, rows = n;
+    float best = 0;
+    for (int k = 1; k <= n; ++k) {
+      const int rk = (n + k - 1) / k;
+      const float rad = std::min(w / static_cast<float>(k) * 0.36F, h / static_cast<float>(rk) * 0.34F);
+      if (rad > best + 0.01F) best = rad, cols = k, rows = rk;
+    }
+    const float gap = std::min(w, h) * 0.035F;
+    const float cw = (w - gap * static_cast<float>(cols - 1)) / static_cast<float>(cols);
+    const float ch = (h - gap * static_cast<float>(rows - 1)) / static_cast<float>(rows);
+    const float r = std::min(cw * 0.36F, ch * 0.34F), lw = std::max(2.6F, r * 0.19F);
+    constexpr float kStart = 4.1887902F;  // 240 deg (8 o'clock, clockwise from 12)
+    constexpr float kSweep = 4.1887902F;  // 240 deg span ending at 4 o'clock
+    for (int i = 0; i < n; ++i) {
+      const Metric& m = ms[static_cast<size_t>(i)];
+      const float rx = x0 + static_cast<float>(i % cols) * (cw + gap);
+      const float ry = y0 + static_cast<float>(i / cols) * (ch + gap);
+      c.roundRect(rx, ry, cw, ch, std::min(cw, ch) * 0.16F, cellBg, 1, cellBorder);
+      const float cx = rx + cw * 0.5F, cy = ry + ch * 0.54F;
+      // 7 subtle scale ticks around the outside of the arc
+      for (int tk = 0; tk < 7; ++tk) {
+        const float a = kStart + kSweep * static_cast<float>(tk) / 6.0F;
+        const float dx = std::sin(a), dy = -std::cos(a);
+        const float r0 = r + lw * 0.72F, r1 = r + lw * 1.18F;
+        c.segment(cx + dx * r0, cy + dy * r0, cx + dx * r1, cy + dy * r1, 1.1F, withA(m_ink, 0.24F * op), true);
+      }
+      c.arc(cx, cy, r, lw, kStart, kStart + kSweep, track, true);
+      const float frac = static_cast<float>(std::clamp(m.frac, 0.0, 1.0));
+      if (frac > 0.002F) {
+        const float a1 = kStart + frac * kSweep;
+        c.arc(cx, cy, r, lw * 1.55F, kStart, a1, withA(tone(m), 0.18F), true);
+        c.arc(cx, cy, r, lw, kStart, a1, tone(m), true);
+        // Bright indicator tip dot
+        const float tx = cx + std::sin(a1) * r, ty = cy - std::cos(a1) * r;
+        c.circle(tx, ty, lw * 0.58F, withA(m_ink, op));
+      }
+      const std::string v = m.history2 ? rate(m_sample.down, false) : m.value;
+      place(c, v, {.family = m_cfg.font, .size = r * (v.size() > 5 ? 0.34F : 0.44F), .weight = 700}, cx, cy - r * 0.04F, 1, ink);
+      place(c, m.label, {.family = m_cfg.font, .size = std::max(8.5F, r * 0.30F), .weight = 500}, cx, cy + r * 0.54F, 1, dim);
     }
   } else if (m_cfg.layout == "bars" || m_cfg.layout == "text") {
     int cols = 1, rows = 1;

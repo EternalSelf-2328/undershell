@@ -35,7 +35,7 @@ namespace {
 constexpr double kSnapPx = 8.0;
 constexpr double kCoalesceSec = 0.8;
 const char* kLooks[] = {"bars", "split", "dots", "segments", "wave", "ribbon",
-                        "curtain", "line", "frame", "radial", "orb", "spiral", "halo", "vortex", "fire", "muzzle", "electric", "sfx", "speedlines", "rain", "ripples", "neon", "fireworks", "terminal", "tv", "pond", "aura", "stars", "pixels", "life", "lava", "globe", "lasers"};
+                        "curtain", "line", "frame", "radial", "orb", "spiral", "halo", "vortex", "fire", "muzzle", "electric", "sfx", "speedlines", "rain", "ripples", "neon", "fireworks", "terminal", "tv", "pond", "aura", "stars", "pixels", "life", "lava", "globe", "lasers", "bubbles"};
 
 // The resize grip under the pointer: 0 top-left, 1 top-right, 2 bottom-left,
 // 3 bottom-right, -1 none (the grips turn with the widget)
@@ -1613,7 +1613,7 @@ void App::onScroll(double value) {
   } else if (w.cfg.type == "weather") {
     looks = {"now", "card", "week", "hours"};
   } else if (w.cfg.type == "system") {
-    looks = {"rings", "bars", "graph", "text"};
+    looks = {"rings", "gauges", "bars", "graph", "text"};
   } else if (w.cfg.type == "activity") {
     looks = {"grid", "weeks"};
   } else if (w.cfg.type == "instrument" || w.cfg.type == "diorama") {

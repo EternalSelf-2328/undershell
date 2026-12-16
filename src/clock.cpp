@@ -263,7 +263,7 @@ const std::vector<std::string>& ClockWidget::faces() {
   static const std::vector<std::string> f = {"digital", "minimal",  "analog",   "flip",    "rings",   "bighour",
                                              "metal",   "goodnight", "grand",   "column",  "outline", "banner",
                                              "stacked", "chinese",  "japanese", "korean",  "medieval", "islamic",
-                                             "egyptian", "greek",   "roman"};
+                                             "egyptian", "greek",   "roman",   "orbit",   "neon"};
   return f;
 }
 
@@ -1474,6 +1474,111 @@ static void faceRoman(FaceBuilder& b, const Parts& t) {
   b.sc.h = H;
 }
 
+// orbit: planetary dial with three orbital tracks, glowing trailing arcs and
+// satellites marking hours (inner), minutes (middle) and seconds (outer).
+static void faceOrbit(FaceBuilder& b, const Parts& t, const NoctaliaState& noct) {
+  const float W = 280, c = W * 0.5F;
+  const float radii[3] = {74.0F, 100.0F, 126.0F};
+  const float angles[3] = {t.hourAngle, t.minuteAngle, t.secondAngle};
+  const Color sec = noct.color("secondary", b.accent);
+  const Color ter = noct.color("tertiary", b.inkSoft);
+  const Color cols[3] = {ter, sec.mix(b.accent, 0.45F), b.accent};
+  const float planetR[3] = {6.5F, 5.5F, 4.4F};
+
+  // Subtle 12 cardinal ticks outside the outermost orbit
+  for (int i = 0; i < 12; ++i) {
+    const float a = static_cast<float>(i) * (2.0F * PI / 12.0F);
+    const float dx = std::sin(a), dy = -std::cos(a);
+    const bool major = (i % 3) == 0;
+    const float r0 = major ? 132.0F : 133.5F, r1 = 137.0F;
+    b.segment(c + dx * r0, c + dy * r0, c + dx * r1, c + dy * r1, major ? 2.0F : 1.1F,
+              withAlpha(major ? b.accent : b.ink, major ? 0.72F : 0.28F), true);
+  }
+
+  for (int i = 0; i < 3; ++i) {
+    // Orbital track ring
+    b.circle(c, c, radii[i], Color{0, 0, 0, 0}, 1.3F, withAlpha(b.ink, 0.16F));
+    // Glowing comet tail trailing behind the satellite
+    const float span = i == 2 ? 1.15F : 0.75F;
+    const float a1 = angles[i];
+    const float a0 = a1 - span;
+    b.arc(c, c, radii[i], 2.4F, a0, a1, withAlpha(cols[i], 0.42F), true);
+    // Satellite body + ambient halo
+    const float px = c + std::sin(a1) * radii[i];
+    const float py = c - std::cos(a1) * radii[i];
+    b.circle(px, py, planetR[i] * 2.1F, withAlpha(cols[i], 0.22F));
+    b.circle(px, py, planetR[i], cols[i]);
+    b.circle(px, py, planetR[i] * 0.48F, withAlpha(b.ink, 0.95F));
+  }
+
+  // Central dark core housing crisp digital readout
+  b.circle(c, c, 54.0F, Color{0.05F, 0.05F, 0.08F, 0.78F}, 1.4F, withAlpha(b.ink, 0.18F));
+  auto ts = b.st(MONO, 32, 700);
+  const std::string time = t.hh + b.colon() + t.mm;
+  auto sz = b.size(time, ts);
+  float totalH = sz.h;
+  TextStyle apS = b.st(MONO, 12, 600, 2);
+  Canvas::Size apZ;
+  if (!b.cfg.clock24) {
+    apZ = b.size(t.ampm, apS);
+    totalH += apZ.h + 2;
+  }
+  const float y0 = c - totalH * 0.5F;
+  b.text(time, ts, c - sz.w * 0.5F, y0, b.ink);
+  if (!b.cfg.clock24) b.text(t.ampm, apS, c - apZ.w * 0.5F, y0 + sz.h + 2, b.accent);
+
+  b.sc.w = W;
+  b.sc.h = W;
+}
+
+// neon: glowing neon-tube frame with soft halo digits and crisp bright core.
+static void faceNeon(FaceBuilder& b, const Parts& t) {
+  const float W = 400, H = 152;
+  // Soft outer tube bloom + crisp inner tube
+  b.rect(10, 10, W - 20, H - 20, 24, Color{0.04F, 0.04F, 0.07F, 0.72F}, 6.5F, withAlpha(b.accent, 0.24F));
+  b.rect(10, 10, W - 20, H - 20, 24, Color{0, 0, 0, 0}, 2.2F, b.accent);
+  b.rect(17, 17, W - 34, H - 34, 18, Color{0, 0, 0, 0}, 1.0F, withAlpha(b.ink, 0.18F));
+
+  auto big = b.st(MONO, 84, 700);
+  const std::string sep = b.colon();
+  auto s1 = b.size(t.hh, big), s2 = sep.empty() ? Canvas::Size{} : b.size(sep, big), s3 = b.size(t.mm, big);
+  float contentW = s1.w + s2.w + s3.w;
+  auto subS = b.st(MONO, 24, 700);
+  Canvas::Size ssZ = b.cfg.seconds ? b.size(t.ss, subS) : Canvas::Size{};
+  auto apS = b.st(FONT, 15, 700, 2);
+  Canvas::Size apZ = !b.cfg.clock24 ? b.size(t.ampm, apS) : Canvas::Size{};
+  const float sideW = std::max(ssZ.w, apZ.w);
+  if (sideW > 0) contentW += 14 + sideW;
+
+  const float x0 = (W - contentW) * 0.5F;
+  const float y0 = (H - s1.h) * 0.5F;
+  // Glow pass then bright incandescent core
+  b.text(t.hh, big, x0, y0, withAlpha(b.accent, 0.85F), 1, 1, 10);
+  b.text(t.hh, big, x0, y0, b.ink);
+  if (!sep.empty()) {
+    b.text(sep, big, x0 + s1.w, y0, withAlpha(b.accent, 0.9F), 1, 1, 10);
+    b.text(sep, big, x0 + s1.w, y0, b.accent);
+  }
+  const float mx = x0 + s1.w + s2.w;
+  b.text(t.mm, big, mx, y0, withAlpha(b.accent, 0.85F), 1, 1, 10);
+  b.text(t.mm, big, mx, y0, b.ink);
+
+  if (sideW > 0) {
+    const float sx = mx + s3.w + 14;
+    const float colH = ssZ.h + apZ.h + ((b.cfg.seconds && !b.cfg.clock24) ? 4.0F : 0.0F);
+    float sy = (H - colH) * 0.5F;
+    if (b.cfg.seconds) {
+      b.text(t.ss, subS, sx, sy, withAlpha(b.accent, 0.8F), 1, 1, 6);
+      b.text(t.ss, subS, sx, sy, b.accent);
+      sy += ssZ.h + 4;
+    }
+    if (!b.cfg.clock24) b.text(t.ampm, apS, sx, sy, b.inkSoft);
+  }
+
+  b.sc.w = W;
+  b.sc.h = H;
+}
+
 // ── date strips ─────────────────────────────────────────────────────────────
 
 static void dateStrip(FaceBuilder& b, const Parts& t, ClockWidget::Scene& ds) {
@@ -1577,6 +1682,8 @@ ClockWidget::Scene ClockWidget::build(std::time_t now) {
   else if (f == "egyptian") faceEgyptian(b, t);
   else if (f == "greek") faceGreek(b, t);
   else if (f == "roman") faceRoman(b, t);
+  else if (f == "orbit") faceOrbit(b, t, m_noct);
+  else if (f == "neon") faceNeon(b, t);
   else faceDigital(b, t);
 
   auto finish = [&](Scene sc) {
@@ -1669,7 +1776,7 @@ bool ClockWidget::animating(const TickContext& ctx) const {
 
 double ClockWidget::nextWakeup(double now) const {
   // redraw on the next wall-clock second (or minute when nothing shows seconds)
-  const bool perSecond = m_cfg.seconds || m_cfg.face == "analog" || m_cfg.face == "rings" || m_cfg.face == "roman";
+  const bool perSecond = m_cfg.seconds || m_cfg.face == "analog" || m_cfg.face == "rings" || m_cfg.face == "roman" || m_cfg.face == "orbit";
   const auto sys = std::chrono::system_clock::now().time_since_epoch();
   const double wall = std::chrono::duration<double>(sys).count();
   const double period = perSecond ? 1.0 : 60.0;

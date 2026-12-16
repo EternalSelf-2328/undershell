@@ -95,7 +95,7 @@ std::string optionLabel(const std::string& value, bool es) {
       {"sheet", "Hoja"}, {"vinyl", "Vinilo"}, {"tile", "Mosaico"}, {"strip", "Tira"},
       {"portrait", "Vertical"}, {"cyber", "Cyber"}, {"upper", "MAYÚSCULAS"}, {"normal", "Normal"},
       {"ink", "Tinta"}, {"accent", "Acento"},
-      {"medieval", "Medieval"}, {"islamic", "Medio Oriente"}, {"egyptian", "Egipcio"}, {"greek", "Griego"}, {"roman", "Romano"},
+      {"medieval", "Medieval"}, {"islamic", "Medio Oriente"}, {"egyptian", "Egipcio"}, {"greek", "Griego"}, {"roman", "Romano"}, {"orbit", "Órbita"}, {"gauges", "Tacómetros"}, {"bubbles", "Burbujas"},
       {"balanced", "Equilibrado"}, {"ornate", "Ornamentado"}, {"corners", "Esquinas"}, {"top_bottom", "Arriba y abajo"},
       {"colon", "Dos puntos"}, {"surface", "Superficie"},
   };

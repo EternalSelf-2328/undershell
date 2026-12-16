@@ -170,7 +170,7 @@ bool optionApplies(const WidgetConfig& c, const std::string& key) {
   if (c.type == "visualizer") {
     const std::string look = o["style"].value_or(std::string("bars"));
     const bool own = in(look, {"halo", "vortex", "fire", "muzzle", "electric", "sfx", "speedlines", "rain", "ripples", "neon", "fireworks", "terminal", "tv",
-                               "pond", "aura", "stars", "pixels", "life", "lava", "globe", "lasers"});  // the newer looks draw their own way
+                               "pond", "aura", "stars", "pixels", "life", "lava", "globe", "lasers", "bubbles"});  // the newer looks draw their own way
     const bool polar = in(look, {"radial", "orb", "spiral"});
     const bool linear = !own && !polar && look != "frame";
     const std::string mode = o["color_mode"].value_or(std::string("theme"));
@@ -405,7 +405,7 @@ bool optionApplies(const WidgetConfig& c, const std::string& key) {
     if (in(key, {"artist_size", "artist_font"})) return o["show_artist"].value_or(true);
     if (in(key, {"time_size", "time_font"})) return o["show_time"].value_or(true);
     // the record is a disc and the poster is the whole card: neither is cut to a shape
-    if (key == "cover_shape") return !in(layout, {"vinyl", "poster", "cassette"}) && o["show_cover"].value_or(true);
+    if (key == "cover_shape") return !in(layout, {"vinyl", "poster", "cassette", "pill"}) && o["show_cover"].value_or(true);
     if (key == "plate") return !in(layout, {"poster", "cyber", "cassette"});  // they wear their own
     if (key == "depth_level") return o["depth"].value_or(true);
     return true;
@@ -791,6 +791,16 @@ std::vector<PropSpec> inspectorRowsOwn(const Widget& w, const std::string& expan
         {K::Number, "aura_motes", "Motes of light", "Destellos", {}, 0, 1, 0.05, 0.35},
         {K::Number, "aura_speed", "Speed", "Velocidad", {}, 0.2, 3, 0.1, 1},
         {K::Number, "halo_hits", "Beat flare", "Llamarada al golpe", {}, 0, 1, 0.05, 0.7},
+    };
+    s.insert(s.begin() + 1, f.begin(), f.end());
+  }
+  if (look == "bubbles") {
+    std::vector<PropSpec> f = {
+        {K::Enum, "bubbles_colors", "Colours", "Colores", {"theme", "ocean", "neon"}, 0, 0, 0, 0, "theme"},
+        {K::Number, "bubbles_count", "How many", "Cantidad", {}, 12, 80, 2, 36, "", true},
+        {K::Number, "bubbles_size", "Size", "Tamaño", {}, 0.5, 2, 0.1, 1},
+        {K::Number, "bubbles_speed", "Speed", "Velocidad", {}, 0.2, 3, 0.1, 1},
+        {K::Number, "halo_hits", "Beat burst", "Fuerza del golpe", {}, 0, 1, 0.05, 0.7},
     };
     s.insert(s.begin() + 1, f.begin(), f.end());
   }
@@ -4551,7 +4561,7 @@ void App::drawUi(EditSurface& e) {
     cv.roundRect(c.r.x, c.r.y, c.r.w, c.r.h, 12, hot ? withAlphaC(accent, 0.16F) : raised);
     cv.roundRect(c.r.x + 12, c.r.y + 15, 32, 32, 10, withAlphaC(accent, 0.22F));
     icon(cv, chipIcon(c.value), c.r.x + 28, c.r.y + 31, accent);
-    const char* desc = c.value == "visualizer" ? (es ? "Espectro de audio · 33 estilos" : "Audio spectrum · 33 looks")
+    const char* desc = c.value == "visualizer" ? (es ? "Espectro de audio · 34 estilos" : "Audio spectrum · 34 looks")
                        : c.value == "clock"   ? (es ? "12 caras · fecha · clima" : "12 faces · date · weather")
                        : c.value == "shape"   ? (es ? "Salpicaduras · geometría · clonar fondo" : "Paint splashes · geometry · clone wallpaper")
                        : c.value == "image"   ? (es ? "Fotos · stickers · GIFs · videos" : "Photos · stickers · GIFs · videos")
