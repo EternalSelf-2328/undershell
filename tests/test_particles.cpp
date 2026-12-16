@@ -45,13 +45,15 @@ int main() {
 
   // the built-in systems: all well formed
   ParticleLibrary& lib = particleLibrary();
-  CHECK(lib.all().size() == 12);
+  CHECK(lib.all().size() == 14);
   std::set<std::string> ids;
   for (const auto& d : lib.all()) {
     if (!d.error.empty()) std::fprintf(stderr, "%s: %s\n", d.id.c_str(), d.error.c_str());
     CHECK(d.error.empty() && ids.insert(d.id).second && d.nameEs != d.id);
   }
   CHECK(lib.find("sparks") && lib.find("sparks")->additive && lib.find("sparks")->react > 0);
+  CHECK(lib.find("lanterns") && lib.find("lanterns")->additive);
+  CHECK(lib.find("bokeh") && lib.find("bokeh")->additive);
 
   // A TOML nan uses the option's default and still lets the system emit.
   ParticleField normal, nonFinite;

@@ -123,6 +123,9 @@ private:
   // as a thin data stream along the foot, neon corner brackets and seams.
   // Called from the plate stage, so "Nothing playing" is drawn over it too.
   void drawCyberChrome(Canvas& c, const Places& p, const MediaState& s);
+  // The cassette layout's chrome: translucent shell, top label band, corner
+  // screws, and twin tape reels that spin while playing and transfer tape.
+  void drawCassetteChrome(Canvas& c, const Places& p, const MediaState& s);
   // what every piece draws with, for the frame in hand
   struct Paint {
     Color ink, dim, surface;

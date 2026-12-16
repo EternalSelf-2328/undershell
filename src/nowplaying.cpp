@@ -384,6 +384,41 @@ NowPlayingWidget::Places NowPlayingWidget::places() const {
     return p;
   }
 
+  // A retro translucent cassette shell: top label for the track, central tape
+  // window with twin spinning reels, and the rail + transport controls below.
+  if (l == "cassette") {
+    const float pad = 22;
+    p.w = 420;
+    p.text = {pad + 10, 30, p.w - 2 * (pad + 10) - 66, std::min(textH, 52.0F)};
+    p.align = 0;
+    float y = 166;
+    if (rail || clockW > 0) {
+      const float railY = y + 12;
+      float rx = pad + 4, rw = p.w - 2 * (pad + 4);
+      if (clockW > 0) {
+        p.time = {rx + rw - clockW, railY - 10, clockW, 20};
+        rw -= clockW + 12;
+      }
+      if (rail && rw > 30) p.rail = {rx, railY - 10, rw, 20};
+      y += 26;
+    }
+    if (moves) {
+      p.playR = 17;
+      p.sideR = 13;
+      p.ctrlY = y + 26;
+      p.playX = p.w / 2;
+      p.prevX = p.playX - p.playR - 14 - p.sideR;
+      p.nextX = p.playX + p.playR + 14 + p.sideR;
+      y += 52;
+    } else {
+      p.playR = 0;
+    }
+    p.h = y + 14;
+    p.plate = {0, 0, p.w, p.h};
+    p.radius = 20;
+    return p;
+  }
+
   // A record on its deck: the sleeve is the label, and the disc turns while
   // the song plays. Everything else stands to its right.
   if (l == "vinyl") {
@@ -1126,6 +1161,8 @@ void NowPlayingWidget::draw(const DrawContext& ctx) {
   // ── the plate ──
   if (m_cfg.layout == "cyber")
     drawCyberChrome(c, p, s);  // the console's own chrome: plate, scanlines, neon
+  else if (m_cfg.layout == "cassette")
+    drawCassetteChrome(c, p, s);  // retro translucent cassette shell & spinning reels
   else if (p.coverPlate) {
     // the artwork is the card; a veil at its foot keeps the track readable
     if (s.present && m_art.tex) {
@@ -1198,6 +1235,69 @@ void NowPlayingWidget::draw(const DrawContext& ctx) {
   drawRail(c, s, p);
   drawTransport(c, s, p);
   m_wasPlaying = s.playing;
+}
+
+void NowPlayingWidget::drawCassetteChrome(Canvas& c, const Places& p, const MediaState& s) {
+  const float W = p.w, H = p.h;
+  c.card(0, 0, W, H, p.radius, m_paint.surface, m_accent, m_paint.ink, false, m_paint.op);
+  // Subtle corner screws
+  for (float sx : {13.0F, W - 13.0F})
+    for (float sy : {13.0F, H - 13.0F}) {
+      c.circle(sx, sy, 3.6F, tint(m_paint.ink, 0.12F), 1, tint(m_paint.ink, 0.24F));
+      c.segment(sx - 2.0F, sy - 2.0F, sx + 2.0F, sy + 2.0F, 0.9F, tint(m_paint.surface, 0.7F), false);
+    }
+  // Upper cassette label sticker with top accent stripe
+  const float lx = 20, ly = 16, lw = W - 40, lh = 148;
+  c.roundRect(lx, ly, lw, lh, 12, tint(m_paint.ink, 0.055F), 1, tint(m_paint.ink, 0.13F));
+  c.clip(lx, ly, lw, lh);
+  c.roundRect(lx, ly, lw, 6, 0, tint(m_accent, 0.92F));
+  c.clip();
+  // "SIDE A" badge on the upper right of the label
+  const TextStyle badgeSt{.family = MONO, .size = 10, .weight = 700, .letterSpacing = 1.2F};
+  const std::string side = "SIDE A";
+  const auto bsz = measure(side, badgeSt);
+  const float bx = lx + lw - bsz.w - 20, by = ly + 15;
+  c.roundRect(bx - 7, by - 3, bsz.w + 14, bsz.h + 6, 6, tint(m_accent, 0.16F), 1, tint(m_accent, 0.34F));
+  c.text(side, badgeSt, bx, by, tint(m_accent));
+
+  // Central dark tape window
+  const float wx = 58, wy = 92, ww = W - 116, wh = 60, wr = wh * 0.5F;
+  c.roundRect(wx, wy, ww, wh, wr, Color{0.04F, 0.04F, 0.055F, 0.88F * m_paint.op}, 1.2F, tint(m_paint.ink, 0.16F));
+  const float frac = (s.present && !s.radio() && s.lengthUs > 0)
+                         ? std::clamp(static_cast<float>(s.positionSec(m_paint.now) / (s.lengthUs / 1e6)), 0.0F, 1.0F)
+                         : 0.35F;
+  const float cy = wy + wh * 0.5F;
+  const float cxL = wx + 54, cxR = wx + ww - 54;
+  // Visible magnetic tape ribbon running between the two spools
+  c.roundRect(cxL, cy - 11, cxR - cxL, 22, 4, Color{0.09F, 0.08F, 0.10F, 0.85F * m_paint.op}, 1, tint(m_paint.ink, 0.08F));
+  for (int i = 1; i <= 5; ++i) {
+    const float tx = cxL + 22 + (cxR - cxL - 44) * static_cast<float>(i - 1) / 4.0F;
+    c.segment(tx, cy - 5, tx, cy + 5, 1.2F, tint(m_paint.ink, i == 3 ? 0.45F : 0.22F), false);
+  }
+  // Twin tape spools (left unwinds as right fills up)
+  auto drawReel = [&](float cx, float tapeFill, float spin) {
+    const float tapeR = 17.0F + 10.0F * tapeFill;
+    c.circle(cx, cy, tapeR, Color{0.12F, 0.10F, 0.13F, 0.96F * m_paint.op}, 1.0F, tint(m_accent, 0.24F));
+    c.circle(cx, cy, 14.0F, tint(m_paint.ink, 0.86F));
+    c.circle(cx, cy, 10.5F, Color{0.05F, 0.05F, 0.07F, 0.96F * m_paint.op});
+    // 6 hub teeth rotating with m_spin
+    for (int k = 0; k < 6; ++k) {
+      const float a = spin + static_cast<float>(k) * (6.2831853F / 6.0F);
+      const float x1 = cx + std::cos(a) * 6.5F, y1 = cy + std::sin(a) * 6.5F;
+      const float x2 = cx + std::cos(a) * 11.0F, y2 = cy + std::sin(a) * 11.0F;
+      c.segment(x1, y1, x2, y2, 2.2F, tint(m_paint.ink, 0.90F), false);
+    }
+    c.circle(cx, cy, 4.2F, tint(m_paint.surface, 0.95F), 1, tint(m_accent, 0.45F));
+  };
+  const float spin = static_cast<float>(m_spin);
+  c.clip(wx + 1, wy + 1, ww - 2, wh - 2);
+  drawReel(cxL, 1.0F - frac, spin);
+  drawReel(cxR, frac, spin);
+  c.clip();
+
+  // Subtle lower tape-head bevel housing centred behind the transport buttons
+  if (p.playR > 0)
+    c.roundRect(W * 0.5F - 96, p.ctrlY - 24, 192, 48, 12, tint(m_paint.ink, 0.045F), 1, tint(m_paint.ink, 0.10F));
 }
 
 void NowPlayingWidget::drawCyberChrome(Canvas& c, const Places& p, const MediaState& s) {

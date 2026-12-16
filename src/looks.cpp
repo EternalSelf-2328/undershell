@@ -17,6 +17,7 @@ std::unique_ptr<StrokeLook> makePixels();
 std::unique_ptr<StrokeLook> makeLife();
 std::unique_ptr<StrokeLook> makeLava();
 std::unique_ptr<StrokeLook> makeGlobe();
+std::unique_ptr<StrokeLook> makeLasers();
 
 namespace {
 struct Entry {
@@ -38,6 +39,7 @@ const Entry kLooks[] = {
     {"life", makeLife},
     {"lava", makeLava},
     {"globe", makeGlobe},
+    {"lasers", makeLasers},
 };
 }  // namespace
 

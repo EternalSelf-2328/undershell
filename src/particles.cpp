@@ -69,6 +69,12 @@ const Builtin kBuiltins[] = {
     {"sparks",
 #include "pt/sparks.inc"
     },
+    {"lanterns",
+#include "pt/lanterns.inc"
+    },
+    {"bokeh",
+#include "pt/bokeh.inc"
+    },
 };
 
 uint64_t fnv(const std::string& s) {

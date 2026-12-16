@@ -485,6 +485,20 @@ int main(int argc, char** argv) {
       if (std::string(mode) == "field") golden1(img, "stars");
     }
 
+    // concert lasers: every rig lights across the frame, and the default cross
+    // rig matches its golden
+    for (const char* mode : {"cross", "fan", "stage"}) {
+      toml::table ls;
+      ls.insert_or_assign("lasers_preview", 1.2);
+      ls.insert_or_assign("lasers_mode", mode);
+      const Image img = renderLook("lasers", 400, 240, pal, &ls);
+      size_t lit = 0;
+      for (size_t i = 3; i < img.rgba.size(); i += 4)
+        if (img.rgba[i] > 40) ++lit;
+      CHECK(lit > 800);
+      if (std::string(mode) == "cross") golden1(img, "lasers");
+    }
+
     // the pixel field: the music rises from the bottom in columns, so the
     // bottom is fuller with it than without; a word fills the middle band, which is
     // empty without one; the theme's colours change it; the word's matches its
@@ -827,7 +841,7 @@ int main(int argc, char** argv) {
         for (const char* off : {"show_transport", "show_rail", "show_artist"}) o.insert(off, false);
       nowPlayingDesignSize(o, w, h);
     };
-    for (const char* name : {"sheet", "vinyl", "tile", "poster", "portrait", "cyber"}) {
+    for (const char* name : {"sheet", "vinyl", "cassette", "tile", "poster", "portrait", "cyber"}) {
       float fw = 0, fh = 0, bw = 0, bh = 0;
       sizeOf(name, false, fw, fh);
       sizeOf(name, true, bw, bh);
@@ -844,7 +858,7 @@ int main(int argc, char** argv) {
 
     // every layout, at the size it asks for -- which now follows the pieces it
     // is showing, so a card closes up around what is left of it
-    for (const char* name : {"vinyl", "tile", "poster", "strip", "portrait", "cyber"}) {
+    for (const char* name : {"vinyl", "cassette", "tile", "poster", "strip", "portrait", "cyber"}) {
       float dw = 0, dh = 0;
       nowPlayingDesignSize(name, dw, dh);
       const int w = static_cast<int>(dw), h = static_cast<int>(dh);

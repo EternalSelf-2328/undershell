@@ -170,7 +170,7 @@ bool optionApplies(const WidgetConfig& c, const std::string& key) {
   if (c.type == "visualizer") {
     const std::string look = o["style"].value_or(std::string("bars"));
     const bool own = in(look, {"halo", "vortex", "fire", "muzzle", "electric", "sfx", "speedlines", "rain", "ripples", "neon", "fireworks", "terminal", "tv",
-                               "pond", "aura", "stars", "pixels", "life", "lava", "globe"});  // the newer looks draw their own way
+                               "pond", "aura", "stars", "pixels", "life", "lava", "globe", "lasers"});  // the newer looks draw their own way
     const bool polar = in(look, {"radial", "orb", "spiral"});
     const bool linear = !own && !polar && look != "frame";
     const std::string mode = o["color_mode"].value_or(std::string("theme"));
@@ -397,7 +397,7 @@ bool optionApplies(const WidgetConfig& c, const std::string& key) {
     if (key == "show_viz") return in(layout, {"sheet", "cyber"});
     if (key == "viz") return in(layout, {"sheet", "cyber"}) && o["show_viz"].value_or(true);
     if (key == "lyrics_style") return layout == "sheet" && o["show_lyrics"].value_or(true);
-    if (key == "show_cover") return layout != "poster";  // the poster is the sleeve
+    if (key == "show_cover") return !in(layout, {"poster", "cassette"});  // they wear their own artwork/chrome
     if (key == "show_open") return in(layout, {"sheet", "cyber"});
     if (key == "show_pulse") return in(layout, {"sheet", "portrait", "cyber"}) && o["show_cover"].value_or(true);
 
@@ -405,8 +405,8 @@ bool optionApplies(const WidgetConfig& c, const std::string& key) {
     if (in(key, {"artist_size", "artist_font"})) return o["show_artist"].value_or(true);
     if (in(key, {"time_size", "time_font"})) return o["show_time"].value_or(true);
     // the record is a disc and the poster is the whole card: neither is cut to a shape
-    if (key == "cover_shape") return !in(layout, {"vinyl", "poster"}) && o["show_cover"].value_or(true);
-    if (key == "plate") return !in(layout, {"poster", "cyber"});  // both wear their own
+    if (key == "cover_shape") return !in(layout, {"vinyl", "poster", "cassette"}) && o["show_cover"].value_or(true);
+    if (key == "plate") return !in(layout, {"poster", "cyber", "cassette"});  // they wear their own
     if (key == "depth_level") return o["depth"].value_or(true);
     return true;
   }
@@ -791,6 +791,17 @@ std::vector<PropSpec> inspectorRowsOwn(const Widget& w, const std::string& expan
         {K::Number, "aura_motes", "Motes of light", "Destellos", {}, 0, 1, 0.05, 0.35},
         {K::Number, "aura_speed", "Speed", "Velocidad", {}, 0.2, 3, 0.1, 1},
         {K::Number, "halo_hits", "Beat flare", "Llamarada al golpe", {}, 0, 1, 0.05, 0.7},
+    };
+    s.insert(s.begin() + 1, f.begin(), f.end());
+  }
+  if (look == "lasers") {
+    std::vector<PropSpec> f = {
+        {K::Enum, "lasers_mode", "Rig", "Montaje", {"cross", "fan", "stage"}, 0, 0, 0, 0, "cross"},
+        {K::Enum, "lasers_colors", "Colours", "Colores", {"theme", "neon", "concert"}, 0, 0, 0, 0, "theme"},
+        {K::Number, "lasers_beams", "Beams", "Haces", {}, 4, 16, 1, 8, "", true},
+        {K::Number, "lasers_speed", "Speed", "Velocidad", {}, 0.2, 3, 0.1, 1},
+        {K::Number, "lasers_width", "Beam width", "Ancho", {}, 0.5, 2.5, 0.1, 1},
+        {K::Number, "halo_hits", "Beat burst", "Fuerza del golpe", {}, 0, 1, 0.05, 0.7},
     };
     s.insert(s.begin() + 1, f.begin(), f.end());
   }
@@ -4540,7 +4551,7 @@ void App::drawUi(EditSurface& e) {
     cv.roundRect(c.r.x, c.r.y, c.r.w, c.r.h, 12, hot ? withAlphaC(accent, 0.16F) : raised);
     cv.roundRect(c.r.x + 12, c.r.y + 15, 32, 32, 10, withAlphaC(accent, 0.22F));
     icon(cv, chipIcon(c.value), c.r.x + 28, c.r.y + 31, accent);
-    const char* desc = c.value == "visualizer" ? (es ? "Espectro de audio · 32 estilos" : "Audio spectrum · 32 looks")
+    const char* desc = c.value == "visualizer" ? (es ? "Espectro de audio · 33 estilos" : "Audio spectrum · 33 looks")
                        : c.value == "clock"   ? (es ? "12 caras · fecha · clima" : "12 faces · date · weather")
                        : c.value == "shape"   ? (es ? "Salpicaduras · geometría · clonar fondo" : "Paint splashes · geometry · clone wallpaper")
                        : c.value == "image"   ? (es ? "Fotos · stickers · GIFs · videos" : "Photos · stickers · GIFs · videos")

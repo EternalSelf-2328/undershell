@@ -61,7 +61,7 @@ Ryoku's desktop spectrum.
 
 | Key | Values | Default | |
 |---|---|---|---|
-| `style` | `bars`, `split`, `dots`, `segments`, `wave`, `ribbon`, `curtain`, `line`, `frame`, `radial`, `orb`, `spiral`, `halo`, `vortex`, `fire`, `muzzle`, `electric`, `sfx`, `speedlines`, `rain`, `ripples`, `neon`, `fireworks`, `terminal`, `tv`, `pond`, `aura`, `stars`, `pixels`, `life`, `lava`, `globe` | `"bars"` | Look |
+| `style` | `bars`, `split`, `dots`, `segments`, `wave`, `ribbon`, `curtain`, `line`, `frame`, `radial`, `orb`, `spiral`, `halo`, `vortex`, `fire`, `muzzle`, `electric`, `sfx`, `speedlines`, `rain`, `ripples`, `neon`, `fireworks`, `terminal`, `tv`, `pond`, `aura`, `stars`, `pixels`, `life`, `lava`, `globe`, `lasers` | `"bars"` | Look |
 | `color_mode` | `theme`, `gradient`, `custom` | `"theme"` | Colour |
 | `color` | palette role (`primary`, `secondary`, `tertiary`, `on_surface`, …) or `#rrggbb` | `"primary"` | Colour 1 |
 | `color2` | palette role (`primary`, `secondary`, `tertiary`, `on_surface`, …) or `#rrggbb` | `"tertiary"` | Colour 2 |
@@ -137,7 +137,7 @@ Ryoku's now-playing card.
 
 | Key | Values | Default | |
 |---|---|---|---|
-| `layout` | `sheet`, `vinyl`, `tile`, `poster`, `strip`, `portrait`, `cyber`, `text` | `"sheet"` | Layout |
+| `layout` | `sheet`, `vinyl`, `cassette`, `tile`, `poster`, `strip`, `portrait`, `cyber`, `text` | `"sheet"` | Layout |
 | `text_form` | `stacked`, `line` | `"stacked"` | Text form |
 | `text_align` | `left`, `center`, `right` | `"left"` | Align |
 | `text_valign` | `top`, `center`, `bottom` | `"center"` | Vertical |
@@ -648,3 +648,5 @@ Over the wallpaper: `pt_<system> = true` turns one on; each has `pt_<system>_amo
 | `pt_embers` | Embers |
 | `pt_bubbles` | Bubbles |
 | `pt_sparks` | Sparks to the beat |
+| `pt_lanterns` | Lanterns |
+| `pt_bokeh` | Bokeh |
