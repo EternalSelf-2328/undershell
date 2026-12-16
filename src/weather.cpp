@@ -216,14 +216,15 @@ void WeatherWidget::drawWeek(Canvas& c, float x, float y, float w, float h) {
     const auto& d = m_report.days[i];
     const float cx = x + cw * (static_cast<float>(i) + 0.5F);
     const std::string name = i == 0 ? (m_es ? "Hoy" : "Today") : (m_es ? kShortEs : kShortEn)[weekdayOf(d.y, d.m, d.d)];
-    if (i == 0) c.roundRect(cx - cw * 0.45F, y, cw * 0.9F, h, std::min(cw, h) * 0.18F, withA(m_accent, 0.14F * op));
-    centred(c, name, lab, cx, y + h * 0.12F, withA(i == 0 ? m_accent : m_ink, (i == 0 ? 1.0F : 0.7F) * op));
-    drawSky(c, skyOf(d.code), true, cx, y + h * 0.4F, std::min(cw, h) * 0.2F, m_cfg.icons != "mono", m_ink, m_accent, op);
-    centred(c, degrees(d.hi), hi, cx, y + h * 0.68F, withA(m_ink, op));
-    centred(c, degrees(d.lo), lo, cx, y + h * 0.84F, withA(m_ink, 0.5F * op));
+    if (i == 0)
+      c.roundRect(cx - cw * 0.45F, y, cw * 0.9F, h, std::min(cw, h) * 0.18F, withA(m_accent, 0.15F * op), 1, withA(m_accent, 0.22F * op));
+    centred(c, name, lab, cx, y + h * 0.11F, withA(i == 0 ? m_accent : m_ink, (i == 0 ? 1.0F : 0.74F) * op));
+    drawSky(c, skyOf(d.code), true, cx, y + h * 0.37F, std::min(cw, h) * 0.19F, m_cfg.icons != "mono", m_ink, m_accent, op);
+    centred(c, degrees(d.hi), hi, cx, y + h * 0.63F, withA(m_ink, op));
+    centred(c, degrees(d.lo), lo, cx, y + h * 0.78F, withA(m_ink, 0.62F * op));
     if (d.rain >= 20) {  // a chance of rain worth saying
-      const TextStyle pr{.family = m_cfg.font, .size = lo.size * 0.8F, .weight = 600};
-      centred(c, std::format("{}%", d.rain), pr, cx, y + h * 0.96F, Color{0.42F, 0.70F, 1.0F, 0.9F * op});
+      const TextStyle pr{.family = m_cfg.font, .size = lo.size * 0.82F, .weight = 600};
+      centred(c, std::format("{}%", d.rain), pr, cx, y + h * 0.91F, Color{0.46F, 0.74F, 1.0F, 0.94F * op});
     }
   }
 }
@@ -260,8 +261,8 @@ void WeatherWidget::draw(const DrawContext& ctx) {
     const std::string line = std::format("{} {}   ·   {} {}%   ·   {} {} {}", m_es ? "Sensación" : "Feels", degrees(m_report.feels),
                                          m_es ? "Humedad" : "Humidity", m_report.humidity, m_es ? "Viento" : "Wind",
                                          static_cast<int>(std::lround(m_report.wind)), m_report.imperial ? "mph" : "km/h");
-    centred(c, line, st, x + w / 2, y + h * 0.6F, withA(m_ink, 0.6F * op));
-    c.segment(x + w * 0.04F, y + h * 0.67F, x + w * 0.96F, y + h * 0.67F, 1, withA(m_ink, 0.1F * op), false);
+    centred(c, line, st, x + w / 2, y + h * 0.595F, withA(m_ink, 0.72F * op));
+    c.segment(x + w * 0.03F, y + h * 0.67F, x + w * 0.97F, y + h * 0.67F, 1, withA(m_ink, 0.14F * op), false);
     drawHours(c, x, y + h * 0.7F, w, h * 0.3F, std::clamp(static_cast<int>(w / std::max(40.0F, h * 0.17F)), 3, 8));
   } else {
     drawNow(c, x, y, w, h, false);

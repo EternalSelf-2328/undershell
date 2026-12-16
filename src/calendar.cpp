@@ -253,12 +253,13 @@ void CalendarWidget::drawMonth(Canvas& c, float w, float h, const Day& t) {
       const int wd = monday ? (k + 1) % 7 : k;
       const float cx = pad + wkW + cw * (k + 0.5F), cy = gy + ch * (r + 0.5F);
       if (d == t.d) {
-        c.circle(cx, cy, fs * 0.4F, withA(m_accent, op));
-        centred(c, std::to_string(d), numToday, cx, cy - fs * 0.04F, withA(m_onAccent, op));
-        dots(c, t.y, t.m, d, cx, cy + fs * 0.26F, fs * 0.04F, m_onAccent);
+        const bool hasEv = !eventsOn(t.y, t.m, d).empty();
+        c.circle(cx, cy, fs * 0.42F, withA(m_accent, op));
+        centred(c, std::to_string(d), numToday, cx, hasEv ? cy - fs * 0.07F : cy, withA(m_onAccent, op));
+        if (hasEv) dots(c, t.y, t.m, d, cx, cy + fs * 0.24F, fs * 0.036F, m_onAccent);
         continue;
       }
-      dots(c, t.y, t.m, d, cx, cy + fs * 0.3F, fs * 0.045F, Color{0, 0, 0, 0});
+      dots(c, t.y, t.m, d, cx, cy + fs * 0.30F, fs * 0.042F, Color{0, 0, 0, 0});
       const bool weekend = wd == 0 || wd == 6;
       const bool past = d < t.d;
       Color col = m_cfg.weekends && weekend ? m_accent.mix(m_ink, 0.35F) : m_ink;
@@ -294,15 +295,15 @@ void CalendarWidget::drawWeek(Canvas& c, float w, float h, const Day& t) {
     const float cx = pad + cw * (k + 0.5F);
     Color ink = m_cfg.weekends && weekend ? m_accent.mix(m_ink, 0.35F) : m_ink;
     if (isToday) {
-      c.roundRect(cx - cw * 0.42F, top + ch * 0.04F, cw * 0.84F, ch * 0.92F, std::min(cw, ch) * 0.3F, withA(m_accent, op));
+      c.roundRect(cx - cw * 0.42F, top + ch * 0.03F, cw * 0.84F, ch * 0.94F, std::min(cw, ch) * 0.28F, withA(m_accent, op));
       ink = m_onAccent;
     }
     const bool past = sys_days{d} < sys_days{today};
-    const float a = isToday ? 1.0F : past ? 0.45F : 0.92F;
-    centred(c, m_es ? kShortEs[dwd] : kShortEn[dwd], ini, cx, top + ch * 0.3F, withA(ink, a * 0.8F * op));
-    centred(c, std::to_string(static_cast<unsigned>(d.day())), num, cx, top + ch * 0.62F, withA(ink, a * op));
+    const float a = isToday ? 1.0F : past ? 0.48F : 0.94F;
+    centred(c, m_es ? kShortEs[dwd] : kShortEn[dwd], ini, cx, top + ch * 0.26F, withA(ink, a * 0.82F * op));
+    centred(c, std::to_string(static_cast<unsigned>(d.day())), num, cx, top + ch * 0.56F, withA(ink, a * op));
     dots(c, static_cast<int>(d.year()), static_cast<int>(static_cast<unsigned>(d.month())), static_cast<int>(static_cast<unsigned>(d.day())), cx,
-         top + ch * 0.85F, fs * 0.035F, isToday ? m_onAccent : Color{0, 0, 0, 0});
+         top + ch * 0.81F, fs * 0.034F, isToday ? m_onAccent : Color{0, 0, 0, 0});
   }
 }
 

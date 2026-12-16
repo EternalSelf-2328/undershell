@@ -268,9 +268,8 @@ public:
       write("L", left / 2, top + h * 0.25F, 0.5F, m_leftColor);
       write("R", left / 2, top + h * 0.75F, 0.5F, m_rightColor);
       if (m_mode == 1 && ctx.w >= 174) {
-        const std::array<const char*, 5> marks = {"−48", "−36", "−24", "−12", "0"};
-        for (int i = 0; i < 5; ++i) write(marks[i], left + w * i / 4, top + h + bottom / 2, 0.5F, m_mark);
-        if (ctx.w >= 228) write("dBFS", left + w * 0.90F, top + h + bottom / 2, 0.5F, m_mark);
+        const std::array<const char*, 5> marks = {"−48", "−36", "−24", "−12", ctx.w >= 228 ? "0 dBFS" : "0"};
+        for (int i = 0; i < 5; ++i) write(marks[i], left + w * i / 4, top + h + bottom / 2, i == 0 ? 0.0F : i == 4 ? 1.0F : 0.5F, m_mark);
       }
     }
   }

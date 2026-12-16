@@ -916,8 +916,8 @@ static void faceGrand(FaceBuilder& b, const Parts& t) {
   b.text(t.mm, big, s1.w + s2.w, 0, b.ink);
   float right = s1.w + s2.w + s3.w;
   if (b.cfg.seconds || !b.cfg.clock24) {
-    const float x = right + 18;
-    auto ss = b.st(DISPLAY, std::round(px * 0.26F), 500), ap = b.st(FONT, std::round(px * 0.15F), 600, 3);
+    const float x = right + 24;
+    auto ss = b.st(FONT, std::round(px * 0.23F), 600), ap = b.st(FONT, std::round(px * 0.14F), 600, 3);
     const Canvas::Size ssZ = b.cfg.seconds ? b.size(t.ss, ss) : Canvas::Size{};
     const Canvas::Size apZ = !b.cfg.clock24 ? b.size(t.ampm, ap) : Canvas::Size{};
     float colH = ssZ.h + apZ.h + ((b.cfg.seconds && !b.cfg.clock24) ? 6.0F : 0.0F);
@@ -1153,19 +1153,19 @@ static void faceChinese(FaceBuilder& b, const Parts& t) {
 // japanese: tall serene zen card with torii crown, rising sun disc, shoji rules & seigaiha waves
 static void faceJapanese(FaceBuilder& b, const Parts& t) {
   const int lvl = ornamentDetailLvl(b.cfg.ornamentDetail);
-  const float W = 310, H = 430, cx = W * 0.5F;
+  const float W = 310, H = 448, cx = W * 0.5F;
   // Torii crown at top
   clock_art::toriiCrown(b.sc.items, cx, 14, 240, 56, 3.0F, b.inkSoft, b.accent, lvl);
 
   // Rising sun / moon disc
-  const float sunY = 128;
-  b.circle(cx, sunY, 32, withAlpha(b.accent, 0.24F), 2.2F, b.accent);
-  if (lvl >= 2) b.circle(cx, sunY, 42, Color{0, 0, 0, 0}, 1.2F, withAlpha(b.ink, 0.28F));
+  const float sunY = 118;
+  b.circle(cx, sunY, 28, withAlpha(b.accent, 0.24F), 2.2F, b.accent);
+  if (lvl >= 2) b.circle(cx, sunY, 38, Color{0, 0, 0, 0}, 1.2F, withAlpha(b.ink, 0.28F));
 
   // Stacked vertical-rhythm time
   const float ls = static_cast<float>(b.cfg.lineSpacing);
   const float extra = (ls - 1.0F) * 26.0F;
-  const float Htot = std::max(380.0F, H + extra * 2.0F);
+  const float Htot = std::max(396.0F, H + extra * 2.0F);
 
   // Subtle shoji side pillars
   if (lvl >= 1) {
@@ -1175,9 +1175,9 @@ static void faceJapanese(FaceBuilder& b, const Parts& t) {
   auto hhS = b.st(FONT, 86, 300, 4);
   auto mmS = b.st(FONT, 86, 500, 4);
   auto hhZ = b.size(t.hh, hhS), mmZ = b.size(t.mm, mmS);
-  const float hhY = 174;
-  const float ruleY = 266 + extra;
-  const float mmY = 276 + extra * 1.5F;
+  const float hhY = 160;
+  const float ruleY = 252 + extra;
+  const float mmY = 262 + extra * 1.5F;
   const std::string al = b.resolvedAlign("center");
   const float innerL = 52.0F, innerW = W - 104.0F;
   auto jx = [&](float itemW) { return innerL + FaceBuilder::alignX(innerW, itemW, al); };
@@ -1186,13 +1186,13 @@ static void faceJapanese(FaceBuilder& b, const Parts& t) {
   b.rect(jx(56), ruleY, 56, 2.5F, 1.2F, b.accent);
   b.text(t.mm, mmS, jx(mmZ.w), mmY, b.ink);
 
-  // Optional seconds / AM-PM
+  // Optional seconds / AM-PM (kept clear of the seigaiha wave arcs below)
   if (b.cfg.seconds || !b.cfg.clock24) {
     std::string sub = (b.cfg.seconds ? t.ss : "") + (b.cfg.seconds && !b.cfg.clock24 ? " · " : "") +
                       (!b.cfg.clock24 ? t.ampm : "");
     auto subS = b.st(MONO, 20, 600, 3);
     auto subZ = b.size(sub, subS);
-    b.text(sub, subS, jx(subZ.w), 372 + extra * 2.0F, b.accent);
+    b.text(sub, subS, jx(subZ.w), 356 + extra * 2.0F, b.accent);
   }
 
   // Seigaiha wave arcs along the base in balanced/ornate
@@ -1482,14 +1482,14 @@ static void dateStrip(FaceBuilder& b, const Parts& t, ClockWidget::Scene& ds) {
     auto domS = d.st(MONO, 40, 700), wdS = d.st(FONT, 15, 600, 2), moS = d.st(FONT, 15, 500);
     const std::string dom = std::to_string(t.mday), wd = upper(t.weekdayShort);
     auto a = d.size(dom, domS), w1 = d.size(wd, wdS), w2 = d.size(t.month, moS);
-    const float colW = std::max(w1.w, w2.w), colH = w1.h + 2 + w2.h;
-    const float innerW = a.w + 12 + colW, innerH = std::max(a.h, colH);
-    const float W = innerW + 28, H = innerH + 16;
-    d.rect(0, 0, W, H, 14, withAlpha(b.accent, 0.16F), 1, withAlpha(b.accent, 0.42F));
-    d.text(dom, domS, 14, 8 + (innerH - a.h) / 2, b.ink);
-    const float cx = 14 + a.w + 12, cy = 8 + (innerH - colH) / 2;
+    const float colW = std::max(w1.w, w2.w), colH = w1.h + 3 + w2.h;
+    const float innerW = a.w + 14 + colW, innerH = std::max(a.h, colH);
+    const float W = innerW + 36, H = innerH + 22;
+    d.rect(0, 0, W, H, 16, withAlpha(b.accent, 0.16F), 1, withAlpha(b.accent, 0.42F));
+    d.text(dom, domS, 18, 11 + (innerH - a.h) / 2, b.ink);
+    const float cx = 18 + a.w + 14, cy = 11 + (innerH - colH) / 2;
     d.text(wd, wdS, cx, cy, b.accent);
-    d.text(t.month, moS, cx, cy + w1.h + 2, b.inkSoft);
+    d.text(t.month, moS, cx, cy + w1.h + 3, b.inkSoft);
     ds.w = W;
     ds.h = H;
   } else if (b.cfg.date == "stacked") {
@@ -1623,7 +1623,10 @@ ClockWidget::Scene ClockWidget::build(std::time_t now) {
     }
     return sc;
   };
-  if (m_cfg.date == "none" || f == "stacked" || f == "medieval") return finish(std::move(face));  // stacked & medieval carry their own date
+  // Faces that already include a date inside their own composition skip the
+  // redundant bottom date strip unless the user explicitly chooses another date style.
+  const bool carriesDate = f == "stacked" || f == "medieval" || f == "banner" || f == "bighour" || f == "goodnight" || f == "metal";
+  if (m_cfg.date == "none" || carriesDate) return finish(std::move(face));
   Scene date;
   dateStrip(b, t, date);
   // the date strip aligned with the face, 14 * lineSpacing apart (below or above)

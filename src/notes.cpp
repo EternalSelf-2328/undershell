@@ -114,9 +114,9 @@ void NotesWidget::configure(const WidgetConfig& cfg, const NoctaliaState& noct) 
     m_inkC = noct.color(m_cfg.ink, Color::fromHex("#f4f1ea"));
   }
   if (m_cfg.plate == "paper") {
-    // a pale accent vanishes on a pale paper: pulled toward the ink until it shows
+    // a pale accent vanishes on a pale paper: pulled toward the ink until it has clear contrast
     auto lum = [](Color c) { return 0.2126F * c.r + 0.7152F * c.g + 0.0722F * c.b; };
-    for (int k = 0; k < 4 && std::abs(lum(m_accentC) - lum(m_paperC)) < 0.3F; ++k) m_accentC = m_accentC.mix(m_inkC, 0.35F);
+    for (int k = 0; k < 5 && std::abs(lum(m_accentC) - lum(m_paperC)) < 0.45F; ++k) m_accentC = m_accentC.mix(m_inkC, 0.35F);
   }
   const std::string path = pathFor(cfg.id, m_cfg.file);
   if (path != m_path) {

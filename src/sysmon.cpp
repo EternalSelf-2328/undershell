@@ -341,11 +341,11 @@ void SystemWidget::draw(const DrawContext& ctx) {
   if (m_cfg.plate != "none")
     c.roundRect(0, 0, W, H, std::min(W, H) * 0.1F, withA(m_surface.mix(m_accent, 0.05F), (m_cfg.plate == "solid" ? 0.94F : 0.58F) * op), 1,
                 withA(m_ink, 0.1F * op));
-  const float pad = std::min(W, H) * 0.08F;
+  const float pad = std::min(W, H) * 0.085F;
   const float x0 = pad, y0 = pad, w = W - 2 * pad, h = H - 2 * pad;
   const std::vector<Metric> ms = metrics();
   const int n = static_cast<int>(ms.size());
-  const Color ink = withA(m_ink, op), dim = withA(m_ink, 0.62F * op), track = withA(m_ink, 0.13F * op);
+  const Color ink = withA(m_ink, op), dim = withA(m_ink, 0.72F * op), track = withA(m_ink, 0.16F * op);
   auto tone = [&](const Metric& m) { return withA(m.alert ? m_alert : m_accent, op); };
   if (n == 0 || w <= 0 || h <= 0) {
     place(c, m_es ? "Nada que mostrar" : "Nothing to show", {.family = m_cfg.font, .size = std::max(10.0F, H * 0.12F), .weight = 500}, W / 2,
@@ -359,46 +359,54 @@ void SystemWidget::draw(const DrawContext& ctx) {
   };
 
   if (m_cfg.layout == "rings") {
-    // the grid that gives the biggest rings
+    // the grid that gives the biggest rings while leaving clear room for labels
     int cols = 1, rows = n;
     float best = 0;
     for (int k = 1; k <= n; ++k) {
       const int rk = (n + k - 1) / k;
-      const float rad = std::min(w / static_cast<float>(k) * 0.4F, h / static_cast<float>(rk) * 0.33F);
+      const float rad = std::min(w / static_cast<float>(k) * 0.36F, h / static_cast<float>(rk) * 0.285F);
       if (rad > best + 0.01F) best = rad, cols = k, rows = rk;
     }
     const float cw = w / static_cast<float>(cols), ch = h / static_cast<float>(rows);
-    const float r = std::min(cw * 0.4F, ch * 0.33F), lw = std::max(2.0F, r * 0.17F);
+    const float r = std::min(cw * 0.36F, ch * 0.285F), lw = std::max(2.2F, r * 0.18F);
     for (int i = 0; i < n; ++i) {
       const Metric& m = ms[static_cast<size_t>(i)];
-      const float cx = x0 + (static_cast<float>(i % cols) + 0.5F) * cw, cy = y0 + static_cast<float>(i / cols) * ch + ch * 0.42F;
+      const float cx = x0 + (static_cast<float>(i % cols) + 0.5F) * cw;
+      const float cy = y0 + static_cast<float>(i / cols) * ch + ch * 0.39F;
       c.arc(cx, cy, r, lw, 0, 6.2831853F, track, false);  // (angles from 12 o'clock, clockwise)
       if (m.frac > 0.002) c.arc(cx, cy, r, lw, 0, static_cast<float>(m.frac) * 6.2831853F, tone(m), true);
       const std::string v = m.history2 ? rate(m_sample.down, false) : m.value;  // the network's ring: the download, short
-      place(c, v, {.family = m_cfg.font, .size = r * (v.size() > 5 ? 0.36F : 0.46F), .weight = 650}, cx, cy, 1, ink);
-      place(c, m.label, {.family = m_cfg.font, .size = std::max(9.0F, r * 0.32F), .weight = 500}, cx, cy + r + lw + r * 0.28F, 1, dim);
+      place(c, v, {.family = m_cfg.font, .size = r * (v.size() > 5 ? 0.35F : 0.45F), .weight = 650}, cx, cy, 1, ink);
+      const float labelY = cy + r + lw * 0.5F + std::max(7.5F, ch * 0.14F);
+      place(c, m.label, {.family = m_cfg.font, .size = std::max(9.0F, r * 0.33F), .weight = 500}, cx, labelY, 1, dim);
     }
   } else if (m_cfg.layout == "bars" || m_cfg.layout == "text") {
     int cols = 1, rows = 1;
     grid(m_cfg.layout == "bars" ? 5.0F : 4.0F, cols, rows);
-    const float cw = w / cols, rh = h / rows;
-    const float fs = std::min(rh * 0.42F, cw * 0.075F);
+    const float colGap = cols > 1 ? std::max(16.0F, w * 0.06F) : 0.0F;
+    const float cw = (w - colGap * static_cast<float>(cols - 1)) / static_cast<float>(cols), rh = h / static_cast<float>(rows);
+    const float fs = std::min(rh * 0.40F, cw * 0.072F);
     const TextStyle label{.family = m_cfg.font, .size = fs, .weight = 500}, value{.family = m_cfg.font, .size = fs, .weight = 650};
-    float labelW = 0;  // the labels' column: as wide as the widest of them
-    for (const Metric& m : ms) labelW = std::max(labelW, Canvas::measure(m.label, label).w);
+    float labelW = 0, valW = 0;
+    for (const Metric& m : ms) {
+      labelW = std::max(labelW, Canvas::measure(m.label, label).w);
+      valW = std::max(valW, Canvas::measure(m.value, value).w);
+    }
     for (int i = 0; i < n; ++i) {
       const Metric& m = ms[static_cast<size_t>(i)];
-      const float x = x0 + static_cast<float>(i / rows) * cw, cy = y0 + (static_cast<float>(i % rows) + 0.5F) * rh;
-      const float gap = std::max(fs * 0.6F, cw * 0.04F), right = x + cw - (cols > 1 ? gap : 0);
+      const int col = i / rows, row = i % rows;
+      const float x = x0 + static_cast<float>(col) * (cw + colGap), cy = y0 + (static_cast<float>(row) + 0.5F) * rh;
+      const float gap = std::max(fs * 0.75F, cw * 0.045F), right = x + cw;
       place(c, m.label, label, x, cy, 0, dim);
-      // the detail too when it fits beside the label
+      // the detail too when it fits beside the label with comfortable breathing room
       std::string v = m.value;
-      if (m_cfg.layout == "text" && !m.detail.empty() && Canvas::measure(m.value + "  ·  " + m.detail, value).w <= right - x - labelW - gap)
-        v = m.value + "  ·  " + m.detail;
+      if (m_cfg.layout == "text" && !m.detail.empty() &&
+          Canvas::measure(m.value + " · " + m.detail, value).w <= right - x - labelW - gap * 1.4F)
+        v = m.value + " · " + m.detail;
       place(c, v, value, right, cy, 2, m.alert ? tone(m) : ink);
       if (m_cfg.layout == "bars") {
-        const float bx = x + labelW + gap, bw = std::max(4.0F, right - Canvas::measure(m.value, value).w - gap - bx);
-        const float bh = std::max(3.0F, rh * 0.22F);
+        const float bx = x + labelW + gap, bw = std::max(4.0F, right - valW - gap - bx);
+        const float bh = std::max(4.0F, std::min(8.0F, rh * 0.24F));
         c.roundRect(bx, cy - bh / 2, bw, bh, bh / 2, track);
         if (m.frac > 0.002) c.roundRect(bx, cy - bh / 2, std::max(bh, bw * static_cast<float>(m.frac)), bh, bh / 2, tone(m));
       }
@@ -406,39 +414,56 @@ void SystemWidget::draw(const DrawContext& ctx) {
   } else {  // graph: the last minute of each, as an area under a line
     int cols = 1, rows = 1;
     grid(3.2F, cols, rows);
-    const float cw = w / cols, rh = h / rows;
-    const float fs = std::min(rh * 0.24F, cw * 0.06F);
+    const float colGap = cols > 1 ? std::max(14.0F, w * 0.055F) : 0.0F;
+    const float rowGap = rows > 1 ? std::max(8.0F, h * 0.045F) : 0.0F;
+    const float cw = (w - colGap * static_cast<float>(cols - 1)) / static_cast<float>(cols);
+    const float rh = (h - rowGap * static_cast<float>(rows - 1)) / static_cast<float>(rows);
+    const float fs = std::min(rh * 0.23F, cw * 0.068F);
     const TextStyle label{.family = m_cfg.font, .size = fs, .weight = 500}, value{.family = m_cfg.font, .size = fs, .weight = 650};
     for (int i = 0; i < n; ++i) {
       const Metric& m = ms[static_cast<size_t>(i)];
-      const float gap = cw * 0.04F;
-      const float x = x0 + static_cast<float>(i / rows) * cw, y = y0 + static_cast<float>(i % rows) * rh, gw = cw - (cols > 1 ? gap : 0);
-      place(c, m.label, label, x, y + fs * 0.6F, 0, dim);
-      place(c, m.history2 ? m.value + "  " + m.detail : m.value, value, x + gw, y + fs * 0.6F, 2, m.alert ? tone(m) : ink);
-      const float gy = y + fs * 1.35F, gh = rh - fs * 1.35F - rh * 0.1F;
-      if (gh < 4) continue;
-      c.segment(x, gy + gh, x + gw, gy + gh, 1, track, false);
+      const int col = i / rows, row = i % rows;
+      const float x = x0 + static_cast<float>(col) * (cw + colGap);
+      const float y = y0 + static_cast<float>(row) * (rh + rowGap);
+      const float gw = cw;
+      place(c, m.label, label, x, y + fs * 0.55F, 0, dim);
+      const std::string valStr = m.history2 ? m.value + "  " + m.detail : m.value;
+      place(c, valStr, value, x + gw, y + fs * 0.55F, 2, m.alert ? tone(m) : ink);
+      const float gy = y + fs * 1.38F, gh = rh - fs * 1.38F;
+      if (gh < 6) continue;
+      // subtle recessed plot surface and mid-line reference
+      c.roundRect(x, gy, gw, gh, std::min(4.0F, gh * 0.16F), withA(m_ink, 0.045F * op), 1, withA(m_ink, 0.08F * op));
+      c.segment(x + 1, gy + gh * 0.5F, x + gw - 1, gy + gh * 0.5F, 1, withA(m_ink, 0.06F * op), false);
       auto plot = [&](const std::deque<float>& hist, float scale, Color line, bool area) {
         const size_t k = hist.size();
-        if (k < 2) return;
-        const float step = gw / static_cast<float>(kHistory - 1);
-        float px = x + gw - static_cast<float>(k - 1) * step, py = 0;
+        if (k == 0) return;
+        if (k == 1) {
+          const float vy = gy + gh - std::clamp(hist[0] / scale, 0.0F, 1.0F) * (gh - 2) - 1;
+          if (area) {
+            c.triangle(x + 1, vy, x + gw - 1, vy, x + gw - 1, gy + gh - 1, withA(line, 0.18F));
+            c.triangle(x + 1, vy, x + gw - 1, gy + gh - 1, x + 1, gy + gh - 1, withA(line, 0.18F));
+          }
+          c.segment(x + 1, vy, x + gw - 1, vy, std::max(1.4F, rh * 0.03F), line);
+          return;
+        }
+        const float step = (gw - 2) / static_cast<float>(kHistory - 1);
+        float px = x + gw - 1 - static_cast<float>(k - 1) * step, py = 0;
         for (size_t j = 0; j < k; ++j) {
-          const float vx = x + gw - static_cast<float>(k - 1 - j) * step;
-          const float vy = gy + gh - std::clamp(hist[j] / scale, 0.0F, 1.0F) * gh;
+          const float vx = x + gw - 1 - static_cast<float>(k - 1 - j) * step;
+          const float vy = gy + gh - 1 - std::clamp(hist[j] / scale, 0.0F, 1.0F) * (gh - 2);
           if (j > 0) {
             if (area) {
-              c.triangle(px, py, vx, vy, vx, gy + gh, withA(line, 0.22F));
-              c.triangle(px, py, vx, gy + gh, px, gy + gh, withA(line, 0.22F));
+              c.triangle(px, py, vx, vy, vx, gy + gh - 1, withA(line, 0.22F));
+              c.triangle(px, py, vx, gy + gh - 1, px, gy + gh - 1, withA(line, 0.22F));
             }
-            c.segment(px, py, vx, vy, std::max(1.2F, rh * 0.03F), line);
+            c.segment(px, py, vx, vy, std::max(1.4F, rh * 0.03F), line);
           }
           px = vx, py = vy;
         }
       };
       if (m.history2) {
         plot(*m.history, static_cast<float>(m_netPeak), withA(m_accent, op), true);
-        plot(*m.history2, static_cast<float>(m_netPeak), withA(m_ink, 0.7F * op), false);
+        plot(*m.history2, static_cast<float>(m_netPeak), withA(m_ink, 0.72F * op), false);
       } else if (m.history) {
         plot(*m.history, 1.0F, tone(m), true);
       }

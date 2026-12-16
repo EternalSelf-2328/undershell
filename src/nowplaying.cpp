@@ -408,30 +408,30 @@ NowPlayingWidget::Places NowPlayingWidget::places() const {
   // A small card the sleeve steps out of on the left, the track set against
   // the right edge and the three moves centred under it.
   if (l == "tile") {
-    const float pad = 14, gap = 10, art = cover ? 80.0F : 0;
-    p.w = 320;
+    const float pad = 16, gap = 12, art = cover ? 82.0F : 0;
+    p.w = 324;
     const float rows = rowsHeight(15, gap);
-    p.h = std::max(art + 2 * pad, rows + 2 * pad + 8);
-    p.plate = {cover ? 40.0F : 0, 6, p.w - (cover ? 40 : 0), p.h - 12};
-    p.radius = 26;
+    p.h = std::max(art + 2 * pad, rows + 2 * pad + 6);
+    p.plate = {cover ? 42.0F : 0, 6, p.w - (cover ? 42 : 0), p.h - 12};
+    p.radius = 24;
     if (cover) {
       p.cover = {6, (p.h - art) / 2, art, art};
       p.coverRadius = 18;
     }
-    const float x = (cover ? 100.0F : 20);
-    stack(x, (p.h - rows) / 2, p.w - 16 - x, gap, 15, 11, true);
+    const float x = (cover ? 102.0F : 20);
+    stack(x, (p.h - rows) / 2, p.w - 18 - x, gap, 15, 11, true);
     p.align = 2;
     return p;
   }
   // The sleeve is the card: the track and its moves sit on it, under a veil
   // that keeps them readable whatever the artwork does.
   if (l == "poster") {
-    const float pad = 20, gap = 12;
-    p.w = 300;
+    const float pad = 18, gap = 12;
+    p.w = 276;
     const float rows = rowsHeight(17, gap);
-    p.h = 300 + rows + pad;
+    p.h = 248 + rows + pad;
     p.plate = {0, 0, p.w, p.h};
-    p.radius = 26;
+    p.radius = 24;
     p.coverPlate = true;
     stack(pad, p.h - pad - rows, p.w - 2 * pad, gap, 17, 13, true);
     return p;
@@ -477,17 +477,17 @@ NowPlayingWidget::Places NowPlayingWidget::places() const {
   }
   // Standing up: the sleeve on top and everything else centred under it.
   if (l == "portrait") {
-    const float pad = 20, gap = 12, art = cover ? 240.0F : 0;
-    p.w = 280;
+    const float pad = 18, gap = 12, art = cover ? 210.0F : 0;
+    p.w = 256;
     const float rows = rowsHeight(17, gap);
-    p.h = pad + art + (cover ? 16 : 0) + rows + pad;
+    p.h = pad + art + (cover ? 14 : 0) + rows + pad;
     p.plate = {0, 0, p.w, p.h};
-    p.radius = 26;
+    p.radius = 24;
     if (cover) {
-      p.cover = {pad, pad, art, art};
+      p.cover = {(p.w - art) / 2, pad, art, art};
       p.coverRadius = 16;
     }
-    stack(pad, pad + art + (cover ? 16 : 0), p.w - 2 * pad, gap, 17, 13, true);
+    stack(pad, pad + art + (cover ? 14 : 0), p.w - 2 * pad, gap, 17, 13, true);
     p.align = 1;
     return p;
   }
@@ -690,8 +690,8 @@ void NowPlayingWidget::drawSide(Canvas& c, const MediaState& s, const Places& p)
     // always leads, even when it wraps to more lines than the column holds.
     auto drawLine = [&](int i, float y) {
       const int d = std::abs(i - idx);
-      const float near = focus ? 0.40F : 0.52F;  // the sung line leads further in focus
-      float o = idx < 0 ? near : (d == 0 ? 1.0F : (d > 4 ? 0.0F : std::max(0.10F, near - (d - 1) * 0.14F)));
+      const float near = focus ? 0.50F : 0.62F;  // readable context while the sung line still leads
+      float o = idx < 0 ? near : (d == 0 ? 1.0F : (d > 4 ? 0.0F : std::max(0.14F, near - (d - 1) * 0.16F)));
       if (i != idx) {
         // the first few pixels a line loses are the box's own padding; past
         // them it is gone, so the column never shows a line sliced in half
@@ -699,7 +699,7 @@ void NowPlayingWidget::drawSide(Canvas& c, const MediaState& s, const Places& p)
         const float hidden = h - (std::min(y + h, sy + sh) - std::max(y, sy));
         o *= std::clamp(1 - hidden / 5, 0.0F, 1.0F);
       }
-      if (o <= 0) return;
+      if (o < 0.14F) return;
       c.text(textFor(i), styleFor(i), sx, y, i == idx ? tint(m_accent) : tint(ink), o);
     };
     drawLine(centre, yTop);
@@ -1138,14 +1138,14 @@ void NowPlayingWidget::draw(const DrawContext& ctx) {
       c.roundRect(p.plate.x, y0, p.plate.w, bottom - y0, p.radius, Color{0, 0, 0, (0.012F + 0.125F * t * t) * m_paint.op});
     }
     c.roundRect(p.plate.x, p.plate.y, p.plate.w, p.plate.h, p.radius, kClear, 1,
-                tint(m_paint.ink, m_hover.empty() ? 0.08F : 0.16F));
+                tint(m_paint.ink, m_hover.empty() ? 0.11F : 0.18F));
   } else if (m_cfg.plate == "cover") {
     // the sleeve, blurred, under a near-opaque plate tinted a tenth toward it
     if (s.present && m_art.tex)
       c.image(m_art.tex, m_art.w, m_art.h, p.plate.x, p.plate.y, p.plate.w, p.plate.h, p.radius, 0.55F * m_paint.op, 28);
     const Color plate = m_paint.surface.mix(m_accent, 0.10F);
     c.roundRect(p.plate.x, p.plate.y, p.plate.w, p.plate.h, p.radius, tint(plate, 0.80F),
-                1, tint(m_paint.ink, m_hover.empty() ? 0.08F : 0.16F));
+                1, tint(m_paint.ink, m_hover.empty() ? 0.11F : 0.18F));
   } else if (m_cfg.plate == "glass") {
     c.roundRect(p.plate.x, p.plate.y, p.plate.w, p.plate.h, p.radius, tint(m_paint.surface, 0.35F), 1, tint(m_paint.ink, 0.12F));
   }
@@ -1162,11 +1162,13 @@ void NowPlayingWidget::draw(const DrawContext& ctx) {
 
   if (!s.present) {
     m_textScrolls = false;
-    noteGlyph(c, p.w / 2, p.h / 2 - 14, 40, tint(m_paint.dim, 0.7F));
-    const TextStyle ts{.family = FONT, .size = 13, .weight = 500};
+    const float cy = p.h / 2 - 14;
+    c.circle(p.w / 2, cy, 30, tint(m_paint.ink, 0.06F), 1, tint(m_paint.ink, 0.12F));
+    noteGlyph(c, p.w / 2, cy, 32, tint(m_paint.ink, 0.72F));
+    const TextStyle ts{.family = FONT, .size = 14, .weight = 500};
     const std::string msg = m_paint.es ? "No suena nada" : "Nothing playing";
     auto z = measure(msg, ts);
-    c.text(msg, ts, (p.w - z.w) / 2, p.h / 2 + 18, tint(m_paint.dim));
+    c.text(msg, ts, (p.w - z.w) / 2, cy + 38, tint(m_paint.ink, 0.72F));
     return;
   }
 
