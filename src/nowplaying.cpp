@@ -1148,10 +1148,11 @@ void NowPlayingWidget::drawTransport(Canvas& c, const MediaState& s, const Place
       c.circle(x, cy, r, tint(m_paint.ink, 0.14F));
     }
   };
-  if (p.sideR > 0) moveBg("prev", p.prevX, p.sideR, false, s.canPrev);
-  moveBg("play", p.playX, p.playR, true, s.canToggle);
-  if (p.sideR > 0) moveBg("next", p.nextX, p.sideR, false, s.canNext);
-  const Color onAccent = tint(m_paint.surface), glyph = tint(m_paint.ink);
+  if (p.sideR > 0 && m_cfg.layout != "cassette") moveBg("prev", p.prevX, p.sideR, false, s.canPrev);
+  if (m_cfg.layout != "cassette") moveBg("play", p.playX, p.playR, true, s.canToggle);
+  if (p.sideR > 0 && m_cfg.layout != "cassette") moveBg("next", p.nextX, p.sideR, false, s.canNext);
+  const Color onAccent = m_cfg.layout == "cassette" ? tint(Color{0.075F, 0.072F, 0.095F, 1.0F}) : tint(m_paint.surface);
+  const Color glyph = tint(m_paint.ink);
   if (p.sideR > 0) {
     // previous: bar + left triangle
     c.roundRect(p.prevX - 5.5F * k, cy - 5 * k, 2 * k, 10 * k, k, withAlpha(glyph, s.canPrev ? 1 : 0.4F));
@@ -1179,7 +1180,7 @@ void NowPlayingWidget::draw(const DrawContext& ctx) {
 
   m_accent = (m_cfg.accentSource == "album" && s.hasAccent) ? s.accent : m_theme;
   m_paint.ink = m_ink;
-  m_paint.dim = withAlpha(m_ink, 0.7F);
+  m_paint.dim = withAlpha(m_ink, m_cfg.layout == "cassette" ? 0.84F : 0.7F);
   m_paint.surface = m_noct.color("surface", Color::fromHex("#0b0b0c"));
   m_paint.op = static_cast<float>(m_cfg.opacity);
   m_paint.now = ctx.now > 0 ? ctx.now : m_now;
@@ -1189,6 +1190,304 @@ void NowPlayingWidget::draw(const DrawContext& ctx) {
   m_ox = (ctx.w - p.w * m_k) / 2;
   m_oy = (ctx.h - p.h * m_k) / 2;
   m_art = (m_cfg.layout == "text" && m_cfg.plate != "cover") ? Art{} : artFor(s, p, ctx.scale);
+
+  // Single-pass analytic industrial cassette shader (chassis bevel, countersunk
+  // corner screws, printed label, recessed acrylic tape window & tactile controls)
+  if (m_cfg.layout == "cassette") {
+    static constexpr const char* kCasVert = R"(#version 300 es
+precision highp float;
+const vec2 kPos[3] = vec2[](vec2(-1.0, -1.0), vec2(3.0, -1.0), vec2(-1.0, 3.0));
+out vec2 v_uv;
+void main() {
+  vec2 p = kPos[gl_VertexID];
+  v_uv = vec2(p.x * 0.5 + 0.5, 0.5 - p.y * 0.5);
+  gl_Position = vec4(p, 0.0, 1.0);
+}
+)";
+    static constexpr const char* kCasFrag = R"(#version 300 es
+precision highp float;
+in vec2 v_uv;
+out vec4 fragColor;
+uniform vec2 u_surface;
+uniform vec2 u_offset;
+uniform float u_scale;
+uniform vec2 u_design;
+uniform float u_radius;
+uniform vec3 u_surfCol;
+uniform vec3 u_inkCol;
+uniform vec3 u_accent;
+uniform float u_opacity;
+uniform vec4 u_ctrl;   // x=prevX, y=playX, z=nextX, w=ctrlY
+uniform vec3 u_ctrlR;  // x=playR, y=sideR, z=hoverIdx (0 none, 1 prev, 2 play, 3 next)
+
+float sdRoundBox(vec2 p, vec2 b, float r) {
+  vec2 q = abs(p) - b + r;
+  return min(max(q.x, q.y), 0.0) + length(max(q, 0.0)) - r;
+}
+
+vec2 sdRoundBoxGrad(vec2 p, vec2 b, float r) {
+  const float e = 0.75;
+  return normalize(vec2(
+    sdRoundBox(p + vec2(e, 0.0), b, r) - sdRoundBox(p - vec2(e, 0.0), b, r),
+    sdRoundBox(p + vec2(0.0, e), b, r) - sdRoundBox(p - vec2(0.0, e), b, r)
+  ) + 1e-5);
+}
+
+float hash21(vec2 p) {
+  p = fract(p * vec2(123.34, 456.21));
+  p += dot(p, p + 45.32);
+  return fract(p.x * p.y);
+}
+
+void main() {
+  vec2 px = v_uv * u_surface;
+  vec2 d = (px - u_offset) / max(0.001, u_scale);
+  float aa = max(0.65, 1.0 / max(0.25, u_scale));
+  float W = u_design.x, H = u_design.y;
+  vec2 lightDir = normalize(vec2(-0.58, -0.81));  // coherent top-left key light
+
+  // 1. Outer industrial chassis [0..W] x [0..H]
+  vec2 bC = vec2(W * 0.5, H * 0.5);
+  vec2 bH = vec2(W * 0.5, H * 0.5);
+  float sdShell = sdRoundBox(d - bC, bH, u_radius);
+  float shellMask = 1.0 - smoothstep(-aa, aa, sdShell);
+  if (shellMask <= 0.001) discard;
+
+  vec2 uv = clamp(d / vec2(W, H), 0.0, 1.0);
+  float isDark = step(0.5, dot(u_inkCol, vec3(0.2126, 0.7152, 0.0722)));
+
+  // Bead-blasted anodized aluminum / Braun matte polymer derived from Noctalia surface
+  vec3 baseDarkTop = mix(u_surfCol * 0.78, vec3(0.145, 0.142, 0.172), 0.52);
+  vec3 baseDarkBot = mix(u_surfCol * 0.42, vec3(0.075, 0.074, 0.095), 0.58);
+  vec3 baseLitTop = mix(u_surfCol, vec3(0.91, 0.90, 0.88), 0.40);
+  vec3 baseLitBot = mix(u_surfCol * 0.88, vec3(0.79, 0.78, 0.76), 0.45);
+  vec3 chTop = mix(baseLitTop, baseDarkTop, isDark);
+  vec3 chBot = mix(baseLitBot, baseDarkBot, isDark);
+
+  float diag = clamp(uv.x * 0.36 + uv.y * 0.74, 0.0, 1.0);
+  vec3 col = mix(chTop, chBot, diag);
+  // Subtle satin bead-blasted sheen top-left + tactile micro-grain
+  float sheen = exp(-dot(uv - vec2(0.18, 0.12), uv - vec2(0.18, 0.12)) * 4.8);
+  col += vec3(1.0) * (sheen * (isDark > 0.5 ? 0.045 : 0.07));
+  col += (hash21(floor(d * 1.4)) - 0.5) * 0.014;
+
+  // Machined outer chamfer bevel (3.2 px): bright specular top-left, shadowed bottom-right
+  float bev = smoothstep(-3.4, -0.4, sdShell) * (1.0 - smoothstep(-0.2, aa, sdShell));
+  float ndlShell = dot(sdRoundBoxGrad(d - bC, bH, u_radius), lightDir);
+  col += vec3(1.0) * max(0.0, ndlShell) * bev * (isDark > 0.5 ? 0.28 : 0.36);
+  col *= 1.0 - max(0.0, -ndlShell) * bev * 0.46;
+
+  // Fine industrial mold parting seam below the label (y = 165)
+  float seamY = abs(d.y - 165.0);
+  float seamDark = (1.0 - smoothstep(0.4, 1.2, seamY)) * smoothstep(14.0, 26.0, d.x) * smoothstep(W - 14.0, W - 26.0, d.x);
+  float seamHi = (1.0 - smoothstep(0.4, 1.2, abs(d.y - 166.2))) * smoothstep(14.0, 26.0, d.x) * smoothstep(W - 14.0, W - 26.0, d.x);
+  col *= 1.0 - seamDark * 0.38;
+  col += vec3(1.0) * seamHi * (isDark > 0.5 ? 0.08 : 0.16);
+
+  // 2. Printed Upper Cassette Label [20..W-20] x [15..160], r = 10
+  vec2 lC = vec2(W * 0.5, 87.5);
+  vec2 lH = vec2(W * 0.5 - 20.0, 72.5);
+  float sdLab = sdRoundBox(d - lC, lH, 10.0);
+  // Subtle drop shadow cast by raised sticker label onto chassis
+  float sdLabSh = sdRoundBox(d - (lC + vec2(1.2, 2.0)), lH, 10.0);
+  col *= 1.0 - (1.0 - smoothstep(-0.5, 4.0, sdLabSh)) * (1.0 - (1.0 - smoothstep(-aa, aa, sdLab))) * 0.36;
+  float labMask = 1.0 - smoothstep(-aa, aa, sdLab);
+  if (labMask > 0.001) {
+    vec2 luv = clamp((d - (lC - lH)) / (lH * 2.0), 0.0, 1.0);
+    vec3 labDark = mix(vec3(0.172, 0.168, 0.198), vec3(0.124, 0.120, 0.146), luv.y * 0.78 + luv.x * 0.22);
+    vec3 labLit = mix(vec3(0.96, 0.95, 0.93), vec3(0.90, 0.89, 0.87), luv.y * 0.8);
+    vec3 lCol = mix(labLit, labDark, isDark);
+    lCol += (hash21(floor(d * 1.8)) - 0.5) * 0.010;  // matte paper grain
+    // Top accent identification band (y = 15..22) with crisp highlight & registration line
+    float stripe = 1.0 - smoothstep(21.5 - aa, 21.5 + aa, d.y);
+    vec3 stCol = u_accent * (0.94 + 0.14 * (1.0 - luv.x));
+    stCol += vec3(1.0) * (1.0 - smoothstep(15.0, 17.5, d.y)) * 0.14;
+    lCol = mix(lCol, clamp(stCol, 0.0, 1.0), stripe);
+    // Fine registration hairline below stripe (y = 24.5)
+    float regLine = (1.0 - smoothstep(0.4, 0.4 + aa, abs(d.y - 24.5))) * smoothstep(26.0, 32.0, d.x) * smoothstep(W - 26.0, W - 32.0, d.x);
+    lCol = mix(lCol, u_accent, regLine * 0.35);
+    // Label edge bevel highlight top-left
+    float lBev = smoothstep(-2.0, -0.2, sdLab) * (1.0 - smoothstep(-0.1, aa, sdLab));
+    float ndlL = dot(sdRoundBoxGrad(d - lC, lH, 10.0), lightDir);
+    lCol += vec3(1.0) * max(0.0, ndlL) * lBev * 0.18;
+    lCol *= 1.0 - max(0.0, -ndlL) * lBev * 0.25;
+    col = mix(col, clamp(lCol, 0.0, 1.0), labMask);
+  }
+
+  // 3. Deeply Recessed Tape Window [54..W-54] x [90..150], pill r = 30
+  vec2 wC = vec2(W * 0.5, 120.0);
+  vec2 wH = vec2(W * 0.5 - 54.0, 30.0);
+  float sdWin = sdRoundBox(d - wC, wH, 30.0);
+  float winMask = 1.0 - smoothstep(-aa, aa, sdWin);
+  // Outer bevel lip around recessed window (inverted lighting: top-left shadow, bottom-right catch-light)
+  float wRim = smoothstep(-2.6, 0.0, sdWin) * (1.0 - smoothstep(0.0, 2.2, sdWin));
+  float ndlW = dot(sdRoundBoxGrad(d - wC, wH, 30.0), lightDir);
+  col *= 1.0 - max(0.0, ndlW) * wRim * 0.55;
+  col += vec3(1.0) * max(0.0, -ndlW) * wRim * (isDark > 0.5 ? 0.22 : 0.35);
+  if (winMask > 0.001) {
+    // Deep recessed tape chamber interior
+    vec3 chamber = vec3(0.036, 0.035, 0.046);
+    // Internal wall AO: strong shadow along upper & left recess wall
+    float innerAO = smoothstep(-10.0, 0.0, sdWin) * max(0.0, ndlW * 0.75 + 0.35);
+    chamber *= 1.0 - innerAO * 0.65;
+    // Subtle magnetic tape guide bridge & precision index ticks inside chamber
+    float bridge = 1.0 - smoothstep(-aa, aa, sdRoundBox(d - wC, vec2(wH.x - 48.0, 10.5), 3.0));
+    chamber = mix(chamber, vec3(0.072, 0.068, 0.086), bridge * 0.85);
+    // Subtle diagonal acrylic glass sheen inside chamber
+    float diagG = (d.x - wC.x) * 0.58 + (d.y - wC.y) * 0.81;
+    float glare1 = exp(-pow((diagG + 46.0) * 0.055, 2.0)) * 0.075;
+    float glare2 = exp(-pow((diagG - 18.0) * 0.11, 2.0)) * 0.045;
+    chamber += vec3(0.88, 0.92, 1.0) * (glare1 + glare2);
+    col = mix(col, clamp(chamber, 0.0, 1.0), winMask);
+  }
+
+  // 4. Countersunk Corner Screws (4 corners)
+  for (int ix = 0; ix < 2; ++ix) {
+    for (int iy = 0; iy < 2; ++iy) {
+      vec2 sc = vec2(ix == 0 ? 12.5 : W - 12.5, iy == 0 ? 12.5 : H - 12.5);
+      vec2 sp = d - sc;
+      float sr = length(sp);
+      if (sr < 6.0) {
+        // Countersunk conical well
+        float well = 1.0 - smoothstep(4.5 - aa, 4.5 + aa, sr);
+        vec2 sn = sp / max(sr, 1e-4);
+        float sndl = dot(sn, lightDir);
+        vec3 wellCol = col * (0.58 - 0.22 * sndl);
+        col = mix(col, wellCol, well);
+        // Brushed steel screw head (r = 3.2)
+        float head = 1.0 - smoothstep(3.2 - aa, 3.2 + aa, sr);
+        vec3 metal = vec3(0.34, 0.34, 0.39) * (0.65 + 0.50 * sndl) + vec3(1.0) * pow(max(0.0, sndl), 4.0) * 0.25;
+        // Diagonal recessed screw slot
+        float slotDist = abs((sp.x - sp.y) * 0.7071);
+        float slot = (1.0 - smoothstep(0.45, 0.45 + aa * 0.6, slotDist)) * step(sr, 2.5);
+        metal *= 1.0 - slot * 0.78;
+        col = mix(col, clamp(metal, 0.0, 1.0), head);
+      }
+    }
+  }
+
+  // 5. Recessed Lower Transport Control Bay & Tactile 3D Controls
+  float playR = u_ctrlR.x;
+  float sideR = u_ctrlR.y;
+  float hov = u_ctrlR.z;
+  if (playR > 0.5) {
+    vec2 bayC = vec2(W * 0.5, u_ctrl.w);
+    vec2 bayH = vec2(96.0, 23.5);
+    float sdBay = sdRoundBox(d - bayC, bayH, 13.5);
+    float bayMask = 1.0 - smoothstep(-aa, aa, sdBay);
+    // Inverted bevel rim around recessed deck bay
+    float bRim = smoothstep(-2.4, 0.0, sdBay) * (1.0 - smoothstep(0.0, 2.0, sdBay));
+    float ndlB = dot(sdRoundBoxGrad(d - bayC, bayH, 13.5), lightDir);
+    col *= 1.0 - max(0.0, ndlB) * bRim * 0.52;
+    col += vec3(1.0) * max(0.0, -ndlB) * bRim * (isDark > 0.5 ? 0.16 : 0.28);
+    if (bayMask > 0.001) {
+      vec3 bayCol = mix(vec3(0.76, 0.75, 0.73), vec3(0.058, 0.057, 0.074), isDark);
+      float bayAO = smoothstep(-8.0, 0.0, sdBay) * max(0.0, ndlB * 0.7 + 0.3);
+      bayCol *= 1.0 - bayAO * 0.48;
+      col = mix(col, bayCol, bayMask);
+    }
+
+    // Tactile prev & next anodized mechanical buttons
+    if (sideR > 0.5) {
+      for (int bi = 0; bi < 2; ++bi) {
+        vec2 bc = vec2(bi == 0 ? u_ctrl.x : u_ctrl.z, u_ctrl.w);
+        float br = sideR + 2.2;
+        float isHov = (bi == 0 && abs(hov - 1.0) < 0.2) || (bi == 1 && abs(hov - 3.0) < 0.2) ? 1.0 : 0.0;
+        // Contact shadow cast down-right inside bay
+        float dSh = length(d - (bc + vec2(1.4, 2.2))) - br;
+        col *= 1.0 - (1.0 - smoothstep(-1.0, 4.0, dSh)) * 0.46;
+        vec2 bp = d - bc;
+        float dr = length(bp);
+        float bm = 1.0 - smoothstep(br - aa, br + aa, dr);
+        if (bm > 0.001) {
+          vec2 bn = bp / max(dr, 1e-4);
+          float bndl = dot(bn, lightDir);
+          vec3 btnBase = mix(vec3(0.84, 0.83, 0.81), vec3(0.165, 0.162, 0.200), isDark);
+          btnBase += vec3(0.04) * isHov;
+          vec3 bCol = btnBase * (0.86 + 0.24 * bndl);
+          // Subtle concave finger dish + crisp top-left chamfer rim
+          float dish = smoothstep(br * 0.78, 0.0, dr);
+          bCol *= 1.0 - dish * 0.08 * (0.5 + 0.5 * bndl);
+          float bRimBtn = smoothstep(br - 2.4, br - 0.3, dr);
+          bCol += vec3(1.0) * max(0.0, bndl) * bRimBtn * 0.26;
+          bCol *= 1.0 - max(0.0, -bndl) * bRimBtn * 0.36;
+          col = mix(col, clamp(bCol, 0.0, 1.0), bm);
+        }
+      }
+    }
+
+    // Primary tactile Play/Pause button (sole accent-filled control)
+    vec2 pc = vec2(u_ctrl.y, u_ctrl.w);
+    float pr = playR + 0.5;
+    float pHov = abs(hov - 2.0) < 0.2 ? 1.0 : 0.0;
+    float dPSh = length(d - (pc + vec2(1.6, 2.6))) - (pr + 0.6);
+    col *= 1.0 - (1.0 - smoothstep(-1.0, 4.8, dPSh)) * 0.52;
+    // Soft restrained accent ambient reflection inside the bay
+    col += u_accent * exp(-max(0.0, length(d - pc) - pr) * 0.22) * (0.14 + 0.08 * pHov) * bayMask;
+    vec2 pp = d - pc;
+    float pdr = length(pp);
+    float pm = 1.0 - smoothstep(pr - aa, pr + aa, pdr);
+    if (pm > 0.001) {
+      vec2 sp = pp / pr;
+      float z = sqrt(max(0.0, 1.0 - min(dot(sp, sp), 1.0)));
+      vec3 N = normalize(vec3(sp.x * 0.45, sp.y * 0.45, z));
+      vec3 L = normalize(vec3(-0.48, -0.58, 0.66));
+      vec3 Hv = normalize(L + vec3(0.0, 0.0, 1.0));
+      float diff = clamp(dot(N, L), 0.0, 1.0);
+      float spec = pow(clamp(dot(N, Hv), 0.0, 1.0), 24.0);
+      vec3 pCol = u_accent * (0.78 + 0.28 * diff + 0.08 * pHov) + vec3(1.0, 0.97, 0.94) * (spec * 0.18);
+      // Fine top-left specular rim on the matte-satin ABS button cap
+      float pRim = smoothstep(pr - 2.0, pr - 0.3, pdr);
+      float pndl = dot(pp / max(pdr, 1e-4), lightDir);
+      pCol += vec3(1.0) * max(0.0, pndl) * pRim * 0.24;
+      pCol *= 1.0 - max(0.0, -pndl) * pRim * 0.34;
+      col = mix(col, clamp(pCol, 0.0, 1.0), pm);
+    }
+
+    // Authentic Compact Cassette recessed capstan/guide pinholes flanking the lower control bay
+    for (int side = -1; side <= 1; side += 2) {
+      vec2 hc = vec2(W * 0.5 + float(side) * 124.0, u_ctrl.w + 5.0);
+      vec2 hp = d - hc;
+      float hr = length(hp);
+      if (hr < 7.5) {
+        float hm = 1.0 - smoothstep(4.6 - aa, 4.6 + aa, hr);
+        vec2 hn = hp / max(hr, 1e-4);
+        float hndl = dot(hn, lightDir);
+        float hRim = smoothstep(4.0, 5.2, hr) * (1.0 - smoothstep(5.2, 6.4, hr));
+        col *= 1.0 - max(0.0, hndl) * hRim * 0.45;
+        col += vec3(1.0) * max(0.0, -hndl) * hRim * (isDark > 0.5 ? 0.16 : 0.28);
+        vec3 holeCol = vec3(0.032, 0.031, 0.042) * (0.85 - 0.25 * hndl);
+        col = mix(col, holeCol, hm);
+      }
+    }
+  }
+
+  float a = shellMask * 0.97 * u_opacity;
+  fragColor = vec4(clamp(col, 0.0, 1.0) * a, a);
+}
+)";
+    if (!m_cassetteProg.valid()) m_cassetteProg.create(kCasVert, kCasFrag, "np_cassette");
+    if (m_cassetteProg.valid()) {
+      const float hov = m_hover == "prev" ? 1.0F : m_hover == "play" ? 2.0F : m_hover == "next" ? 3.0F : 0.0F;
+      glUseProgram(m_cassetteProg.id());
+      glUniform2f(m_cassetteProg.uniform("u_surface"), ctx.w, ctx.h);
+      glUniform2f(m_cassetteProg.uniform("u_offset"), m_ox, m_oy);
+      glUniform1f(m_cassetteProg.uniform("u_scale"), m_k);
+      glUniform2f(m_cassetteProg.uniform("u_design"), p.w, p.h);
+      glUniform1f(m_cassetteProg.uniform("u_radius"), p.radius);
+      glUniform3f(m_cassetteProg.uniform("u_surfCol"), m_paint.surface.r, m_paint.surface.g, m_paint.surface.b);
+      glUniform3f(m_cassetteProg.uniform("u_inkCol"), m_paint.ink.r, m_paint.ink.g, m_paint.ink.b);
+      glUniform3f(m_cassetteProg.uniform("u_accent"), m_accent.r, m_accent.g, m_accent.b);
+      glUniform1f(m_cassetteProg.uniform("u_opacity"), m_paint.op);
+      glUniform4f(m_cassetteProg.uniform("u_ctrl"), p.prevX, p.playX, p.nextX, p.ctrlY);
+      glUniform3f(m_cassetteProg.uniform("u_ctrlR"), p.playR, p.sideR, hov);
+      glEnable(GL_BLEND);
+      glBlendFuncSeparate(GL_ONE, GL_ONE_MINUS_SRC_ALPHA, GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
+      drawUnitQuad();
+      glDisable(GL_BLEND);
+    }
+  }
+
   Canvas& c = m_canvas;
   c.begin(ctx.w, ctx.h, ctx.scale, ctx.text);
   c.setTransform(m_k, m_ox, m_oy);
@@ -1273,66 +1572,65 @@ void NowPlayingWidget::draw(const DrawContext& ctx) {
 }
 
 void NowPlayingWidget::drawCassetteChrome(Canvas& c, const Places& p, const MediaState& s) {
-  const float W = p.w, H = p.h;
-  c.card(0, 0, W, H, p.radius, m_paint.surface, m_accent, m_paint.ink, false, m_paint.op);
-  // Subtle corner screws
-  for (float sx : {13.0F, W - 13.0F})
-    for (float sy : {13.0F, H - 13.0F}) {
-      c.circle(sx, sy, 3.6F, tint(m_paint.ink, 0.12F), 1, tint(m_paint.ink, 0.24F));
-      c.segment(sx - 2.0F, sy - 2.0F, sx + 2.0F, sy + 2.0F, 0.9F, tint(m_paint.surface, 0.7F), false);
-    }
-  // Upper cassette label sticker with top accent stripe
-  const float lx = 20, ly = 16, lw = W - 40, lh = 148;
-  c.roundRect(lx, ly, lw, lh, 12, tint(m_paint.ink, 0.055F), 1, tint(m_paint.ink, 0.13F));
-  c.clip(lx, ly, lw, lh);
-  c.roundRect(lx, ly, lw, 6, 0, tint(m_accent, 0.92F));
-  c.clip();
-  // "SIDE A" badge on the upper right of the label
-  const TextStyle badgeSt{.family = MONO, .size = 10, .weight = 700, .letterSpacing = 1.2F};
+  const float W = p.w;
+  const float lx = 20, ly = 15, lw = W - 40;
+
+  // "SIDE A" technical badge on the upper right of the label (AAA contrast on dark recessed pill)
+  const TextStyle badgeSt{.family = MONO, .size = 10, .weight = 700, .letterSpacing = 1.4F};
   const std::string side = "SIDE A";
   const auto bsz = measure(side, badgeSt);
-  const float bx = lx + lw - bsz.w - 20, by = ly + 15;
-  c.roundRect(bx - 7, by - 3, bsz.w + 14, bsz.h + 6, 6, tint(m_accent, 0.16F), 1, tint(m_accent, 0.34F));
-  c.text(side, badgeSt, bx, by, tint(m_accent));
+  const float bx = lx + lw - bsz.w - 18, by = ly + 17;
+  const Color badgeFg = m_accent.mix(Color{0.96F, 0.94F, 0.92F, 1.0F}, 0.35F);
+  c.roundRect(bx - 7, by - 3.5F, bsz.w + 14, bsz.h + 7, 5, Color{0.075F, 0.072F, 0.095F, 0.92F * m_paint.op}, 1.0F,
+              tint(m_accent, 0.58F));
+  c.text(side, badgeSt, bx, by, tint(badgeFg));
 
-  // Central dark tape window
-  const float wx = 58, wy = 92, ww = W - 116, wh = 60, wr = wh * 0.5F;
-  c.roundRect(wx, wy, ww, wh, wr, Color{0.04F, 0.04F, 0.055F, 0.88F * m_paint.op}, 1.2F, tint(m_paint.ink, 0.16F));
+  // Precision index ticks inside the recessed tape window
+  const float wx = 54, wy = 90, ww = W - 108, wh = 60;
+  const float cy = wy + wh * 0.5F;
+  const float cxL = wx + 56, cxR = wx + ww - 56;
+  for (int i = 0; i < 9; ++i) {
+    const float tx = cxL + 26 + (cxR - cxL - 52) * static_cast<float>(i) / 8.0F;
+    const bool maj = (i % 2) == 0;
+    const float th = maj ? 5.5F : 3.0F;
+    c.segment(tx, cy - th, tx, cy + th, maj ? 1.25F : 0.9F,
+              tint(m_paint.ink, i == 4 ? 0.62F : (maj ? 0.36F : 0.20F)), false);
+  }
+
+  // Twin spinning magnetic tape reels inside the recessed window
   const float frac = (s.present && !s.radio() && s.lengthUs > 0)
                          ? std::clamp(static_cast<float>(s.positionSec(m_paint.now) / (s.lengthUs / 1e6)), 0.0F, 1.0F)
                          : 0.35F;
-  const float cy = wy + wh * 0.5F;
-  const float cxL = wx + 54, cxR = wx + ww - 54;
-  // Visible magnetic tape ribbon running between the two spools
-  c.roundRect(cxL, cy - 11, cxR - cxL, 22, 4, Color{0.09F, 0.08F, 0.10F, 0.85F * m_paint.op}, 1, tint(m_paint.ink, 0.08F));
-  for (int i = 1; i <= 5; ++i) {
-    const float tx = cxL + 22 + (cxR - cxL - 44) * static_cast<float>(i - 1) / 4.0F;
-    c.segment(tx, cy - 5, tx, cy + 5, 1.2F, tint(m_paint.ink, i == 3 ? 0.45F : 0.22F), false);
-  }
-  // Twin tape spools (left unwinds as right fills up)
   auto drawReel = [&](float cx, float tapeFill, float spin) {
-    const float tapeR = 17.0F + 10.0F * tapeFill;
-    c.circle(cx, cy, tapeR, Color{0.12F, 0.10F, 0.13F, 0.96F * m_paint.op}, 1.0F, tint(m_accent, 0.24F));
-    c.circle(cx, cy, 14.0F, tint(m_paint.ink, 0.86F));
-    c.circle(cx, cy, 10.5F, Color{0.05F, 0.05F, 0.07F, 0.96F * m_paint.op});
-    // 6 hub teeth rotating with m_spin
+    const float tapeR = 17.5F + 10.5F * tapeFill;
+    // Magnetic tape spool shadow + wound dark oxide pack + subtle concentric sheen
+    c.circle(cx + 1.2F, cy + 1.8F, tapeR + 0.8F, Color{0, 0, 0, 0.50F * m_paint.op});
+    c.circle(cx, cy, tapeR, Color{0.105F, 0.088F, 0.098F, 0.98F * m_paint.op}, 1.0F, tint(m_accent, 0.30F));
+    if (tapeR > 21.0F) c.circle(cx, cy, tapeR - 3.5F, kClear, 0.8F, Color{1, 1, 1, 0.08F * m_paint.op});
+    // Machined metallic white/ivory hub ring with shadow & rim
+    c.circle(cx + 0.8F, cy + 1.0F, 14.2F, Color{0, 0, 0, 0.45F * m_paint.op});
+    c.circle(cx, cy, 14.0F, tint(Color{0.88F, 0.87F, 0.90F, 1.0F}, 0.94F), 1.0F, Color{1, 1, 1, 0.45F * m_paint.op});
+    c.circle(cx, cy, 10.6F, Color{0.055F, 0.054F, 0.072F, 0.98F * m_paint.op});
+    // 6 precision hub drive teeth rotating with m_spin
     for (int k = 0; k < 6; ++k) {
       const float a = spin + static_cast<float>(k) * (6.2831853F / 6.0F);
-      const float x1 = cx + std::cos(a) * 6.5F, y1 = cy + std::sin(a) * 6.5F;
-      const float x2 = cx + std::cos(a) * 11.0F, y2 = cy + std::sin(a) * 11.0F;
-      c.segment(x1, y1, x2, y2, 2.2F, tint(m_paint.ink, 0.90F), false);
+      const float x1 = cx + std::cos(a) * 6.4F, y1 = cy + std::sin(a) * 6.4F;
+      const float x2 = cx + std::cos(a) * 11.2F, y2 = cy + std::sin(a) * 11.2F;
+      c.segment(x1, y1, x2, y2, 2.3F, tint(Color{0.92F, 0.91F, 0.94F, 1.0F}, 0.94F), false);
     }
-    c.circle(cx, cy, 4.2F, tint(m_paint.surface, 0.95F), 1, tint(m_accent, 0.45F));
+    // Center metallic spindle pin with top-left glint
+    c.circle(cx, cy, 4.4F, Color{0.14F, 0.14F, 0.17F, 0.98F * m_paint.op}, 1.1F, tint(m_accent, 0.62F));
+    c.circle(cx - 1.1F, cy - 1.1F, 1.2F, Color{1, 1, 1, 0.48F * m_paint.op});
   };
   const float spin = static_cast<float>(m_spin);
-  c.clip(wx + 1, wy + 1, ww - 2, wh - 2);
+  c.clip(wx + 2, wy + 2, ww - 4, wh - 4);
   drawReel(cxL, 1.0F - frac, spin);
   drawReel(cxR, frac, spin);
+  // Crisp diagonal smoked-acrylic reflection passing OVER the spinning reels
+  c.segment(wx + 34, wy + wh + 6, wx + 92, wy - 6, 16.0F, Color{0.92F, 0.95F, 1.0F, 0.075F * m_paint.op}, false);
+  c.segment(wx + 60, wy + wh + 6, wx + 118, wy - 6, 5.5F, Color{0.95F, 0.98F, 1.0F, 0.055F * m_paint.op}, false);
+  c.segment(wx + ww - 94, wy + wh + 6, wx + ww - 36, wy - 6, 9.0F, Color{0.92F, 0.95F, 1.0F, 0.045F * m_paint.op}, false);
   c.clip();
-
-  // Subtle lower tape-head bevel housing centred behind the transport buttons
-  if (p.playR > 0)
-    c.roundRect(W * 0.5F - 96, p.ctrlY - 24, 192, 48, 12, tint(m_paint.ink, 0.045F), 1, tint(m_paint.ink, 0.10F));
 }
 
 void NowPlayingWidget::drawCyberChrome(Canvas& c, const Places& p, const MediaState& s) {
