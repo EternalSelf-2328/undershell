@@ -138,52 +138,76 @@ void rubElHizb(std::vector<ClockWidget::Item>& out, float cx, float cy, float r,
 
 void wingedSun(std::vector<ClockWidget::Item>& out, float cx, float cy, float spanW, float discR,
                Color accent, Color ink, int detailLvl) {
-  const float sw = std::max(1.8F, discR * 0.22F);
+  const float sw = std::max(2.0F, discR * 0.24F);
   const float halfSpan = spanW * 0.5F;
-  // Soft solar aura + sun disc + double rim
-  pushCircle(out, cx, cy, discR * 1.55F, withAlpha(accent, 0.18F));
-  pushCircle(out, cx, cy, discR, accent, sw * 0.65F, withAlpha(ink, 0.85F));
-  pushCircle(out, cx, cy, discR * 0.45F, withAlpha(Color{1, 1, 1, 1}, 0.35F));
-  // Layered arched falcon wings (3 tiers of sculpted feathers)
+  const Color shadowC{0.0F, 0.0F, 0.0F, 0.42F};
+  const Color gold = accent.mix(Color{0.88F, 0.78F, 0.52F, 1.0F}, 0.45F);
+  const Color bronzeDark{0.18F, 0.14F, 0.10F, 0.96F};
+  const Color hiRim{0.98F, 0.94F, 0.84F, 0.72F};
+
+  // Sculpted layered falcon wings (3-4 tiers with dark backing, modulated primary pinions & sunlit upper ridge)
   const int tiers = detailLvl == 0 ? 2 : detailLvl == 1 ? 3 : 4;
   for (int side : {-1, 1}) {
     const float sx = static_cast<float>(side);
-    for (int tr = 0; tr < tiers; ++tr) {
+    for (int tr = tiers - 1; tr >= 0; --tr) {
       const float frac = static_cast<float>(tr) / std::max(1, tiers - 1);
-      const float reach = halfSpan * (1.0F - frac * 0.26F);
-      const float baseX = cx + sx * (discR * 1.35F);
-      const float baseY = cy - discR * 0.22F + frac * discR * 0.88F;
-      std::vector<std::pair<float, float>> arcPts;
-      const int segs = 7;
+      const float reach = halfSpan * (1.0F - frac * 0.22F);
+      const float baseX = cx + sx * (discR * 1.18F);
+      const float baseY = cy - discR * 0.28F + frac * discR * 0.84F;
+      std::vector<std::pair<float, float>> arcPts, shPts;
+      const int segs = 10;
       for (int s = 0; s <= segs; ++s) {
         const float u = static_cast<float>(s) / segs;
-        const float x = baseX + sx * (reach - discR * 1.35F) * u;
-        // Graceful upward arch then sweeping outer tip
-        const float arch = -std::sin(u * PI * 0.82F) * discR * (0.48F - frac * 0.18F) + u * u * discR * (0.16F + frac * 0.25F);
+        const float x = baseX + sx * (reach - discR * 1.18F) * u;
+        const float arch = -std::sin(u * PI * 0.78F) * discR * (0.44F - frac * 0.16F) +
+                           u * u * discR * (0.14F + frac * 0.22F);
         arcPts.push_back({x, baseY + arch});
+        shPts.push_back({x + 1.4F, baseY + arch + 2.2F});
       }
-      const Color wc = tr == 0 ? accent : tr == 1 ? withAlpha(ink, 0.88F) : withAlpha(accent, 0.72F);
-      polyline(out, arcPts, sw * (tr == 0 ? 1.25F : 0.88F), wc, false, true);
-      // Individual fanned feather blades along each tier
+      // Sculpted dark feather backing + metallic gold/ivory plumage ridge
+      polyline(out, shPts, sw * (tr == 0 ? 1.85F : 1.35F), shadowC, false, true);
+      polyline(out, arcPts, sw * (tr == 0 ? 1.75F : 1.25F), bronzeDark, false, true);
+      const Color wc = tr == 0 ? gold : (tr == 1 ? withAlpha(ink, 0.88F) : withAlpha(gold, 0.76F));
+      polyline(out, arcPts, sw * (tr == 0 ? 1.15F : 0.75F), wc, false, true);
+      if (tr == 0) {
+        std::vector<std::pair<float, float>> hiPts = arcPts;
+        for (auto& pt : hiPts) pt.second -= sw * 0.38F;
+        polyline(out, hiPts, sw * 0.34F, hiRim, false, true);
+      }
+      // Tapered overlapping feather blades along lower tiers
       if (detailLvl >= 1 && tr >= 1) {
-        const int feathers = detailLvl == 2 ? 9 : 6;
+        const int feathers = detailLvl == 2 ? 10 : 7;
         for (int f = 1; f <= feathers; ++f) {
           const float u = static_cast<float>(f) / (feathers + 1);
-          const float fx = baseX + sx * (reach - discR * 1.35F) * u;
-          const float arch = -std::sin(u * PI * 0.82F) * discR * (0.48F - frac * 0.18F) + u * u * discR * (0.16F + frac * 0.25F);
+          const float fx = baseX + sx * (reach - discR * 1.18F) * u;
+          const float arch = -std::sin(u * PI * 0.78F) * discR * (0.44F - frac * 0.16F) +
+                             u * u * discR * (0.14F + frac * 0.22F);
           const float fy = baseY + arch;
-          const float flen = discR * (0.34F + 0.24F * u);
-          pushSeg(out, fx, fy, fx + sx * flen * 0.45F, fy + flen, sw * 0.62F, withAlpha(ink, 0.62F), true);
+          const float flen = discR * (0.38F + 0.26F * u) * (1.0F - frac * 0.18F);
+          const float ex = fx + sx * flen * 0.42F, ey = fy + flen;
+          pushSeg(out, fx + 1.0F, fy + 1.5F, ex + 1.0F, ey + 1.5F, sw * 0.95F, shadowC, true);
+          pushSeg(out, fx, fy, ex, ey, sw * 0.85F, bronzeDark, true);
+          pushSeg(out, fx, fy, fx + sx * flen * 0.34F, fy + flen * 0.82F, sw * 0.42F,
+                  tr == 1 ? withAlpha(gold, 0.82F) : withAlpha(ink, 0.70F), true);
         }
       }
     }
-    // Royal Uraeus (twin cobras flanking the solar disc)
+    // Royal Uraeus (twin cobras flanking the solar disc with sculpted hoods)
     if (detailLvl >= 1) {
-      pushArc(out, cx + sx * discR * 1.48F, cy + discR * 0.28F, discR * 0.56F, sw * 0.85F,
-              side < 0 ? PI * 0.78F : -PI * 0.22F, side < 0 ? PI * 1.55F : PI * 0.55F, accent, true);
-      pushCircle(out, cx + sx * discR * 1.32F, cy - discR * 0.26F, sw * 0.75F, ink);
+      const float ux = cx + sx * discR * 1.38F, uy = cy + discR * 0.22F;
+      pushArc(out, ux + 1.0F, uy + 1.5F, discR * 0.56F, sw * 1.15F,
+              side < 0 ? PI * 0.76F : -PI * 0.24F, side < 0 ? PI * 1.58F : PI * 0.58F, shadowC, true);
+      pushArc(out, ux, uy, discR * 0.56F, sw * 1.05F,
+              side < 0 ? PI * 0.76F : -PI * 0.24F, side < 0 ? PI * 1.58F : PI * 0.58F, gold, true);
+      pushCircle(out, cx + sx * discR * 1.24F, cy - discR * 0.24F, sw * 0.95F, bronzeDark, 1.0F, gold);
+      pushCircle(out, cx + sx * discR * 1.24F - 0.5F, cy - discR * 0.28F, sw * 0.35F, hiRim);
     }
   }
+  // Central solar bezel ring (3D sphere cabochon can also be layered under/over)
+  pushCircle(out, cx + 1.5F, cy + 2.2F, discR + 1.8F, shadowC);
+  pushCircle(out, cx, cy, discR * 1.42F, withAlpha(gold, 0.16F));
+  pushCircle(out, cx, cy, discR, accent.mix(gold, 0.55F), sw * 0.65F, gold);
+  pushCircle(out, cx - discR * 0.26F, cy - discR * 0.26F, discR * 0.34F, withAlpha(hiRim, 0.55F));
 }
 
 void greekMeander(std::vector<ClockWidget::Item>& out, float x0, float x1, float y, float h,
@@ -223,16 +247,28 @@ void greekMeander(std::vector<ClockWidget::Item>& out, float x0, float x1, float
 
 void laurelArc(std::vector<ClockWidget::Item>& out, float cx, float cy, float rx, float ry,
                float aStart, float aEnd, int leaves, float sw, Color stemC, Color leafC, int detailLvl) {
-  const int segs = std::max(10, leaves * 2);
-  std::vector<std::pair<float, float>> stem;
+  const int segs = std::max(14, leaves * 2);
+  std::vector<std::pair<float, float>> stem, stemSh;
   stem.reserve(segs + 1);
+  stemSh.reserve(segs + 1);
   for (int i = 0; i <= segs; ++i) {
     const float t = static_cast<float>(i) / segs;
     const float a = aStart + (aEnd - aStart) * t;
-    stem.push_back({cx + std::sin(a) * rx, cy - std::cos(a) * ry});
+    const float px = cx + std::sin(a) * rx, py = cy - std::cos(a) * ry;
+    stem.push_back({px, py});
+    stemSh.push_back({px + 1.5F, py + 2.0F});
   }
-  polyline(out, stem, sw * 0.9F, withAlpha(stemC, 0.85F), false, true);
-  const float leafLen = std::min(rx, ry) * (detailLvl >= 2 ? 0.145F : 0.125F);
+  const Color shadowC{0.0F, 0.0F, 0.0F, 0.42F};
+  const Color bronzeDark{0.17F, 0.14F, 0.10F, 0.96F};
+  const Color gold = leafC.mix(Color{0.88F, 0.78F, 0.54F, 1.0F}, 0.50F);
+  const Color hiVein = stemC.mix(Color{0.98F, 0.95F, 0.86F, 1.0F}, 0.72F);
+
+  // Sculpted dark bronze branch with shadow & sunlit edge
+  polyline(out, stemSh, sw * 1.35F, shadowC, false, true);
+  polyline(out, stem, sw * 1.25F, bronzeDark, false, true);
+  polyline(out, stem, sw * 0.60F, withAlpha(gold, 0.88F), false, true);
+
+  const float leafLen = std::min(rx, ry) * (detailLvl >= 2 ? 0.175F : 0.155F);
   for (int i = 1; i < leaves; ++i) {
     const float t = static_cast<float>(i) / leaves;
     const float a = aStart + (aEnd - aStart) * t;
@@ -245,22 +281,36 @@ void laurelArc(std::vector<ClockWidget::Item>& out, float cx, float cy, float rx
     tx *= dir;
     ty *= dir;
     const float nx = -ty, ny = tx;
-    const float scale = 0.72F + 0.40F * std::sin(t * PI);
+    const float scale = 0.76F + 0.38F * std::sin(t * PI);
     const float L = leafLen * scale;
-    // Sculpted almond-shaped paired laurel leaves (wider belly + tapered tip)
+    // Sculpted overlapping almond laurel leaves: cast shadow + bronze body + bright upper blade + fine central vein
     for (float sgn : {-1.0F, 1.0F}) {
-      const float ux = tx * 0.72F + nx * 0.69F * sgn;
-      const float uy = ty * 0.72F + ny * 0.69F * sgn;
+      const float ux = tx * 0.78F + nx * 0.62F * sgn;
+      const float uy = ty * 0.78F + ny * 0.62F * sgn;
+      const float bx = px + ux * L * 0.18F, by = py + uy * L * 0.18F;
+      const float m1x = px + ux * L * 0.44F, m1y = py + uy * L * 0.44F;
+      const float m2x = px + ux * L * 0.68F, m2y = py + uy * L * 0.68F;
       const float tipX = px + ux * L, tipY = py + uy * L;
-      const float midX = px + ux * L * 0.52F, midY = py + uy * L * 0.52F;
-      pushSeg(out, px, py, tipX, tipY, sw * 1.15F, leafC, true);
-      pushCircle(out, midX, midY, sw * 1.15F, withAlpha(leafC, 0.88F));
-      pushSeg(out, px + ux * L * 0.15F, py + uy * L * 0.15F, px + ux * L * 0.72F, py + uy * L * 0.72F,
-              sw * 0.45F, withAlpha(Color{1, 1, 1, 1}, 0.35F), true);
+      // Drop shadow down-right
+      pushSeg(out, bx + 1.4F, by + 2.0F, m2x + 1.4F, m2y + 2.0F, sw * 2.15F, shadowC, true);
+      // Dark carved bronze leaf silhouette (tapered from stem to belly to sharp tip)
+      pushSeg(out, bx, by, m2x, m2y, sw * 2.05F, bronzeDark, true);
+      pushSeg(out, m2x, m2y, tipX, tipY, sw * 0.95F, bronzeDark, true);
+      // Sunlit gilt leaf blade (slightly brighter on top-left facing leaves)
+      const float lit = std::clamp(0.62F - ux * 0.25F - uy * 0.25F, 0.38F, 1.0F);
+      const Color bladeC = bronzeDark.mix(gold, lit);
+      pushSeg(out, bx, by, m2x, m2y, sw * 1.48F, bladeC, true);
+      pushSeg(out, m2x, m2y, tipX, tipY, sw * 0.56F, bladeC, true);
+      // Crisp sunlit midrib vein
+      pushSeg(out, bx, by, m1x + ux * L * 0.34F, m1y + uy * L * 0.34F, sw * 0.38F, hiVein, true);
     }
+    // Sculpted laurel berries with specular highlight dot
     if (detailLvl >= 1 && i % 2 == 0) {
-      pushCircle(out, px + (tx * 0.90F + nx * 0.26F) * L * 0.80F, py + (ty * 0.90F + ny * 0.26F) * L * 0.80F,
-                 sw * 0.95F, stemC);
+      const float brx = px + (tx * 0.88F + nx * 0.24F) * L * 0.82F;
+      const float bry = py + (ty * 0.88F + ny * 0.24F) * L * 0.82F;
+      pushCircle(out, brx + 1.0F, bry + 1.4F, sw * 1.15F, shadowC);
+      pushCircle(out, brx, bry, sw * 1.10F, bronzeDark, 0.9F, gold);
+      pushCircle(out, brx - sw * 0.28F, bry - sw * 0.28F, sw * 0.38F, hiVein);
     }
   }
 }

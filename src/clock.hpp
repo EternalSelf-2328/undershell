@@ -77,9 +77,15 @@ public:
     float strokeW = 0, opacity = 1, sy = 1, blur = 0;
     bool roundCap = true;
   };
+  struct FlipRect {
+    float x = 0, y = 0, w = 0, h = 0, r = 0;
+  };
   struct Scene {
     std::vector<Item> items;
     float w = 0, h = 0;
+    float faceX = 0, faceY = 0, faceW = 0, faceH = 0;
+    std::vector<FlipRect> flipCards;
+    Color flipColor{};
   };
   Canvas::Size measure(const std::string& text, const TextStyle& st);
 
@@ -94,6 +100,8 @@ private:
   Color m_ink, m_accent;
   Canvas m_canvas;
   Program m_jpLacquer;
+  Program m_culturalCraft;
+  Program m_horologyCraft;
   std::unordered_map<std::string, Canvas::Size> m_measures;
   // flip card animation
   struct Card {

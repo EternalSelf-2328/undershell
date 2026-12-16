@@ -456,6 +456,28 @@ struct FaceBuilder {
     const float dx = std::sin(a), dy = -std::cos(a), hw = width / 2;
     segment(cx + dx * hw, cy + dy * hw, cx + dx * (len - hw), cy + dy * (len - hw), width, c);
   }
+  // horological hand with cast drop shadow (top-left key light -> down-right shadow) and optional counterweight
+  void craftHand(float cx, float cy, float deg, float width, float len, Color c, float backLen = 0.0F) {
+    const float a = deg * PI / 180;
+    const float dx = std::sin(a), dy = -std::cos(a);
+    const float x0 = cx - dx * backLen, y0 = cy - dy * backLen;
+    const float x1 = cx + dx * len, y1 = cy + dy * len;
+    // Soft contact shadow projected onto the dial down-right
+    segment(x0 + 2.2F, y0 + 3.0F, x1 + 2.2F, y1 + 3.0F, width + 1.2F, Color{0, 0, 0, 0.44F}, true);
+    // Main metallic hand body
+    segment(x0, y0, x1, y1, width, c, true);
+    // Subtle specular ridge shifted slightly toward top-left key light
+    if (width >= 3.5F) {
+      segment(x0 - 0.5F, y0 - 0.6F, x1 - 0.5F, y1 - 0.6F, width * 0.28F, Color{1, 1, 1, 0.32F}, true);
+    }
+  }
+  // text with tight directional contact shadow matching top-left key light
+  void shadowText(const std::string& t, const TextStyle& s, float x, float y, Color c, float opacity = 1, float sy = 1) {
+    const float off = std::clamp(s.size * 0.025F, 1.2F, 2.4F);
+    const float bl = std::clamp(s.size * 0.045F, 1.6F, 3.2F);
+    text(t, s, x + off * 0.85F, y + off, Color{0, 0, 0, 0.56F}, opacity, sy, bl);
+    text(t, s, x, y, c, opacity, sy, 0);
+  }
 };
 
 // ── the faces ───────────────────────────────────────────────────────────────
@@ -523,40 +545,62 @@ static void faceMinimal(FaceBuilder& b, const Parts& t) {
   const std::string al = b.resolvedAlign("left");
   b.text(time, ts, FaceBuilder::alignX(w, sz.w, al), 0, b.ink);
   float y = sz.h + 10 * ls;
-  b.rect(FaceBuilder::alignX(w, ruleW, al), y, ruleW, ruleH, ruleH / 2, b.accent);
+  const float rx = FaceBuilder::alignX(w, ruleW, al);
+  b.rect(rx + 1.2F, y + 1.6F, ruleW, ruleH, ruleH / 2, Color{0, 0, 0, 0.45F});
+  b.rect(rx, y, ruleW, ruleH, ruleH / 2, b.accent);
+  b.rect(rx + 1.0F, y + 0.4F, ruleW - 2.0F, 1.0F, 0.5F, Color{1, 1, 1, 0.35F});
   y += ruleH;
   if (!caption.empty()) {
     y += 10 * ls;
-    b.text(caption, cs, FaceBuilder::alignX(w, c.w, al), y, b.inkDim);
+    b.text(caption, cs, FaceBuilder::alignX(w, c.w, al), y, b.inkSoft);
     y += c.h;
   }
   b.sc.w = w;
   b.sc.h = y;
 }
 
-// analog: clean dial, twelve ticks (quarters bright), ink hands, accent second hand
+// analog: precision dark-slate Swiss watch dial with chamfered steel bezel,
+// 60-minute chapter ticks, ivory batons, cast-shadow horological hands & jeweled hub
 static void faceAnalog(FaceBuilder& b, const Parts& t) {
-  const float dia = 220, c = dia / 2, s = 1;
-  b.circle(c, c, c - 0.5F, Color{0, 0, 0, 0}, 1, withAlpha(b.ink, 0.14F));
-  for (int i = 0; i < 12; ++i) {
-    const bool major = i % 3 == 0;
-    const float w = major ? 4 : 2, h = major ? 15 : 8, y0 = 8;
-    const float a = i * 30 * PI / 180, dx = std::sin(a), dy = -std::cos(a);
-    const float r0 = c - y0 - w / 2, r1 = c - y0 - h + w / 2;
-    b.segment(c + dx * r0, c + dy * r0, c + dx * r1, c + dy * r1, w, major ? b.ink : b.inkDim);
+  const float dia = 232, c = dia * 0.5F;
+  const Color ivory{0.957F, 0.945F, 0.918F, 1.0F};
+  const Color tickDim{0.784F, 0.769F, 0.863F, 0.62F};
+  const Color goldMix = b.accent.mix(Color{0.86F, 0.78F, 0.60F, 1.0F}, 0.35F);
+
+  // 60 fine minute chapter ticks + 12 crisp baton indices (quarters sculpted)
+  for (int i = 0; i < 60; ++i) {
+    const float a = static_cast<float>(i) * 6.0F * PI / 180.0F;
+    const float dx = std::sin(a), dy = -std::cos(a);
+    const bool hour = (i % 5) == 0;
+    const bool quarter = (i % 15) == 0;
+    if (hour) {
+      const float rOut = c - 15.0F;
+      const float rIn = c - (quarter ? 30.0F : 24.5F);
+      const float w = quarter ? 4.2F : 2.6F;
+      b.segment(c + dx * rOut + 1.0F, c + dy * rOut + 1.4F, c + dx * rIn + 1.0F, c + dy * rIn + 1.4F,
+                w, Color{0, 0, 0, 0.42F}, true);
+      b.segment(c + dx * rOut, c + dy * rOut, c + dx * rIn, c + dy * rIn, w, quarter ? ivory : goldMix, true);
+    } else {
+      const float rOut = c - 15.0F, rIn = c - 19.5F;
+      b.segment(c + dx * rOut, c + dy * rOut, c + dx * rIn, c + dy * rIn, 1.1F, tickDim, false);
+    }
   }
-  b.hand(c, c, t.hourAngle, 8 * s, dia * 0.28F, b.ink);
-  b.hand(c, c, t.minuteAngle, 6 * s, dia * 0.40F, b.ink);
-  b.hand(c, c, t.secondAngle, std::max(2.0F, 2.5F * s), dia * 0.44F, b.accent);
-  b.circle(c, c, 7, b.accent, 2, b.ink);
+  // Horological hands with cast drop shadows & counterweights
+  b.craftHand(c, c, t.hourAngle, 6.8F, dia * 0.25F, ivory, dia * 0.06F);
+  b.craftHand(c, c, t.minuteAngle, 4.6F, dia * 0.36F, ivory, dia * 0.08F);
+  b.craftHand(c, c, t.secondAngle, 2.0F, dia * 0.39F, b.accent, dia * 0.11F);
+  // Jeweled central pinion cap
+  b.circle(c + 1.2F, c + 1.8F, 7.2F, Color{0, 0, 0, 0.48F});
+  b.circle(c, c, 6.8F, b.accent, 1.8F, ivory);
+  b.circle(c - 1.4F, c - 1.6F, 2.0F, Color{1, 1, 1, 0.55F});
   b.sc.w = dia;
   b.sc.h = dia;
 }
 
-// rings: three concentric arcs sweeping hour / minute / second
+// rings: precision anodized chronometer housing with 3 recessed concentric groove tracks
 static void faceRings(FaceBuilder& b, const Parts& t, const NoctaliaState& noct) {
   const float w = 232, cx = w / 2;
-  const float lineW = w * 0.05F, gap = lineW * 1.75F, r0 = w / 2 - lineW * 0.7F - 2;
+  const float lineW = w * 0.048F, gap = lineW * 1.72F, r0 = w / 2 - lineW * 0.7F - 10.0F;
   const float radii[3] = {r0 - 2 * gap, r0 - gap, r0};
   const float fr[3] = {((t.hours % 12) + t.minutes / 60.0F) / 12.0F, (t.minutes + t.seconds / 60.0F) / 60.0F,
                        t.seconds / 60.0F};
@@ -566,34 +610,40 @@ static void faceRings(FaceBuilder& b, const Parts& t, const NoctaliaState& noct)
   } else if (b.cfg.accent == "mono") {
     for (int i = 0; i < 3; ++i) cols[i] = withAlpha(b.ink, 0.55F + i * 0.22F);
   } else {
-    // Ryoku walks the palette ramp at 0.2 / 0.5 / 0.85
     const Color p = b.accent, ter = noct.color("tertiary", p), sec = noct.color("secondary", p);
     cols[0] = ter;
     cols[1] = sec.mix(p, 0.5F);
     cols[2] = p;
   }
   for (int i = 0; i < 3; ++i) {
-    b.arc(cx, cx, radii[i], lineW, 0, 2 * PI, withAlpha(b.ink, 0.12F), false);
-    if (fr[i] > 0.0001F) b.arc(cx, cx, radii[i], lineW, 0, fr[i] * 2 * PI, cols[i], true);
+    if (fr[i] > 0.0001F) {
+      b.arc(cx, cx, radii[i], lineW, 0, fr[i] * 2 * PI, cols[i], true);
+      // Subtle specular tip highlight at leading head of each chronometer arc
+      const float aEnd = fr[i] * 2 * PI;
+      const float hx = cx + std::sin(aEnd) * radii[i], hy = cx - std::cos(aEnd) * radii[i];
+      b.circle(hx - 0.6F, hy - 0.6F, lineW * 0.22F, Color{1, 1, 1, 0.52F});
+    }
   }
-  auto ts = b.st(MONO, std::round(w * 0.16F), 700);
+  const Color ivory{0.957F, 0.945F, 0.918F, 1.0F};
+  const Color softInk{0.784F, 0.769F, 0.863F, 1.0F};
+  auto ts = b.st(MONO, std::round(w * 0.145F), 700);
   const std::string time = t.hh + b.colon() + t.mm;
   auto sz = b.size(time, ts);
   float total = sz.h;
-  TextStyle as = b.st(MONO, std::round(w * 0.066F), 600, 2);
+  TextStyle as = b.st(MONO, std::round(w * 0.062F), 600, 2);
   Canvas::Size az;
   if (!b.cfg.clock24) {
     az = b.size(t.ampm, as);
     total += az.h;
   }
   float y = cx - total / 2;
-  b.text(time, ts, cx - sz.w / 2, y, b.ink);
-  if (!b.cfg.clock24) b.text(t.ampm, as, cx - az.w / 2, y + sz.h, b.inkDim);
+  b.shadowText(time, ts, cx - sz.w / 2, y, ivory);
+  if (!b.cfg.clock24) b.text(t.ampm, as, cx - az.w / 2, y + sz.h, softInk);
   b.sc.w = w;
   b.sc.h = w;
 }
 
-// flip: split-flap cards that fold edge-on, swap and unfold when a digit changes
+// flip: mechanical split-flap cards rendered via 3D split-flap shader with hinge pins
 static void faceFlip(FaceBuilder& b, const Parts& t, const std::vector<std::pair<std::string, float>>& cards, double now) {
   const auto els = clockElements(b.opts(), *clockStructure("flip"));
   const ClockElement& cardEl = *FaceBuilder::find(els, "cards");
@@ -602,6 +652,7 @@ static void faceFlip(FaceBuilder& b, const Parts& t, const std::vector<std::pair
   const float ch = 104 * cardEl.scale, cw = std::round(ch * 0.72F), gap = 7 * cardEl.scale;
   const Color card = b.colorOf(cardEl.color);
   const float radius = std::round(ch * static_cast<float>(std::clamp(b.number("flip_radius", 0.16), 0.0, 0.5)));
+  b.sc.flipColor = card;
   auto ds = b.st(digitEl);
   ds.size = std::round(ch * 0.64F) * digitEl.scale;
   auto cs = b.st(colonEl);
@@ -612,20 +663,29 @@ static void faceFlip(FaceBuilder& b, const Parts& t, const std::vector<std::pair
   auto drawCard = [&](size_t i) {
     const float sy = cards[i].second;
     const float h = std::max(1.0F, ch * sy);
-    if (cardEl.show)
-      b.rect(x, (ch - h) / 2, cw, h, radius * std::min(1.0F, sy * 1.4F), card, 1, withAlpha(b.accent, 0.24F));
+    if (cardEl.show) {
+      b.sc.flipCards.push_back({x, (ch - h) * 0.5F, cw, h, radius * std::min(1.0F, sy * 1.4F)});
+    }
     if (digitEl.show) {
       auto d = b.size(cards[i].first, ds);
+      // Tight contact shadow under split-flap printed numeral
+      b.text(cards[i].first, ds, x + (cw - d.w) / 2 + 1.2F, (ch - d.h) / 2 + 1.6F, Color{0, 0, 0, 0.45F}, 1, sy, 1.5F);
       b.text(cards[i].first, ds, x + (cw - d.w) / 2, (ch - d.h) / 2, digitC, 1, sy);
     }
-    // the fold seam across the middle
-    if (cardEl.show) b.rect(x, ch / 2 - 1, cw, 2, 0, Color{0, 0, 0, 0.4F});
+    // Mechanical equatorial fold shadow & specular lower-lip glint over the numeral
+    if (cardEl.show) {
+      b.rect(x + 1.0F, ch * 0.5F - 1.4F, cw - 2.0F, 2.8F, 0, Color{0, 0, 0, 0.78F});
+      b.rect(x + 3.0F, ch * 0.5F + 1.4F, cw - 6.0F, 1.0F, 0, Color{1, 1, 1, 0.14F});
+      // Left & right metallic split-flap hinge lugs
+      b.rect(x - 0.5F, ch * 0.5F - 5.0F, 3.6F, 10.0F, 1.2F, Color{0.32F, 0.33F, 0.38F, 0.95F}, 0.7F, Color{0.75F, 0.76F, 0.82F, 0.45F});
+      b.rect(x + cw - 3.1F, ch * 0.5F - 5.0F, 3.6F, 10.0F, 1.2F, Color{0.32F, 0.33F, 0.38F, 0.95F}, 0.7F, Color{0.75F, 0.76F, 0.82F, 0.45F});
+    }
     x += cw + gap;
   };
   auto colon = [&](float opacity) {
     if (!colonEl.show || sep.empty()) return;
     auto z = b.size(sep, cs);
-    b.text(sep, cs, x, (ch - z.h) / 2, colonC, opacity);
+    b.shadowText(sep, cs, x, (ch - z.h) / 2, colonC, opacity);
     x += z.w + gap;
   };
   const float pulse = b.flag("flip_pulse", true)
@@ -1068,9 +1128,12 @@ static int ornamentDetailLvl(const std::string& d) {
   return 1;
 }
 
-// Helper: centered HH:MM with accent colon and optional seconds / AM-PM row
+// Helper: centered HH:MM with accent colon, directional contact shadow & optional seconds / AM-PM row
 static void drawCenteredTime(FaceBuilder& b, const Parts& t, float cx, float cy, const char* family,
-                             float px, int weight, float tracking, bool stackSub = true) {
+                             float px, int weight, float tracking, bool stackSub = true, bool craftPalette = false) {
+  const Color primary = craftPalette ? Color{0.957F, 0.945F, 0.918F, 1.0F} : b.ink;  // #f4f1ea (AAA on lacquer)
+  const Color goldMix = craftPalette ? b.accent.mix(Color{0.86F, 0.78F, 0.60F, 1.0F}, 0.35F) : b.accent;
+  const Color subCol = craftPalette ? goldMix : b.inkDim;
   auto big = b.st(family, px, weight, tracking);
   const std::string sep = b.colon();
   auto s1 = b.size(t.hh, big), s2 = sep.empty() ? Canvas::Size{} : b.size(sep, big), s3 = b.size(t.mm, big);
@@ -1081,76 +1144,95 @@ static void drawCenteredTime(FaceBuilder& b, const Parts& t, float cx, float cy,
   if (b.cfg.seconds) sub += t.ss;
   if (b.cfg.seconds && !b.cfg.clock24) sub += " · ";
   if (!b.cfg.clock24) sub += t.ampm;
-  auto subS = b.st(MONO, std::round(px * 0.24F), 600, 2);
+  auto subS = b.st(MONO, std::round(px * 0.24F), 600, 2.5F);
   const Canvas::Size subZ = hasSub ? b.size(sub, subS) : Canvas::Size{};
 
   const float ls = static_cast<float>(b.cfg.lineSpacing);
   const std::string al = b.resolvedAlign("center");
+  auto put = [&](const std::string& txt, const TextStyle& st, float x, float y, Color c) {
+    if (craftPalette) b.shadowText(txt, st, x, y, c);
+    else b.text(txt, st, x, y, c);
+  };
   if (stackSub || !hasSub) {
-    const float subGap = 8.0F * ls;
+    const float subGap = 6.0F * ls;
     const float totalH = hmH + (hasSub ? subGap + subZ.h : 0.0F);
     const float y0 = cy - totalH * 0.5F;
     const float x0 = cx - hmW * 0.5F;
-    b.text(t.hh, big, x0, y0, b.ink);
-    if (!sep.empty()) b.text(sep, big, x0 + s1.w, y0, b.accent);
-    b.text(t.mm, big, x0 + s1.w + s2.w, y0, b.ink);
-    if (hasSub) b.text(sub, subS, x0 + FaceBuilder::alignX(hmW, subZ.w, al), y0 + hmH + subGap, b.inkDim);
+    put(t.hh, big, x0, y0, primary);
+    if (!sep.empty()) put(sep, big, x0 + s1.w, y0, goldMix);
+    put(t.mm, big, x0 + s1.w + s2.w, y0, primary);
+    if (hasSub) put(sub, subS, x0 + FaceBuilder::alignX(hmW, subZ.w, al), y0 + hmH + subGap, subCol);
   } else {
     const float totalW = hmW + 12.0F + subZ.w;
     const float x0 = cx - totalW * 0.5F;
     const float y0 = cy - hmH * 0.5F;
-    b.text(t.hh, big, x0, y0, b.ink);
-    if (!sep.empty()) b.text(sep, big, x0 + s1.w, y0, b.accent);
-    b.text(t.mm, big, x0 + s1.w + s2.w, y0, b.ink);
-    b.text(sub, subS, x0 + hmW + 12.0F, cy - subZ.h * 0.5F, b.accent);
+    put(t.hh, big, x0, y0, primary);
+    if (!sep.empty()) put(sep, big, x0 + s1.w, y0, goldMix);
+    put(t.mm, big, x0 + s1.w + s2.w, y0, primary);
+    put(sub, subS, x0 + hmW + 12.0F, cy - subZ.h * 0.5F, subCol);
   }
 }
 
-// chinese: imperial lacquered plaque with huiwen lattice corners, side fretwork,
-// ruyi cloud knots & authentic vermilion seal stamp
+// chinese: imperial cinnabar-ebony lacquer plaque (shader body) with sculpted
+// gilt huiwen fretwork corners, binglie lattice rails, ruyi bosses & vermilion seal
 static void faceChinese(FaceBuilder& b, const Parts& t) {
   const int lvl = ornamentDetailLvl(b.cfg.ornamentDetail);
-  const float W = 420, H = 236, m = 12, cx = W * 0.5F, cy = H * 0.5F;
-  const float cs = lvl == 0 ? 30.0F : lvl == 1 ? 40.0F : 48.0F;
-  const float sw = 2.6F;
+  const float W = 428, H = 252, m = 14, cx = W * 0.5F, cy = H * 0.5F;
+  const float cs = lvl == 0 ? 28.0F : lvl == 1 ? 38.0F : 46.0F;
+  const Color ivory{0.957F, 0.945F, 0.918F, 1.0F};
+  const Color softInk{0.784F, 0.769F, 0.863F, 1.0F};
+  const Color gold = b.accent.mix(Color{0.88F, 0.78F, 0.54F, 1.0F}, 0.48F);
+  const Color bronzeDark{0.18F, 0.11F, 0.10F, 0.96F};
+  const Color shC{0, 0, 0, 0.45F};
 
-  // Lacquered dark plaque backing for rich contrast on any wallpaper
-  b.rect(m, m, W - 2 * m, H - 2 * m, 4, Color{0.075F, 0.042F, 0.048F, 0.76F}, 1.4F, withAlpha(b.accent, 0.35F));
-
-  clock_art::chineseCorner(b.sc.items, m, m, 1, 1, cs, sw, b.accent, lvl);
-  clock_art::chineseCorner(b.sc.items, W - m, m, -1, 1, cs, sw, b.accent, lvl);
-  clock_art::chineseCorner(b.sc.items, m, H - m, 1, -1, cs, sw, b.accent, lvl);
-  clock_art::chineseCorner(b.sc.items, W - m, H - m, -1, -1, cs, sw, b.accent, lvl);
-
-  b.segment(m + cs, m, W - m - cs, m, 2.2F, b.inkSoft, false);
-  b.segment(m + cs, H - m, W - m - cs, H - m, 2.2F, b.inkSoft, false);
-  b.segment(m, m + cs, m, H - m - cs, 2.2F, b.inkSoft, false);
-  b.segment(W - m, m + cs, W - m, H - m - cs, 2.2F, b.inkSoft, false);
-
-  if (lvl >= 1) {
-    // Inner gilt frame line
-    b.rect(m + 14, m + 14, W - 2 * (m + 14), H - 2 * (m + 14), 2, Color{0, 0, 0, 0}, 1.3F, withAlpha(b.ink, 0.34F));
-    // Side traditional window-lattice (binglie) bars
-    for (float lx : {m + 24.0F, W - m - 24.0F}) {
-      b.segment(lx, m + 42, lx, H - m - 42, 1.4F, withAlpha(b.accent, 0.45F), false);
-      b.rect(lx - 4, cy - 16, 8, 32, 1.5F, withAlpha(b.accent, 0.16F), 1.3F, withAlpha(b.accent, 0.75F));
-    }
-    // Authentic imperial seal stamp (yinzhang) top-right with stylized calligraphy glyph
-    const float sx = W - m - 58, sy = m + 22, sz = 26;
-    b.rect(sx, sy, sz, sz, 2.5F, withAlpha(b.accent, 0.88F), 1.4F, withAlpha(b.ink, 0.85F));
-    auto sealS = b.st(DISPLAY, 16, 700);
-    auto sealZ = b.size("時", sealS);
-    b.text("時", sealS, sx + (sz - sealZ.w) * 0.5F, sy + (sz - sealZ.h) * 0.5F - 1, Color{0.08F, 0.03F, 0.03F, 0.95F});
-    // Top & bottom ruyi cloud-knot medallions
-    for (float ky : {m, H - m}) {
-      b.circle(cx, ky, 6.5F, Color{0.075F, 0.042F, 0.048F, 0.95F}, 1.8F, b.accent);
-      b.circle(cx, ky, 2.5F, b.accent);
-      b.arc(cx - 14, ky, 6.5F, 1.7F, -PI * 0.5F, PI * 0.5F, withAlpha(b.accent, 0.85F), true);
-      b.arc(cx + 14, ky, 6.5F, 1.7F, PI * 0.5F, PI * 1.5F, withAlpha(b.accent, 0.85F), true);
+  // Sculpted stepped huiwen bronze-gilt corner brackets (shadow + dark bronze + bright gilt)
+  for (int sx : {-1, 1}) {
+    for (int sy : {-1, 1}) {
+      const float kx = sx < 0 ? m : W - m;
+      const float ky = sy < 0 ? m : H - m;
+      const float dx = static_cast<float>(-sx), dy = static_cast<float>(-sy);
+      clock_art::chineseCorner(b.sc.items, kx + 1.5F, ky + 2.0F, dx, dy, cs, 3.0F, shC, lvl);
+      clock_art::chineseCorner(b.sc.items, kx, ky, dx, dy, cs, 2.8F, gold, lvl);
     }
   }
 
-  drawCenteredTime(b, t, cx, cy, DISPLAY, 92, 600, 0, true);
+  if (lvl >= 1) {
+    // Side binglie carved timber lattice rails with beveled diamond bosses
+    for (float lx : {m + 24.0F, W - m - 24.0F}) {
+      b.segment(lx + 1.2F, m + 42, lx + 1.2F, H - m - 42, 2.2F, shC, false);
+      b.segment(lx, m + 42, lx, H - m - 42, 1.6F, withAlpha(gold, 0.62F), false);
+      b.rect(lx - 4.5F + 1.2F, cy - 18.0F + 1.8F, 9.0F, 36.0F, 2.0F, shC);
+      b.rect(lx - 4.5F, cy - 18.0F, 9.0F, 36.0F, 2.0F, bronzeDark, 1.4F, gold);
+      b.circle(lx, cy, 2.0F, ivory);
+    }
+    // Sculpted ruyi cloud-scepter medallions crowning top & bottom center
+    for (float ky : {m + 1.0F, H - m - 1.0F}) {
+      b.rect(cx - 24.0F + 1.5F, ky - 5.5F + 2.0F, 48.0F, 11.0F, 5.5F, shC);
+      b.rect(cx - 24.0F, ky - 5.5F, 48.0F, 11.0F, 5.5F, bronzeDark, 1.5F, gold);
+      b.circle(cx - 16.0F, ky, 3.2F, gold);
+      b.circle(cx + 16.0F, ky, 3.2F, gold);
+      b.circle(cx, ky, 7.2F, bronzeDark, 1.8F, gold);
+      b.circle(cx, ky, 3.4F, b.accent);
+      b.circle(cx - 1.0F, ky - 1.0F, 1.2F, Color{1, 1, 1, 0.55F});
+    }
+    // Hand-carved vermilion yinzhang imperial seal stamp (6.36:1 AA ivory on #a62626)
+    const float sx = W - m - 62.0F, sy = m + 22.0F, sz = 25.0F;
+    const Color vermilion{0.651F, 0.149F, 0.149F, 0.96F};
+    b.rect(sx + 1.5F, sy + 2.0F, sz, sz, 3.0F, shC);
+    b.rect(sx, sy, sz, sz, 3.0F, vermilion, 1.3F, Color{0.92F, 0.45F, 0.38F, 0.78F});
+    b.rect(sx + 2.4F, sy + 2.4F, sz - 4.8F, sz - 4.8F, 1.5F, Color{0, 0, 0, 0}, 0.85F, withAlpha(ivory, 0.45F));
+    auto sealS = b.st(DISPLAY, 14, 700);
+    auto sealZ = b.size("時", sealS);
+    b.text("時", sealS, sx + (sz - sealZ.w) * 0.5F, sy + (sz - sealZ.h) * 0.5F - 0.5F, ivory);
+  }
+
+  drawCenteredTime(b, t, cx, cy - 8.0F, DISPLAY, 86, 600, 0, true, true);
+  if (b.cfg.date != "none") {
+    const std::string dt = upper(t.weekdayShort + " · " + pad2(t.mday) + " " + t.monthShort);
+    auto dtS = b.st(FONT, 13, 600, 2.6F);
+    auto dtZ = b.size(dt, dtS);
+    b.text(dt, dtS, cx - dtZ.w * 0.5F, H - m - 34.0F, softInk);
+  }
   b.sc.w = W;
   b.sc.h = H;
 }
@@ -1292,354 +1374,408 @@ static void faceJapanese(FaceBuilder& b, const Parts& t) {
   b.sc.h = Htot;
 }
 
-// korean: Joseon hanok changsal lattice window with filled Taegeuk emblem & all
-// four authentic corner trigrams (Geon, Gam, Ri, Gon)
+// korean: Joseon black-lacquer & mother-of-pearl hanok plaque (shader body +
+// 3D sunlit Taegeuk medallion) with beveled joinery & inlaid Gwae trigrams
 static void faceKorean(FaceBuilder& b, const Parts& t) {
   const int lvl = ornamentDetailLvl(b.cfg.ornamentDetail);
-  const float W = 420, H = 248, cx = W * 0.5F, cy = H * 0.5F, inset = 22, sw = 2.6F;
+  const float W = 428, H = 258, cx = W * 0.5F, cy = H * 0.5F, inset = 22.0F;
+  const Color softInk{0.784F, 0.769F, 0.863F, 1.0F};
+  const Color pearl = b.accent.mix(Color{0.84F, 0.86F, 0.94F, 1.0F}, 0.42F);
+  const Color timber{0.13F, 0.13F, 0.18F, 0.96F};
+  const Color timberRim{0.44F, 0.44F, 0.56F, 0.80F};
+  const Color shC{0, 0, 0, 0.44F};
 
-  // Translucent dark hanji paper / timber window backing
-  b.rect(inset, inset, W - 2 * inset, H - 2 * inset, 4, Color{0.055F, 0.058F, 0.075F, 0.76F}, sw, b.inkSoft);
-  b.rect(inset + 10, inset + 10, W - 2 * (inset + 10), H - 2 * (inset + 10), 2, Color{0, 0, 0, 0}, 1.3F,
-         withAlpha(b.accent, 0.42F));
-
-  // Extended hanok wooden joinery corners (cheoma / changsal)
-  const float ext = 12, box = 30;
+  // Sculpted hanok wooden joinery corner beams (cheoma) with shadow & top-left rim
+  const float ext = 10.0F, box = 28.0F;
   for (int sx : {-1, 1}) {
     for (int sy : {-1, 1}) {
       const float kx = sx < 0 ? inset : W - inset;
       const float ky = sy < 0 ? inset : H - inset;
       const float dx = static_cast<float>(-sx), dy = static_cast<float>(-sy);
-      b.segment(kx - dx * ext, ky, kx + dx * box, ky, sw * 1.15F, b.accent, false);
-      b.segment(kx, ky - dy * ext, kx, ky + dy * box, sw * 1.15F, b.accent, false);
+      b.segment(kx - dx * ext + 1.5F, ky + 2.0F, kx + dx * box + 1.5F, ky + 2.0F, 5.2F, shC, false);
+      b.segment(kx + 1.5F, ky - dy * ext + 2.0F, kx + 1.5F, ky + dy * box + 2.0F, 5.2F, shC, false);
+      b.segment(kx - dx * ext, ky, kx + dx * box, ky, 4.6F, timber, false);
+      b.segment(kx, ky - dy * ext, kx, ky + dy * box, 4.6F, timber, false);
+      b.segment(kx - dx * ext, ky - 1.5F, kx + dx * box, ky - 1.5F, 1.1F, timberRim, false);
+      b.segment(kx - 1.5F, ky - dy * ext, kx - 1.5F, ky + dy * box, 1.1F, timberRim, false);
+      b.rect(kx - 3.0F, ky - 3.0F, 6.0F, 6.0F, 1.0F, pearl);
     }
   }
 
-  // Authentic filled Taegeuk emblem crowning top center
-  clock_art::taegeuk(b.sc.items, cx, inset, lvl == 0 ? 15.0F : 19.0F, 2.0F, b.ink, b.accent);
-
-  // All four authentic Joseon trigrams (Geon ☰, Gam ☵, Ri ☲, Gon ☷) in the four inner corners
+  // All four authentic Joseon Gwae trigrams (Geon, Gam, Ri, Gon) inlaid in mother-of-pearl
   if (lvl >= 1) {
     struct Tri {
       float x, y;
       int brokenMask;
     };
     const Tri tris[4] = {
-        {inset + 34, inset + 32, 0b000},        // Geon (Heaven) top-left
-        {W - inset - 34, inset + 32, 0b101},    // Gam (Water) top-right
-        {inset + 34, H - inset - 32, 0b010},    // Ri (Fire) bottom-left
-        {W - inset - 34, H - inset - 32, 0b111} // Gon (Earth) bottom-right
+        {inset + 38.0F, inset + 34.0F, 0b000},
+        {W - inset - 38.0F, inset + 34.0F, 0b101},
+        {inset + 38.0F, H - inset - 34.0F, 0b010},
+        {W - inset - 38.0F, H - inset - 34.0F, 0b111},
     };
     for (const auto& tr : tris) {
       for (int k = 0; k < 3; ++k) {
-        const float gy = tr.y + (k - 1) * 6.5F;
+        const float gy = tr.y + (k - 1) * 6.8F;
         if ((tr.brokenMask >> k) & 1) {
-          b.segment(tr.x - 12, gy, tr.x - 2.5F, gy, 2.4F, withAlpha(b.accent, 0.90F), false);
-          b.segment(tr.x + 2.5F, gy, tr.x + 12, gy, 2.4F, withAlpha(b.accent, 0.90F), false);
+          b.segment(tr.x - 12.0F + 1.0F, gy + 1.4F, tr.x - 2.6F + 1.0F, gy + 1.4F, 2.8F, shC, false);
+          b.segment(tr.x + 2.6F + 1.0F, gy + 1.4F, tr.x + 12.0F + 1.0F, gy + 1.4F, 2.8F, shC, false);
+          b.segment(tr.x - 12.0F, gy, tr.x - 2.6F, gy, 2.6F, pearl, false);
+          b.segment(tr.x + 2.6F, gy, tr.x + 12.0F, gy, 2.6F, pearl, false);
         } else {
-          b.segment(tr.x - 12, gy, tr.x + 12, gy, 2.4F, withAlpha(b.accent, 0.90F), false);
+          b.segment(tr.x - 12.0F + 1.0F, gy + 1.4F, tr.x + 12.0F + 1.0F, gy + 1.4F, 2.8F, shC, false);
+          b.segment(tr.x - 12.0F, gy, tr.x + 12.0F, gy, 2.6F, pearl, false);
         }
       }
     }
-    // Bottom center dancheong bar accent
-    b.segment(cx - 48, H - inset, cx + 48, H - inset, 3.2F, b.accent, true);
+    // Bottom center beveled dancheong bar with mother-of-pearl end studs
+    b.rect(cx - 48.0F + 1.4F, H - inset - 2.5F + 1.8F, 96.0F, 5.0F, 2.5F, shC);
+    b.rect(cx - 48.0F, H - inset - 2.5F, 96.0F, 5.0F, 2.5F, timber, 1.2F, pearl);
+    b.circle(cx - 40.0F, H - inset, 1.8F, pearl);
+    b.circle(cx + 40.0F, H - inset, 1.8F, pearl);
   }
 
-  drawCenteredTime(b, t, cx, cy + 4, FONT, 84, 500, 3, true);
+  drawCenteredTime(b, t, cx, cy - 4.0F, FONT, 80, 600, 3, true, true);
+  if (b.cfg.date != "none") {
+    const std::string dt = upper(t.weekdayShort + " · " + pad2(t.mday) + " " + t.monthShort);
+    auto dtS = b.st(FONT, 13, 600, 2.6F);
+    auto dtZ = b.size(dt, dtS);
+    b.text(dt, dtS, cx - dtZ.w * 0.5F, H - inset - 30.0F, softInk);
+  }
   b.sc.w = W;
   b.sc.h = H;
 }
 
-// medieval: Gothic stained-glass lancet cathedral arch with luminous rose window,
-// clustered stone columns & integrated nave date
+// medieval: Gothic carved limestone & smoked cathedral lancet (shader ogive body +
+// illuminated stained-glass rose window) with clustered stone columns & trefoil finial
 static void faceMedieval(FaceBuilder& b, const Parts& t) {
   const int lvl = ornamentDetailLvl(b.cfg.ornamentDetail);
-  const float W = 326, H = 438, cx = W * 0.5F;
-  const float x0 = 26, x1 = W - 26, archBase = 158, apexY = 22, botY = H - 24;
+  const float W = 326, H = 448, cx = W * 0.5F;
+  const float x0 = 26, x1 = W - 26, archBase = 162, apexY = 26, botY = H - 26;
+  const Color softInk{0.784F, 0.769F, 0.863F, 1.0F};
+  const Color stoneDark{0.15F, 0.145F, 0.19F, 0.96F};
+  const Color stoneRim{0.46F, 0.45F, 0.56F, 0.84F};
+  const Color gold = b.accent.mix(Color{0.86F, 0.78F, 0.58F, 1.0F}, 0.40F);
+  const Color shC{0, 0, 0, 0.46F};
 
-  // Stained-glass dark nave backing
-  b.rect(x0, archBase, x1 - x0, botY - archBase, 4, Color{0.05F, 0.048F, 0.078F, 0.78F});
-  b.circle(cx, archBase - 14, (x1 - x0) * 0.44F, Color{0.05F, 0.048F, 0.078F, 0.68F});
+  // Sculpted Gothic trefoil finial cross crowning the apex
+  b.segment(cx + 1.5F, apexY - 14.0F + 1.8F, cx + 1.5F, apexY + 8.0F + 1.8F, 4.6F, shC, true);
+  b.segment(cx - 10.0F + 1.5F, apexY - 5.0F + 1.8F, cx + 10.0F + 1.5F, apexY - 5.0F + 1.8F, 4.2F, shC, true);
+  b.segment(cx, apexY - 14.0F, cx, apexY + 8.0F, 4.2F, stoneDark, true);
+  b.segment(cx - 10.0F, apexY - 5.0F, cx + 10.0F, apexY - 5.0F, 3.8F, stoneDark, true);
+  b.segment(cx, apexY - 13.0F, cx, apexY + 7.0F, 2.0F, gold, true);
+  b.segment(cx - 9.0F, apexY - 5.0F, cx + 9.0F, apexY - 5.0F, 1.8F, gold, true);
+  b.circle(cx, apexY - 14.0F, 2.6F, gold);
+  b.circle(cx - 10.0F, apexY - 5.0F, 2.2F, gold);
+  b.circle(cx + 10.0F, apexY - 5.0F, 2.2F, gold);
 
-  // Double pointed Gothic ogive arch + apex finial
-  clock_art::gothicArch(b.sc.items, x0, x1, archBase, apexY, 3.4F, b.accent);
-  if (lvl >= 1) clock_art::gothicArch(b.sc.items, x0 + 12, x1 - 12, archBase + 6, apexY + 18, 1.8F, b.inkSoft);
-
-  // Luminous rose-window tracery inside upper arch
-  clock_art::roseWindow(b.sc.items, cx, 114, lvl == 0 ? 30.0F : 38.0F, 2.2F, b.ink, b.accent, lvl);
-
-  // Clustered stone lance pillars + stepped cathedral plinth
-  b.segment(x0, archBase, x0, botY, 3.4F, b.inkSoft, false);
-  b.segment(x1, archBase, x1, botY, 3.4F, b.inkSoft, false);
-  b.segment(x0 - 8, botY, x1 + 8, botY, 3.4F, b.inkSoft, false);
-  b.segment(x0 - 14, botY + 7, x1 + 14, botY + 7, 2.2F, withAlpha(b.accent, 0.65F), false);
-  if (lvl >= 1) {
-    b.segment(x0 + 12, archBase + 6, x0 + 12, botY - 12, 1.5F, withAlpha(b.ink, 0.36F), false);
-    b.segment(x1 - 12, archBase + 6, x1 - 12, botY - 12, 1.5F, withAlpha(b.ink, 0.36F), false);
-    b.segment(x0 + 12, botY - 12, x1 - 12, botY - 12, 1.5F, withAlpha(b.ink, 0.36F), false);
-    // Horizontal tracery transom bar separating rose window from time nave
-    b.segment(x0 + 16, 174, x1 - 16, 174, 1.4F, withAlpha(b.accent, 0.45F), false);
-    // Capitals at arch springpoints
-    for (float sx : {x0, x1})
-      b.rect(sx - 7, archBase - 4, 14, 8, 2, withAlpha(b.accent, 0.85F));
+  // Clustered carved stone lance columns flanking the nave
+  for (float sx : {x0, x1}) {
+    b.segment(sx + 2.0F, archBase, sx + 2.0F, botY, 8.5F, shC, false);
+    b.segment(sx, archBase, sx, botY, 7.6F, stoneDark, false);
+    b.segment(sx - 2.6F, archBase + 2.0F, sx - 2.6F, botY - 2.0F, 1.4F, stoneRim, false);
+    // Molded Gothic impost capital at arch springpoint
+    b.rect(sx - 9.5F + 1.4F, archBase - 5.0F + 1.8F, 19.0F, 9.5F, 2.0F, shC);
+    b.rect(sx - 9.5F, archBase - 5.0F, 19.0F, 9.5F, 2.0F, stoneDark, 1.2F, gold);
+    b.rect(sx - 9.5F, archBase - 5.0F, 19.0F, 2.2F, 1.0F, stoneRim);
   }
-  clock_art::polyline(b.sc.items, {{cx, botY - 9}, {cx + 13, botY}, {cx, botY + 9}, {cx - 13, botY}}, 2.2F, b.accent, true, false);
 
-  // Bold gothic serif time centered in lower nave
-  drawCenteredTime(b, t, cx, 266, DISPLAY, 78, 700, 0, true);
-  // Date inside cathedral base
-  const std::string dt = upper(t.weekdayShort + " · " + pad2(t.mday) + " " + t.monthShort);
-  auto dtS = b.st(DISPLAY, 17, 600, 3);
-  auto dtZ = b.size(dt, dtS);
-  b.text(dt, dtS, cx - dtZ.w * 0.5F, 354, b.inkSoft);
+  // Molded horizontal stone transom bar separating rose window from nave
+  if (lvl >= 1) {
+    b.rect(x0 + 10.0F, 174.0F, (x1 - x0) - 20.0F, 4.4F, 1.5F, stoneDark, 0.9F, withAlpha(gold, 0.65F));
+    b.segment(x0 + 12.0F, 174.8F, x1 - 12.0F, 174.8F, 1.0F, stoneRim, false);
+  }
+
+  // Stepped cathedral stone plinth + carved diamond boss at base
+  b.rect(x0 - 10.0F + 1.8F, botY - 2.0F + 2.2F, (x1 - x0) + 20.0F, 8.0F, 2.0F, shC);
+  b.rect(x0 - 10.0F, botY - 2.0F, (x1 - x0) + 20.0F, 8.0F, 2.0F, stoneDark, 1.1F, stoneRim);
+  b.rect(x0 - 16.0F, botY + 6.0F, (x1 - x0) + 32.0F, 6.0F, 2.0F, stoneDark, 1.0F, withAlpha(gold, 0.72F));
+  clock_art::polyline(b.sc.items, {{cx, botY - 7.5F}, {cx + 11.0F, botY + 2.0F}, {cx, botY + 11.5F}, {cx - 11.0F, botY + 2.0F}},
+                      2.2F, gold, true, false);
+  b.circle(cx, botY + 2.0F, 2.8F, Color{0.957F, 0.945F, 0.918F, 1.0F});
+
+  // Bold gothic serif time centered cleanly in the dark cathedral nave
+  drawCenteredTime(b, t, cx, 270.0F, DISPLAY, 78, 700, 0, true, true);
+  if (b.cfg.date != "none") {
+    const std::string dt = upper(t.weekdayShort + " · " + pad2(t.mday) + " " + t.monthShort);
+    auto dtS = b.st(DISPLAY, 15, 600, 3.0F);
+    auto dtZ = b.size(dt, dtS);
+    b.shadowText(dt, dtS, cx - dtZ.w * 0.5F, 366.0F, softInk);
+  }
 
   b.sc.w = W;
   b.sc.h = H;
 }
 
-// islamic: geometric Shamsa / Andalusian rub el hizb 8-pointed star astrolabe medallion
+// islamic: Andalusian carved brass & lapis lazuli Shamsa astrolabe (shader body,
+// recessed Rub el Hizb relief & 3D gold crescent) with jeweled vertices & degree ticks
 static void faceIslamic(FaceBuilder& b, const Parts& t) {
   const int lvl = ornamentDetailLvl(b.cfg.ornamentDetail);
   const float W = 320, H = 320, cx = W * 0.5F, cy = H * 0.5F;
-  const float R = 138;
+  const float R = 140.0F;
+  const Color ivory{0.957F, 0.945F, 0.918F, 1.0F};
+  const Color softInk{0.784F, 0.769F, 0.863F, 1.0F};
+  const Color gold = b.accent.mix(Color{0.88F, 0.78F, 0.52F, 1.0F}, 0.50F);
+  const Color shC{0, 0, 0, 0.48F};
 
-  // Deep lapis/midnight astrolabe disc backing + outer engraved ring
-  b.circle(cx, cy, R, Color{0.045F, 0.052F, 0.085F, 0.78F}, 2.4F, withAlpha(b.ink, 0.55F));
-  clock_art::rubElHizb(b.sc.items, cx, cy, R * 0.96F, 2.8F, b.accent, false, {});
+  // 24 engraved astrolabe degree ticks inside the outer brass chapter ring
   if (lvl >= 1) {
-    // 8 cardinal star-tip gems + inner octagonal medallion ring framing the time
-    for (int i = 0; i < 8; ++i) {
-      const float a = static_cast<float>(i) * (PI / 4.0F);
-      b.circle(cx + std::sin(a) * R * 0.96F, cy - std::cos(a) * R * 0.96F, 4.2F, b.accent);
-      b.circle(cx + std::sin(a) * R * 0.96F, cy - std::cos(a) * R * 0.96F, 1.8F, b.ink);
-    }
-    b.circle(cx, cy, R * 0.64F, Color{0.035F, 0.042F, 0.070F, 0.68F}, 1.5F, withAlpha(b.accent, 0.62F));
-  }
-  if (lvl >= 2) {
-    // 24 delicate astrolabe degree ticks around the outer rim
     for (int i = 0; i < 24; ++i) {
       const float a = static_cast<float>(i) * (2.0F * PI / 24.0F);
       const float dx = std::sin(a), dy = -std::cos(a);
-      b.segment(cx + dx * (R + 2), cy + dy * (R + 2), cx + dx * (R + 10), cy + dy * (R + 10), 1.7F,
-                i % 3 == 0 ? b.accent : withAlpha(b.ink, 0.45F), false);
+      const bool maj = (i % 3) == 0;
+      const float r0 = R - 10.5F, r1 = R - (maj ? 4.0F : 6.0F);
+      b.segment(cx + dx * r0, cy + dy * r0, cx + dx * r1, cy + dy * r1, maj ? 1.8F : 1.0F,
+                maj ? gold : withAlpha(ivory, 0.42F), false);
+    }
+    // 8 jeweled star-point bosses at the Rub el Hizb octagram vertices
+    for (int i = 0; i < 8; ++i) {
+      const float a = static_cast<float>(i) * (PI / 4.0F);
+      const float vx = cx + std::sin(a) * (R * 0.87F);
+      const float vy = cy - std::cos(a) * (R * 0.87F);
+      b.circle(vx + 1.0F, vy + 1.5F, 4.6F, shC);
+      b.circle(vx, vy, 4.4F, Color{0.16F, 0.14F, 0.12F, 0.96F}, 1.3F, gold);
+      b.circle(vx - 0.8F, vy - 0.8F, 1.7F, ivory);
     }
   }
-  // Delicate crescent crowning 12 o'clock
-  b.arc(cx, cy - R * 0.76F, 7.5F, 2.0F, PI * 0.25F, PI * 1.45F, b.accent, true);
 
-  drawCenteredTime(b, t, cx, cy, DISPLAY, 66, 600, 1, true);
+  drawCenteredTime(b, t, cx, cy - 6.0F, DISPLAY, 62, 600, 1, true, true);
+  if (b.cfg.date != "none") {
+    const std::string dt = upper(t.weekdayShort + " · " + pad2(t.mday) + " " + t.monthShort);
+    auto dtS = b.st(FONT, 12, 600, 2.2F);
+    auto dtZ = b.size(dt, dtS);
+    b.text(dt, dtS, cx - dtZ.w * 0.5F, cy + 52.0F, softInk);
+  }
   b.sc.w = W;
   b.sc.h = H;
 }
 
-// egyptian: monumental battered temple pylon crowned by sculpted Behdety winged sun,
-// lotus columns, royal shenu cartouche & ankh
+// egyptian: carved Nubian basalt temple pylon & recessed royal shenu cartouche
+// (shader battered pylon + 3D solar cabochon) with sculpted falcon wings & lotus columns
 static void faceEgyptian(FaceBuilder& b, const Parts& t) {
   const int lvl = ornamentDetailLvl(b.cfg.ornamentDetail);
-  const float W = 436, H = 276, cx = W * 0.5F;
-  const float topY = 74, botY = H - 24, cL = 44, cR = W - 44;
-
-  // Monumental dark sandstone backing inside the pylon portal
-  b.rect(cL - 8, topY, (cR - cL) + 16, botY - topY, 4, Color{0.07F, 0.058F, 0.045F, 0.78F});
+  const float W = 440, H = 282, cx = W * 0.5F;
+  const float topY = 74.0F, botY = H - 22.0F, cL = 46.0F, cR = W - 46.0F;
+  const Color softInk{0.784F, 0.769F, 0.863F, 1.0F};
+  const Color gold = b.accent.mix(Color{0.88F, 0.76F, 0.48F, 1.0F}, 0.52F);
+  const Color basalt{0.17F, 0.145F, 0.115F, 0.98F};
+  const Color basaltRim{0.48F, 0.42F, 0.34F, 0.80F};
+  const Color shC{0, 0, 0, 0.46F};
 
   // Sculpted winged solar disc (Behdety) crowning the portal
-  clock_art::wingedSun(b.sc.items, cx, 36, 376, 16, b.accent, b.ink, lvl);
+  clock_art::wingedSun(b.sc.items, cx, 36.0F, 372.0F, 15.5F, b.accent, Color{0.957F, 0.945F, 0.918F, 1.0F}, lvl);
 
-  // Cavetto cornice & stepped temple plinth
-  b.segment(cL - 22, topY, cR + 22, topY, 3.6F, b.inkSoft, false);
-  b.segment(cL - 16, topY + 7, cR + 16, topY + 7, 1.8F, withAlpha(b.accent, 0.75F), false);
-  b.segment(cL - 26, botY, cR + 26, botY, 3.8F, b.inkSoft, false);
-  b.segment(cL - 16, botY - 9, cR + 16, botY - 9, 1.8F, withAlpha(b.accent, 0.65F), false);
-
-  // Battered (sloped) pylon walls + lotus columns on left & right
-  b.segment(cL - 14, topY, cL - 24, botY, 2.4F, withAlpha(b.ink, 0.45F), false);
-  b.segment(cR + 14, topY, cR + 24, botY, 2.4F, withAlpha(b.ink, 0.45F), false);
-  for (float sx : {cL, cR}) {
-    b.segment(sx, topY + 18, sx, botY - 12, 4.4F, b.inkSoft, false);
-    // Flared lotus capital
-    clock_art::polyline(b.sc.items,
-                        {{sx - 14, topY + 6}, {sx - 7, topY + 20}, {sx + 7, topY + 20}, {sx + 14, topY + 6}},
-                        2.2F, b.accent, true, false);
-    b.rect(sx - 11, botY - 18, 22, 8, 1, withAlpha(b.accent, 0.25F), 1.8F, b.accent);
-  }
-
-  // Authentic Royal Cartouche (shenu oval + tying bar on the right end)
-  const float cartX = cL + 22, cartY = topY + 20, cartW = (cR - cL) - 52, cartH = (botY - topY) - 38;
-  b.rect(cartX, cartY, cartW, cartH, cartH * 0.5F, Color{0.05F, 0.042F, 0.032F, 0.55F}, 2.2F, withAlpha(b.accent, 0.80F));
-  b.segment(cartX + cartW + 6, cartY + 8, cartX + cartW + 6, cartY + cartH - 8, 3.2F, b.accent, true);
-
+  // Carved cavetto cornice lintel + alternating temple frieze blocks
+  b.rect(cL - 22.0F + 1.5F, topY - 4.0F + 2.0F, (cR - cL) + 44.0F, 9.0F, 2.0F, shC);
+  b.rect(cL - 22.0F, topY - 4.0F, (cR - cL) + 44.0F, 9.0F, 2.0F, basalt, 1.1F, gold);
+  b.segment(cL - 20.0F, topY - 3.0F, cR + 20.0F, topY - 3.0F, 1.2F, basaltRim, false);
   if (lvl >= 1) {
-    // Cornice frieze ticks & bottom Ankh emblem
-    for (int i = 0; i <= 16; ++i) {
-      const float tx = cL - 6 + (cR - cL + 12) * (static_cast<float>(i) / 16.0F);
-      b.segment(tx, topY, tx, topY + 7, 1.6F, i % 2 == 0 ? b.accent : withAlpha(b.ink, 0.45F), false);
+    for (int i = 0; i <= 14; ++i) {
+      const float tx = cL - 8.0F + (cR - cL + 16.0F) * (static_cast<float>(i) / 14.0F);
+      b.segment(tx, topY + 5.0F, tx, topY + 12.0F, 2.2F, i % 2 == 0 ? gold : basaltRim, false);
     }
-    const float ay = botY - 4;
-    b.circle(cx, ay - 9, 4.8F, Color{0, 0, 0, 0}, 1.9F, b.accent);
-    b.segment(cx, ay - 4, cx, ay + 8, 1.9F, b.accent, false);
-    b.segment(cx - 7, ay, cx + 7, ay, 1.9F, b.accent, false);
   }
 
-  drawCenteredTime(b, t, cartX + cartW * 0.5F, cartY + cartH * 0.5F, FONT, 78, 600, 4, true);
+  // Sculpted lotus-bud columns flanking the recessed royal cartouche
+  for (float sx : {cL + 2.0F, cR - 2.0F}) {
+    b.segment(sx + 2.0F, topY + 24.0F, sx + 2.0F, botY - 12.0F, 8.6F, shC, false);
+    b.segment(sx, topY + 24.0F, sx, botY - 12.0F, 7.6F, basalt, false);
+    b.segment(sx - 2.6F, topY + 25.0F, sx - 2.6F, botY - 13.0F, 1.5F, basaltRim, false);
+    // Flared lotus capital (filled trapezoid feel via layered strokes + gold collar)
+    b.rect(sx - 11.5F, topY + 14.0F, 23.0F, 6.0F, 1.5F, basalt, 1.2F, gold);
+    b.rect(sx - 8.5F, topY + 20.0F, 17.0F, 5.0F, 1.2F, gold);
+    // Column base plinth
+    b.rect(sx - 11.0F, botY - 16.0F, 22.0F, 7.5F, 1.5F, basalt, 1.2F, gold);
+  }
+
+  // Royal cartouche tying bar on the right end of the shenu oval
+  const float cartX = cL + 24.0F, cartY = topY + 22.0F, cartW = (cR - cL) - 56.0F, cartH = (botY - topY) - 46.0F;
+  b.segment(cartX + cartW + 8.0F + 1.4F, cartY + 10.0F + 1.8F, cartX + cartW + 8.0F + 1.4F, cartY + cartH - 10.0F + 1.8F,
+            5.0F, shC, true);
+  b.segment(cartX + cartW + 8.0F, cartY + 10.0F, cartX + cartW + 8.0F, cartY + cartH - 10.0F, 4.4F, gold, true);
+  b.segment(cartX + cartW + 7.2F, cartY + 11.0F, cartX + cartW + 7.2F, cartY + cartH - 11.0F, 1.2F, Color{1, 1, 1, 0.45F}, true);
+
+  // Stepped basalt temple plinth + sculpted Ankh medallion at bottom center
+  b.rect(cL - 26.0F, botY - 4.0F, (cR - cL) + 52.0F, 8.0F, 2.0F, basalt, 1.1F, gold);
+  if (lvl >= 1) {
+    const float ay = botY - 1.0F;
+    b.circle(cx + 1.2F, ay - 9.0F + 1.4F, 5.4F, shC);
+    b.circle(cx, ay - 9.0F, 5.2F, basalt, 2.4F, gold);
+    b.segment(cx, ay - 3.6F, cx, ay + 9.0F, 2.8F, gold, true);
+    b.segment(cx - 7.5F, ay + 0.5F, cx + 7.5F, ay + 0.5F, 2.6F, gold, true);
+  }
+
+  drawCenteredTime(b, t, cartX + cartW * 0.5F, cartY + cartH * 0.5F - 14.0F, FONT, 66, 600, 4, true, true);
+  if (b.cfg.date != "none") {
+    const std::string dt = upper(t.weekdayShort + " · " + pad2(t.mday) + " " + t.monthShort);
+    auto dtS = b.st(FONT, 12, 600, 2.4F);
+    auto dtZ = b.size(dt, dtS);
+    b.text(dt, dtS, cartX + (cartW - dtZ.w) * 0.5F, cartY + cartH - 20.0F, softInk);
+  }
   b.sc.w = W;
   b.sc.h = H;
 }
 
-// greek: classical Parthenon temple with filled pediment, acroteria, Greek key meander,
-// fluted Doric columns & 3-step stylobate
+// greek: carved dark-Pentelic marble Parthenon portico (solid shader pediment,
+// tympanum, sculpted Gorgoneion boss, cella & 3-step stylobate) with fluted Doric columns
 static void faceGreek(FaceBuilder& b, const Parts& t) {
   const int lvl = ornamentDetailLvl(b.cfg.ornamentDetail);
-  const float W = 432, H = 278, cx = W * 0.5F;
-  const float x0 = 24, x1 = W - 24, entY = 68, botY = H - 24;
+  const float W = 436, H = 286, cx = W * 0.5F;
+  const float x0 = 24.0F, x1 = W - 24.0F, entY = 74.0F, botY = H - 28.0F;
+  const Color softInk{0.784F, 0.769F, 0.863F, 1.0F};
+  const Color marble{0.18F, 0.19F, 0.24F, 0.98F};
+  const Color marbleRim{0.58F, 0.60F, 0.70F, 0.85F};
+  const Color gold = b.accent.mix(Color{0.86F, 0.78F, 0.58F, 1.0F}, 0.44F);
+  const Color shC{0, 0, 0, 0.45F};
 
-  // Marble-dark portico cella backing
-  b.rect(x0 + 8, entY, (x1 - x0) - 16, botY - entY, 2, Color{0.055F, 0.058F, 0.072F, 0.76F});
+  // Sculpted acroteria palmette finials at apex & both eaves
+  for (auto [ax, ay, ar] : {std::tuple{cx, 13.0F, 5.2F}, std::tuple{x0 - 8.0F, entY - 4.0F, 4.0F},
+                            std::tuple{x1 + 8.0F, entY - 4.0F, 4.0F}}) {
+    b.circle(ax + 1.2F, ay + 1.6F, ar, shC);
+    b.circle(ax, ay, ar, marble, 1.4F, gold);
+    b.circle(ax - ar * 0.25F, ay - ar * 0.25F, ar * 0.35F, Color{1, 1, 1, 0.55F});
+  }
 
-  // Triangular pediment + inner tympanum + corner/apex acroteria
-  clock_art::polyline(b.sc.items, {{x0 - 8, entY}, {cx, 14}, {x1 + 8, entY}}, 3.4F, b.inkSoft, true, false);
-  clock_art::polyline(b.sc.items, {{x0 + 28, entY - 6}, {cx, 25}, {x1 - 28, entY - 6}}, 1.5F,
-                      withAlpha(b.accent, 0.65F), true, false);
-  b.circle(cx, 46, 8.0F, withAlpha(b.accent, 0.25F), 1.8F, b.accent);
-  b.circle(cx, 46, 3.2F, b.accent);
-  // Acroteria finials at apex & both eaves
-  b.circle(cx, 11, 4.0F, b.accent);
-  b.circle(x0 - 8, entY - 3, 3.2F, b.accent);
-  b.circle(x1 + 8, entY - 3, 3.2F, b.accent);
-
-  // Greek key (meander) frieze under pediment & above stylobate
+  // Carved Greek key (meander) frieze under entablature & above stylobate
   if (lvl >= 1) {
-    clock_art::greekMeander(b.sc.items, x0 + 10, x1 - 10, entY + 14, 13, 1.8F, b.accent);
-    clock_art::greekMeander(b.sc.items, x0 + 10, x1 - 10, botY - 14, 13, 1.8F, b.accent);
-  } else {
-    b.segment(x0, botY, x1, botY, 2.6F, b.inkSoft, false);
+    clock_art::greekMeander(b.sc.items, x0 + 12.0F, x1 - 12.0F, entY + 13.0F, 12.0F, 1.8F, gold);
+    clock_art::greekMeander(b.sc.items, x0 + 12.0F, x1 - 12.0F, botY - 13.0F, 12.0F, 1.8F, gold);
   }
 
-  // Fluted Doric columns with echinus & abacus capitals
-  const float cTop = entY + (lvl >= 1 ? 26.0F : 10.0F);
-  const float cBot = botY - (lvl >= 1 ? 26.0F : 4.0F);
-  for (float sx : {x0 + 22.0F, x1 - 22.0F}) {
-    b.rect(sx - 9, cTop + 5, 18, cBot - cTop - 10, 1, withAlpha(b.ink, 0.08F));
-    b.segment(sx - 7, cTop + 5, sx - 7, cBot - 5, 1.8F, b.inkSoft, false);
-    b.segment(sx, cTop + 5, sx, cBot - 5, 1.5F, withAlpha(b.ink, 0.55F), false);
-    b.segment(sx + 7, cTop + 5, sx + 7, cBot - 5, 1.8F, b.inkSoft, false);
-    // Abacus & base plinth
-    b.rect(sx - 14, cTop, 28, 5, 1, b.inkSoft);
-    b.rect(sx - 14, cBot - 5, 28, 5, 1, b.inkSoft);
+  // Sculpted fluted Doric columns with cylindrical light/shadow & echinus/abacus capitals
+  const float cTop = entY + (lvl >= 1 ? 24.0F : 10.0F);
+  const float cBot = botY - (lvl >= 1 ? 24.0F : 4.0F);
+  for (float sx : {x0 + 24.0F, x1 - 24.0F}) {
+    b.rect(sx - 9.0F + 2.0F, cTop + 7.0F, 18.0F, cBot - cTop - 14.0F, 1.0F, shC);
+    b.rect(sx - 9.0F, cTop + 7.0F, 18.0F, cBot - cTop - 14.0F, 1.0F, marble);
+    // Cylindrical fluting: sunlit left arris, mid flute, shadowed right flute
+    b.segment(sx - 7.0F, cTop + 7.0F, sx - 7.0F, cBot - 7.0F, 2.0F, marbleRim, false);
+    b.segment(sx - 2.0F, cTop + 7.0F, sx - 2.0F, cBot - 7.0F, 1.5F, withAlpha(marbleRim, 0.52F), false);
+    b.segment(sx + 3.0F, cTop + 7.0F, sx + 3.0F, cBot - 7.0F, 1.6F, Color{0, 0, 0, 0.38F}, false);
+    b.segment(sx + 7.5F, cTop + 7.0F, sx + 7.5F, cBot - 7.0F, 1.8F, Color{0, 0, 0, 0.55F}, false);
+    // Abacus slab + echinus cushion capital + base plinth
+    b.rect(sx - 14.0F, cTop, 28.0F, 5.5F, 1.0F, marble, 1.0F, marbleRim);
+    b.rect(sx - 11.5F, cTop + 5.0F, 23.0F, 3.0F, 1.0F, gold);
+    b.rect(sx - 14.0F, cBot - 6.0F, 28.0F, 6.0F, 1.0F, marble, 1.0F, withAlpha(gold, 0.72F));
   }
 
-  // Three-step classical stylobate base
-  b.segment(x0 - 6, botY, x1 + 6, botY, 3.0F, b.inkSoft, false);
-  b.segment(x0 - 12, botY + 6, x1 + 12, botY + 6, 2.8F, withAlpha(b.ink, 0.70F), false);
-  b.segment(x0 - 18, botY + 12, x1 + 18, botY + 12, 2.6F, withAlpha(b.accent, 0.72F), false);
-
-  drawCenteredTime(b, t, cx, (cTop + cBot) * 0.5F, DISPLAY, 86, 500, 2, true);
+  drawCenteredTime(b, t, cx, (cTop + cBot) * 0.5F - 12.0F, DISPLAY, 72, 600, 2, true, true);
+  if (b.cfg.date != "none") {
+    const std::string dt = upper(t.weekdayShort + " · " + pad2(t.mday) + " " + t.monthShort);
+    auto dtS = b.st(FONT, 12, 600, 2.6F);
+    auto dtZ = b.size(dt, dtS);
+    b.text(dt, dtS, cx - dtZ.w * 0.5F, cBot - 16.0F, softInk);
+  }
   b.sc.w = W;
   b.sc.h = H;
 }
 
-// roman: imperial dark-marble analog dial with sculpted laurel wreath, railroad
-// minute track, Roman numerals I..XII & classical counterweighted hands
+// roman: imperial bronze & obsidian horological analog dial (shader brushed case,
+// chamfered bronze bezel, guilloché recess & sapphire crystal sheen) + sculpted laurel wreath
 static void faceRoman(FaceBuilder& b, const Parts& t) {
   const int lvl = ornamentDetailLvl(b.cfg.ornamentDetail);
   const float W = 324, H = 324, c = W * 0.5F;
-  const float dialR = 114;
+  const float dialR = 114.0F;
+  const Color ivory{0.957F, 0.945F, 0.918F, 1.0F};
+  const Color softInk{0.784F, 0.769F, 0.863F, 1.0F};
+  const Color gold = b.accent.mix(Color{0.88F, 0.78F, 0.52F, 1.0F}, 0.52F);
 
-  // Sculpted laurel wreath framing the dial
-  const int leaves = lvl == 0 ? 8 : lvl == 1 ? 11 : 14;
-  clock_art::laurelArc(b.sc.items, c, c, dialR + 28, dialR + 28, PI * 1.07F, PI * 1.93F, leaves, 2.2F, b.inkSoft,
+  // Sculpted bronze & gold laurel wreath framing the dial
+  const int leaves = lvl == 0 ? 8 : lvl == 1 ? 10 : 13;
+  clock_art::laurelArc(b.sc.items, c, c, dialR + 28.0F, dialR + 28.0F, PI * 1.08F, PI * 1.92F, leaves, 2.4F, softInk,
                        b.accent, lvl);
-  clock_art::laurelArc(b.sc.items, c, c, dialR + 28, dialR + 28, PI * 0.93F, PI * 0.07F, leaves, 2.2F, b.inkSoft,
+  clock_art::laurelArc(b.sc.items, c, c, dialR + 28.0F, dialR + 28.0F, PI * 0.92F, PI * 0.08F, leaves, 2.4F, softInk,
                        b.accent, lvl);
-  // Top imperial diamond crest & bottom ribbon tie
-  clock_art::polyline(b.sc.items, {{c, c - dialR - 38}, {c + 10, c - dialR - 28}, {c, c - dialR - 18}, {c - 10, c - dialR - 28}},
-                      2.2F, b.accent, true, false);
-  b.circle(c, c - dialR - 28, 3.0F, b.ink);
-  b.circle(c, c + dialR + 26, 6.0F, b.accent, 1.5F, b.ink);
+  // Sculpted imperial diamond crest at 12 o'clock & bronze ribbon clasp at 6 o'clock
+  clock_art::polyline(b.sc.items, {{c + 1.2F, c - dialR - 38.0F + 1.8F}, {c + 11.2F, c - dialR - 28.0F + 1.8F},
+                                   {c + 1.2F, c - dialR - 18.0F + 1.8F}, {c - 8.8F, c - dialR - 28.0F + 1.8F}},
+                      2.8F, Color{0, 0, 0, 0.42F}, true, false);
+  clock_art::polyline(b.sc.items, {{c, c - dialR - 38.0F}, {c + 10.0F, c - dialR - 28.0F},
+                                   {c, c - dialR - 18.0F}, {c - 10.0F, c - dialR - 28.0F}},
+                      2.4F, gold, true, false);
+  b.circle(c, c - dialR - 28.0F, 3.2F, ivory);
+  b.circle(c + 1.2F, c + dialR + 26.0F + 1.6F, 6.4F, Color{0, 0, 0, 0.42F});
+  b.circle(c, c + dialR + 26.0F, 6.2F, Color{0.18F, 0.14F, 0.10F, 0.96F}, 1.8F, gold);
+  b.circle(c - 1.2F, c + dialR + 24.8F, 2.0F, ivory);
 
-  // Dark imperial dial plate + double railroad chapter ring
-  b.circle(c, c, dialR, Color{0.05F, 0.048F, 0.068F, 0.80F}, 2.6F, withAlpha(b.ink, 0.78F));
-  b.circle(c, c, dialR - 5, Color{0, 0, 0, 0}, 1.0F, withAlpha(b.accent, 0.45F));
-  b.circle(c, c, dialR - 32, Color{0, 0, 0, 0}, 1.3F, withAlpha(b.ink, 0.34F));
-
-  // Roman numerals I..XII
+  // Roman numerals I..XII with watchmaking hierarchy & tight contact shadow
   static const char* kRoman[12] = {"XII", "I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X", "XI"};
-  auto numS = b.st(DISPLAY, 17, 700, 0);
-  auto majorS = b.st(DISPLAY, 20, 700, 0);
+  auto numS = b.st(DISPLAY, 16, 700, 0);
+  auto majorS = b.st(DISPLAY, 19, 700, 0);
   for (int i = 0; i < 12; ++i) {
     const bool major = (i % 3 == 0);
     const float a = static_cast<float>(i) * 30.0F * PI / 180.0F;
-    const float r = dialR - 18.0F;
+    const float r = dialR - 20.0F;
     const auto& st = major ? majorS : numS;
     auto z = b.size(kRoman[i], st);
-    b.text(kRoman[i], st, c + std::sin(a) * r - z.w * 0.5F, c - std::cos(a) * r - z.h * 0.5F,
-           major ? b.ink : b.inkSoft);
+    b.shadowText(kRoman[i], st, c + std::sin(a) * r - z.w * 0.5F, c - std::cos(a) * r - z.h * 0.5F,
+                 major ? ivory : gold);
   }
   if (lvl >= 1) {
-    // 60 fine minute ticks on inner chapter ring
+    // 60 fine minute railroad chapter ticks inside the recessed inner ring
     for (int i = 0; i < 60; ++i) {
       const float a = static_cast<float>(i) * 6.0F * PI / 180.0F;
       const float dx = std::sin(a), dy = -std::cos(a);
       const bool maj = (i % 5 == 0);
-      b.segment(c + dx * (dialR - 32), c + dy * (dialR - 32), c + dx * (dialR - (maj ? 39 : 36)),
-                c + dy * (dialR - (maj ? 39 : 36)), maj ? 1.8F : 1.0F,
-                maj ? b.accent : withAlpha(b.ink, 0.36F), false);
+      b.segment(c + dx * (dialR - 35.0F), c + dy * (dialR - 35.0F), c + dx * (dialR - (maj ? 42.0F : 39.0F)),
+                c + dy * (dialR - (maj ? 42.0F : 39.0F)), maj ? 1.8F : 1.0F,
+                maj ? gold : withAlpha(ivory, 0.36F), false);
     }
   }
 
-  // Classical hands with counterweights
-  b.hand(c, c, t.hourAngle, 7.2F, dialR * 0.48F, b.ink);
-  b.hand(c, c, t.hourAngle + PI, 5.0F, dialR * 0.12F, withAlpha(b.ink, 0.7F));
-  b.hand(c, c, t.minuteAngle, 4.8F, dialR * 0.70F, b.ink);
-  b.hand(c, c, t.minuteAngle + PI, 3.4F, dialR * 0.15F, withAlpha(b.ink, 0.7F));
-  b.hand(c, c, t.secondAngle, 2.0F, dialR * 0.76F, b.accent);
-  b.hand(c, c, t.secondAngle + PI, 2.0F, dialR * 0.20F, b.accent);
-  b.circle(c, c, 7.5F, b.accent, 2.0F, b.ink);
-  b.circle(c, c, 2.5F, Color{0.05F, 0.05F, 0.07F, 1});
+  // Classical horological hands with cast drop shadows & counterweights
+  b.craftHand(c, c, t.hourAngle, 6.8F, dialR * 0.46F, ivory, dialR * 0.11F);
+  b.craftHand(c, c, t.minuteAngle, 4.4F, dialR * 0.68F, ivory, dialR * 0.14F);
+  b.craftHand(c, c, t.secondAngle, 1.9F, dialR * 0.74F, gold, dialR * 0.18F);
+  // Jeweled central pinion boss
+  b.circle(c + 1.2F, c + 1.8F, 7.6F, Color{0, 0, 0, 0.48F});
+  b.circle(c, c, 7.2F, gold, 1.8F, ivory);
+  b.circle(c, c, 2.4F, Color{0.08F, 0.07F, 0.10F, 1.0F});
 
   b.sc.w = W;
   b.sc.h = H;
 }
 
-// orbit: planetary dial with three orbital tracks, glowing trailing arcs and
-// satellites marking hours (inner), minutes (middle) and seconds (outer).
+// orbit: astronomical orrery dial (shader obsidian case, precision bezel, etched
+// orbital grooves & domed central core) with 3D-shaded planetary satellites
 static void faceOrbit(FaceBuilder& b, const Parts& t, const NoctaliaState& noct) {
   const float W = 280, c = W * 0.5F;
-  const float radii[3] = {74.0F, 100.0F, 126.0F};
-  const float angles[3] = {t.hourAngle, t.minuteAngle, t.secondAngle};
+  const float radii[3] = {74.0F, 100.0F, 124.0F};
+  const float angles[3] = {t.hourAngle * PI / 180.0F, t.minuteAngle * PI / 180.0F, t.secondAngle * PI / 180.0F};
   const Color sec = noct.color("secondary", b.accent);
   const Color ter = noct.color("tertiary", b.inkSoft);
   const Color cols[3] = {ter, sec.mix(b.accent, 0.45F), b.accent};
-  const float planetR[3] = {6.5F, 5.5F, 4.4F};
+  const float planetR[3] = {6.8F, 5.6F, 4.6F};
+  const Color ivory{0.957F, 0.945F, 0.918F, 1.0F};
+  const Color gold = b.accent.mix(Color{0.86F, 0.78F, 0.60F, 1.0F}, 0.35F);
 
-  // Subtle 12 cardinal ticks outside the outermost orbit
+  // 12 precision astronomical bezel ticks
   for (int i = 0; i < 12; ++i) {
     const float a = static_cast<float>(i) * (2.0F * PI / 12.0F);
     const float dx = std::sin(a), dy = -std::cos(a);
     const bool major = (i % 3) == 0;
-    const float r0 = major ? 132.0F : 133.5F, r1 = 137.0F;
+    const float r0 = major ? 129.0F : 131.0F, r1 = 135.0F;
     b.segment(c + dx * r0, c + dy * r0, c + dx * r1, c + dy * r1, major ? 2.0F : 1.1F,
-              withAlpha(major ? b.accent : b.ink, major ? 0.72F : 0.28F), true);
+              major ? gold : withAlpha(ivory, 0.38F), true);
   }
 
   for (int i = 0; i < 3; ++i) {
-    // Orbital track ring
-    b.circle(c, c, radii[i], Color{0, 0, 0, 0}, 1.3F, withAlpha(b.ink, 0.16F));
-    // Glowing comet tail trailing behind the satellite
+    // Luminous comet tail trailing behind each satellite
     const float span = i == 2 ? 1.15F : 0.75F;
     const float a1 = angles[i];
     const float a0 = a1 - span;
-    b.arc(c, c, radii[i], 2.4F, a0, a1, withAlpha(cols[i], 0.42F), true);
-    // Satellite body + ambient halo
+    b.arc(c, c, radii[i], 2.6F, a0, a1, withAlpha(cols[i], 0.58F), true);
+    // 3D-shaded planetary sphere with contact shadow & top-left specular glint
     const float px = c + std::sin(a1) * radii[i];
     const float py = c - std::cos(a1) * radii[i];
-    b.circle(px, py, planetR[i] * 2.1F, withAlpha(cols[i], 0.22F));
-    b.circle(px, py, planetR[i], cols[i]);
-    b.circle(px, py, planetR[i] * 0.48F, withAlpha(b.ink, 0.95F));
+    b.circle(px + 1.5F, py + 2.0F, planetR[i] + 0.8F, Color{0, 0, 0, 0.50F});
+    b.circle(px, py, planetR[i] * 2.0F, withAlpha(cols[i], 0.20F));
+    b.circle(px, py, planetR[i], cols[i], 1.0F, withAlpha(ivory, 0.45F));
+    b.circle(px - planetR[i] * 0.28F, py - planetR[i] * 0.28F, planetR[i] * 0.36F, Color{1, 1, 1, 0.78F});
   }
 
-  // Central dark core housing crisp digital readout
-  b.circle(c, c, 54.0F, Color{0.05F, 0.05F, 0.08F, 0.78F}, 1.4F, withAlpha(b.ink, 0.18F));
-  auto ts = b.st(MONO, 32, 700);
+  // Crisp digital readout inside the domed central orrery core
+  auto ts = b.st(MONO, 30, 700);
   const std::string time = t.hh + b.colon() + t.mm;
   auto sz = b.size(time, ts);
   float totalH = sz.h;
@@ -1650,20 +1786,18 @@ static void faceOrbit(FaceBuilder& b, const Parts& t, const NoctaliaState& noct)
     totalH += apZ.h + 2;
   }
   const float y0 = c - totalH * 0.5F;
-  b.text(time, ts, c - sz.w * 0.5F, y0, b.ink);
-  if (!b.cfg.clock24) b.text(t.ampm, apS, c - apZ.w * 0.5F, y0 + sz.h + 2, b.accent);
+  b.shadowText(time, ts, c - sz.w * 0.5F, y0, ivory);
+  if (!b.cfg.clock24) b.text(t.ampm, apS, c - apZ.w * 0.5F, y0 + sz.h + 2, gold);
 
   b.sc.w = W;
   b.sc.h = W;
 }
 
-// neon: glowing neon-tube frame with soft halo digits and crisp bright core.
+// neon: smoked-glass encased neon sign (shader brushed aluminum frame, interior wall
+// light bounce, 3D glass neon border tube & clips) with incandescent tabular numerals
 static void faceNeon(FaceBuilder& b, const Parts& t) {
   const float W = 400, H = 152;
-  // Soft outer tube bloom + crisp inner tube
-  b.rect(10, 10, W - 20, H - 20, 24, Color{0.04F, 0.04F, 0.07F, 0.72F}, 6.5F, withAlpha(b.accent, 0.24F));
-  b.rect(10, 10, W - 20, H - 20, 24, Color{0, 0, 0, 0}, 2.2F, b.accent);
-  b.rect(17, 17, W - 34, H - 34, 18, Color{0, 0, 0, 0}, 1.0F, withAlpha(b.ink, 0.18F));
+  const Color ivory{0.97F, 0.96F, 1.0F, 1.0F};
 
   auto big = b.st(MONO, 84, 700);
   const std::string sep = b.colon();
@@ -1678,27 +1812,27 @@ static void faceNeon(FaceBuilder& b, const Parts& t) {
 
   const float x0 = (W - contentW) * 0.5F;
   const float y0 = (H - s1.h) * 0.5F;
-  // Glow pass then bright incandescent core
-  b.text(t.hh, big, x0, y0, withAlpha(b.accent, 0.85F), 1, 1, 10);
-  b.text(t.hh, big, x0, y0, b.ink);
+  // Restrained neon bloom + bright incandescent tube core
+  b.text(t.hh, big, x0, y0, withAlpha(b.accent, 0.72F), 1, 1, 9);
+  b.text(t.hh, big, x0, y0, ivory);
   if (!sep.empty()) {
-    b.text(sep, big, x0 + s1.w, y0, withAlpha(b.accent, 0.9F), 1, 1, 10);
-    b.text(sep, big, x0 + s1.w, y0, b.accent);
+    b.text(sep, big, x0 + s1.w, y0, withAlpha(b.accent, 0.85F), 1, 1, 9);
+    b.text(sep, big, x0 + s1.w, y0, b.accent.mix(ivory, 0.35F));
   }
   const float mx = x0 + s1.w + s2.w;
-  b.text(t.mm, big, mx, y0, withAlpha(b.accent, 0.85F), 1, 1, 10);
-  b.text(t.mm, big, mx, y0, b.ink);
+  b.text(t.mm, big, mx, y0, withAlpha(b.accent, 0.72F), 1, 1, 9);
+  b.text(t.mm, big, mx, y0, ivory);
 
   if (sideW > 0) {
     const float sx = mx + s3.w + 14;
     const float colH = ssZ.h + apZ.h + ((b.cfg.seconds && !b.cfg.clock24) ? 4.0F : 0.0F);
     float sy = (H - colH) * 0.5F;
     if (b.cfg.seconds) {
-      b.text(t.ss, subS, sx, sy, withAlpha(b.accent, 0.8F), 1, 1, 6);
-      b.text(t.ss, subS, sx, sy, b.accent);
+      b.text(t.ss, subS, sx, sy, withAlpha(b.accent, 0.75F), 1, 1, 5);
+      b.text(t.ss, subS, sx, sy, b.accent.mix(ivory, 0.38F));
       sy += ssZ.h + 4;
     }
-    if (!b.cfg.clock24) b.text(t.ampm, apS, sx, sy, b.inkSoft);
+    if (!b.cfg.clock24) b.text(t.ampm, apS, sx, sy, Color{0.784F, 0.769F, 0.863F, 1.0F});
   }
 
   b.sc.w = W;
@@ -1709,18 +1843,23 @@ static void faceNeon(FaceBuilder& b, const Parts& t) {
 
 static void dateStrip(FaceBuilder& b, const Parts& t, ClockWidget::Scene& ds) {
   FaceBuilder d{b.w, ds, b.cfg, b.ink, b.inkDim, b.inkSoft, b.accent};
+  const Color ivory{0.957F, 0.945F, 0.918F, 1.0F};
+  const Color softInk{0.784F, 0.769F, 0.863F, 1.0F};
   if (b.cfg.date == "badge") {
-    auto domS = d.st(MONO, 40, 700), wdS = d.st(FONT, 15, 600, 2), moS = d.st(FONT, 15, 500);
+    // Smoked-obsidian beveled pill with AAA contrast on both light and dark wallpapers
+    auto domS = d.st(MONO, 38, 700), wdS = d.st(FONT, 14, 700, 2.2F), moS = d.st(FONT, 14, 500);
     const std::string dom = std::to_string(t.mday), wd = upper(t.weekdayShort);
     auto a = d.size(dom, domS), w1 = d.size(wd, wdS), w2 = d.size(t.month, moS);
     const float colW = std::max(w1.w, w2.w), colH = w1.h + 3 + w2.h;
     const float innerW = a.w + 14 + colW, innerH = std::max(a.h, colH);
-    const float W = innerW + 36, H = innerH + 22;
-    d.rect(0, 0, W, H, 16, withAlpha(b.accent, 0.16F), 1, withAlpha(b.accent, 0.42F));
-    d.text(dom, domS, 18, 11 + (innerH - a.h) / 2, b.ink);
-    const float cx = 18 + a.w + 14, cy = 11 + (innerH - colH) / 2;
-    d.text(wd, wdS, cx, cy, b.accent);
-    d.text(t.month, moS, cx, cy + w1.h + 3, b.inkSoft);
+    const float W = innerW + 38, H = innerH + 22;
+    d.rect(2.0F, 3.0F, W, H, 16, Color{0, 0, 0, 0.36F});
+    d.rect(0, 0, W, H, 16, Color{0.082F, 0.080F, 0.115F, 0.92F}, 1.3F, withAlpha(ivory, 0.24F));
+    d.rect(1.5F, 1.5F, W - 3.0F, H - 3.0F, 14.5F, Color{0, 0, 0, 0}, 0.9F, withAlpha(b.accent, 0.42F));
+    d.shadowText(dom, domS, 19, 11 + (innerH - a.h) / 2, ivory);
+    const float cx = 19 + a.w + 14, cy = 11 + (innerH - colH) / 2;
+    d.text(wd, wdS, cx, cy, b.accent.mix(ivory, 0.22F));
+    d.text(t.month, moS, cx, cy + w1.h + 3, softInk);
     ds.w = W;
     ds.h = H;
   } else if (b.cfg.date == "stacked") {
@@ -1728,19 +1867,19 @@ static void dateStrip(FaceBuilder& b, const Parts& t, ClockWidget::Scene& ds) {
     const std::string dom = std::to_string(t.mday), my = t.month + " " + std::to_string(t.year);
     auto a = d.size(dom, domS), w1 = d.size(t.weekday, wdS), w2 = d.size(my, myS);
     const float colH = w1.h + 3 + w2.h, H = std::max(a.h, colH);
-    d.text(dom, domS, 0, (H - a.h) / 2, b.ink);
+    d.shadowText(dom, domS, 0, (H - a.h) / 2, b.ink);
     const float cx = a.w + 14, cy = (H - colH) / 2;
-    d.text(t.weekday, wdS, cx, cy, b.accent);
-    d.text(my, myS, cx, cy + w1.h + 3, b.inkDim);
+    d.shadowText(t.weekday, wdS, cx, cy, b.accent);
+    d.shadowText(my, myS, cx, cy + w1.h + 3, b.inkSoft);
     ds.w = cx + std::max(w1.w, w2.w);
     ds.h = H;
   } else {  // inline
     auto wdS = d.st(FONT, 22, 600), dotS = d.st(FONT, 22, 700), mdS = d.st(FONT, 22, 500);
     const std::string md = t.month + " " + std::to_string(t.mday);
     auto a = d.size(t.weekday, wdS), dot = d.size("·", dotS), m = d.size(md, mdS);
-    d.text(t.weekday, wdS, 0, 0, b.accent);
-    d.text("·", dotS, a.w + 8, 0, b.inkDim);
-    d.text(md, mdS, a.w + 8 + dot.w + 8, 0, b.inkSoft);
+    d.shadowText(t.weekday, wdS, 0, 0, b.accent);
+    d.shadowText("·", dotS, a.w + 8, 0, b.inkSoft);
+    d.shadowText(md, mdS, a.w + 8 + dot.w + 8, 0, b.ink);
     ds.w = a.w + 8 + dot.w + 8 + m.w;
     ds.h = std::max({a.h, dot.h, m.h});
   }
@@ -1829,6 +1968,12 @@ ClockWidget::Scene ClockWidget::build(std::time_t now) {
         it.y += padY;
         it.y2 += padY;
       }
+      sc.faceX += padX;
+      sc.faceY += padY;
+      for (auto& fc : sc.flipCards) {
+        fc.x += padX;
+        fc.y += padY;
+      }
       sc.w += 2 * padX;
       sc.h += 2 * padY;
       const Color pc = m_noct.color(m_cfg.plateColor, Color::fromHex("#16161c"));
@@ -1858,9 +2003,15 @@ ClockWidget::Scene ClockWidget::build(std::time_t now) {
     }
     return sc;
   };
+  face.faceX = 0.0F;
+  face.faceY = 0.0F;
+  face.faceW = face.w;
+  face.faceH = face.h;
   // Faces that already include a date inside their own composition skip the
   // redundant bottom date strip unless the user explicitly chooses another date style.
-  const bool carriesDate = f == "stacked" || f == "medieval" || f == "japanese" || f == "banner" || f == "bighour" || f == "goodnight" || f == "metal";
+  const bool carriesDate = f == "stacked" || f == "medieval" || f == "japanese" || f == "chinese" || f == "korean" ||
+                           f == "islamic" || f == "egyptian" || f == "greek" || f == "banner" || f == "bighour" ||
+                           f == "goodnight" || f == "metal";
   if (m_cfg.date == "none" || carriesDate) return finish(std::move(face));
   Scene date;
   dateStrip(b, t, date);
@@ -1873,6 +2024,16 @@ ClockWidget::Scene ClockWidget::build(std::time_t now) {
   const bool dateTop = m_cfg.datePosition == "top";
   const float faceY = dateTop ? date.h + gap : 0.0F;
   const float dateY = dateTop ? 0.0F : face.h + gap;
+  all.faceX = fx;
+  all.faceY = faceY;
+  all.faceW = face.w;
+  all.faceH = face.h;
+  all.flipColor = face.flipColor;
+  all.flipCards = face.flipCards;
+  for (auto& fc : all.flipCards) {
+    fc.x += fx;
+    fc.y += faceY;
+  }
   for (auto& it : face.items) {
     it.x += fx;
     it.x2 += fx;
@@ -2097,6 +2258,727 @@ void main() {
   fragColor = outCol;
 }
 )";
+
+// Single-pass analytic GLES 3.00 shader for the 7 cultural artisan timepieces:
+// 1=chinese (cinnabar-ebony lacquer), 2=korean (Joseon lacquer + 3D Taegeuk),
+// 3=medieval (Gothic limestone lancet + stained-glass rose window),
+// 4=islamic (Andalusian brass & lapis astrolabe + Rub el Hizb + 3D crescent),
+// 5=egyptian (battered Nubian basalt pylon + recessed royal cartouche),
+// 6=greek (solid Pentelic marble Parthenon pediment + Gorgoneion + stylobate),
+// 7=roman (brushed-bronze & obsidian watch case + guilloche + sapphire sheen).
+constexpr const char* kCulturalCraftFrag = R"(#version 300 es
+precision highp float;
+in vec2 v_uv;
+out vec4 fragColor;
+uniform vec2 u_surface;
+uniform vec2 u_offset;
+uniform float u_scale;
+uniform vec4 u_faceRect;
+uniform vec3 u_accent;
+uniform vec3 u_ink;
+uniform float u_opacity;
+uniform int u_detail;
+uniform int u_faceId;
+
+float sdRoundBox(vec2 p, vec2 b, float r) {
+  vec2 q = abs(p) - b + r;
+  return min(max(q.x, q.y), 0.0) + length(max(q, 0.0)) - r;
+}
+
+vec2 sdRoundBoxGrad(vec2 p, vec2 b, float r) {
+  const float e = 0.75;
+  return normalize(vec2(
+    sdRoundBox(p + vec2(e, 0.0), b, r) - sdRoundBox(p - vec2(e, 0.0), b, r),
+    sdRoundBox(p + vec2(0.0, e), b, r) - sdRoundBox(p - vec2(0.0, e), b, r)
+  ) + 1e-5);
+}
+
+float sdTriangle(vec2 p, vec2 p0, vec2 p1, vec2 p2) {
+  vec2 e0 = p1 - p0, e1 = p2 - p1, e2 = p0 - p2;
+  vec2 v0 = p - p0, v1 = p - p1, v2 = p - p2;
+  vec2 pq0 = v0 - e0 * clamp(dot(v0, e0) / dot(e0, e0), 0.0, 1.0);
+  vec2 pq1 = v1 - e1 * clamp(dot(v1, e1) / dot(e1, e1), 0.0, 1.0);
+  vec2 pq2 = v2 - e2 * clamp(dot(v2, e2) / dot(e2, e2), 0.0, 1.0);
+  float s = sign(e0.x * e2.y - e0.y * e2.x);
+  vec2 d = min(min(vec2(dot(pq0, pq0), s * (v0.x * e0.y - v0.y * e0.x)),
+                   vec2(dot(pq1, pq1), s * (v1.x * e1.y - v1.y * e1.x))),
+               vec2(dot(pq2, pq2), s * (v2.x * e2.y - v2.y * e2.x)));
+  return -sqrt(d.x) * sign(d.y);
+}
+
+float sdTrapezoid(vec2 p, float r1, float r2, float he) {
+  vec2 k1 = vec2(r2, he);
+  vec2 k2 = vec2(r2 - r1, 2.0 * he);
+  p.x = abs(p.x);
+  vec2 ca = vec2(p.x - min(p.x, (p.y < 0.0) ? r1 : r2), abs(p.y) - he);
+  vec2 cb = p - k1 + k2 * clamp(dot(k1 - p, k2) / dot(k2, k2), 0.0, 1.0);
+  float s = (cb.x < 0.0 && ca.y < 0.0) ? -1.0 : 1.0;
+  return s * sqrt(min(dot(ca, ca), dot(cb, cb)));
+}
+
+float hash21(vec2 p) {
+  p = fract(p * vec2(123.34, 456.21));
+  p += dot(p, p + 45.32);
+  return fract(p.x * p.y);
+}
+
+// Gothic pointed lancet arch: seamless union of pointed ogive (y <= 162) & nave rect (y >= 162)
+float sdGothicLancet(vec2 d, float cx, float inset) {
+  float halfW = 137.0 - inset;
+  float botY = 422.0 - inset;
+  float k = 44.0;
+  float yC = 207.325;
+  float R = 186.587 - inset;
+  float dArch = max(length(d - vec2(cx + k, yC)) - R, length(d - vec2(cx - k, yC)) - R);
+  float dNave = sdRoundBox(d - vec2(cx, (162.0 + botY) * 0.5), vec2(halfW, (botY - 162.0) * 0.5), 2.0);
+  // Clip ogive below y=162 so it joins the nave cleanly with zero bulge
+  float dArchClip = max(dArch, d.y - 164.0);
+  return min(dArchClip, dNave);
+}
+
+vec4 over(vec4 top, vec4 bot) {
+  return vec4(top.rgb + bot.rgb * (1.0 - top.a), top.a + bot.a * (1.0 - top.a));
+}
+
+void main() {
+  vec2 px = v_uv * u_surface;
+  vec2 d = (px - u_offset) / max(0.001, u_scale) - u_faceRect.xy;
+  float aa = max(0.65, 1.0 / max(0.25, u_scale));
+  float W = u_faceRect.z, H = u_faceRect.w;
+  float cx = W * 0.5, cy = H * 0.5;
+  vec2 lightDir = normalize(vec2(-0.58, -0.81));  // coherent top-left key light
+  vec3 goldCol = mix(u_accent, vec3(0.88, 0.78, 0.54), 0.48);
+  vec4 outCol = vec4(0.0);
+
+  // ── 1. CHINESE: Cinnabar-ebony imperial lacquer plaque ──
+  if (u_faceId == 1) {
+    vec2 bC = vec2(cx, cy), bH = vec2(cx - 14.0, cy - 14.0);
+    float sd = sdRoundBox(d - bC, bH, 5.0);
+    float sdSh = sdRoundBox(d - (bC + vec2(3.5, 5.0)), bH + vec2(1.0), 6.0);
+    outCol = vec4(0.0, 0.0, 0.0, (1.0 - smoothstep(-2.0, 11.0, sdSh)) * 0.40 * u_opacity);
+    float mask = 1.0 - smoothstep(-aa, aa, sd);
+    if (mask > 0.001) {
+      vec2 uv = clamp((d - (bC - bH)) / (bH * 2.0), 0.0, 1.0);
+      vec3 topC = mix(vec3(0.155, 0.088, 0.092), u_accent * 0.24, 0.20);
+      vec3 botC = mix(vec3(0.056, 0.032, 0.038), u_accent * 0.08, 0.14);
+      vec3 col = mix(topC, botC, clamp(uv.x * 0.42 + uv.y * 0.70, 0.0, 1.0));
+      float spec = exp(-dot(uv - vec2(0.18, 0.16), uv - vec2(0.18, 0.16)) * 5.0);
+      col += mix(vec3(1.0), goldCol, 0.45) * (spec * 0.09);
+      col += (hash21(floor(d * 1.5)) - 0.5) * 0.012;
+      // Outer carved lacquer bevel
+      float bev = smoothstep(-3.4, -0.4, sd) * (1.0 - smoothstep(-0.2, aa, sd));
+      float ndl = dot(sdRoundBoxGrad(d - bC, bH, 5.0), lightDir);
+      col += vec3(1.0, 0.96, 0.90) * max(0.0, ndl) * bev * 0.28;
+      col *= 1.0 - max(0.0, -ndl) * bev * 0.44;
+      // Recessed inner tablet
+      vec2 inH = bH - vec2(12.0, 12.0);
+      float sdIn = sdRoundBox(d - bC, inH, 3.0);
+      float rim = smoothstep(-2.4, 0.0, sdIn) * (1.0 - smoothstep(0.0, 1.8, sdIn));
+      float ndlIn = dot(sdRoundBoxGrad(d - bC, inH, 3.0), lightDir);
+      col *= 1.0 - max(0.0, ndlIn) * rim * 0.50;
+      col += goldCol * max(0.0, -ndlIn) * rim * 0.18;
+      float inlay = 1.0 - smoothstep(0.55, 0.55 + aa, abs(sdIn + 0.5));
+      col = mix(col, goldCol, inlay * 0.48);
+      float a = mask * 0.96 * u_opacity;
+      outCol = over(vec4(clamp(col, 0.0, 1.0) * a, a), outCol);
+    }
+  }
+  // ── 2. KOREAN: Joseon ink-lacquer & mother-of-pearl plaque + 3D Taegeuk ──
+  else if (u_faceId == 2) {
+    vec2 bC = vec2(cx, cy), bH = vec2(cx - 22.0, cy - 22.0);
+    float sd = sdRoundBox(d - bC, bH, 4.0);
+    float sdSh = sdRoundBox(d - (bC + vec2(3.5, 5.0)), bH + vec2(1.0), 5.0);
+    outCol = vec4(0.0, 0.0, 0.0, (1.0 - smoothstep(-2.0, 11.0, sdSh)) * 0.40 * u_opacity);
+    float mask = 1.0 - smoothstep(-aa, aa, sd);
+    if (mask > 0.001) {
+      vec2 uv = clamp((d - (bC - bH)) / (bH * 2.0), 0.0, 1.0);
+      vec3 topC = mix(vec3(0.115, 0.122, 0.168), u_accent * 0.22, 0.22);
+      vec3 botC = mix(vec3(0.044, 0.048, 0.072), u_accent * 0.08, 0.15);
+      vec3 col = mix(topC, botC, clamp(uv.x * 0.40 + uv.y * 0.72, 0.0, 1.0));
+      // Subtle mother-of-pearl iridescent sheen top-left
+      float spec = exp(-dot(uv - vec2(0.20, 0.15), uv - vec2(0.20, 0.15)) * 5.2);
+      col += mix(vec3(0.86, 0.92, 1.0), u_accent, 0.40) * (spec * 0.095);
+      col += (hash21(floor(d * 1.5)) - 0.5) * 0.011;
+      float bev = smoothstep(-3.2, -0.4, sd) * (1.0 - smoothstep(-0.2, aa, sd));
+      float ndl = dot(sdRoundBoxGrad(d - bC, bH, 4.0), lightDir);
+      col += vec3(0.95, 0.97, 1.0) * max(0.0, ndl) * bev * 0.28;
+      col *= 1.0 - max(0.0, -ndl) * bev * 0.44;
+      vec2 inH = bH - vec2(10.0, 10.0);
+      float sdIn = sdRoundBox(d - bC, inH, 2.0);
+      float rim = smoothstep(-2.4, 0.0, sdIn) * (1.0 - smoothstep(0.0, 1.8, sdIn));
+      float ndlIn = dot(sdRoundBoxGrad(d - bC, inH, 2.0), lightDir);
+      col *= 1.0 - max(0.0, ndlIn) * rim * 0.48;
+      col += mix(vec3(0.90, 0.94, 1.0), u_accent, 0.50) * max(0.0, -ndlIn) * rim * 0.18;
+      float inlay = 1.0 - smoothstep(0.55, 0.55 + aa, abs(sdIn + 0.5));
+      col = mix(col, mix(u_accent, vec3(0.86, 0.88, 0.96), 0.45), inlay * 0.45);
+      float a = mask * 0.96 * u_opacity;
+      outCol = over(vec4(clamp(col, 0.0, 1.0) * a, a), outCol);
+    }
+    // 3D sunlit Taegeuk medallion crowning top-center (cx, 22), r = 19
+    vec2 tC = vec2(cx, 22.0);
+    float tR = (u_detail == 0) ? 15.5 : 19.0;
+    float dTSh = length(d - (tC + vec2(2.0, 3.0))) - (tR + 1.5);
+    float shA = (1.0 - smoothstep(-1.0, 5.0, dTSh)) * 0.45 * u_opacity;
+    outCol = over(vec4(0.0, 0.0, 0.0, shA), outCol);
+    float dT = length(d - tC);
+    if (dT < tR + 2.6 + aa) {
+      float mOut = 1.0 - smoothstep(tR + 2.0 - aa, tR + 2.0 + aa, dT);
+      float mIn = 1.0 - smoothstep(tR - aa, tR + aa, dT);
+      vec2 sp = (d - tC) / tR;
+      float z = sqrt(max(0.0, 1.0 - dot(sp, sp)));
+      vec3 N = normalize(vec3(sp.x, sp.y, z));
+      vec3 L = normalize(vec3(-0.48, -0.58, 0.66));
+      vec3 Hv = normalize(L + vec3(0.0, 0.0, 1.0));
+      float diff = clamp(dot(N, L), 0.0, 1.0);
+      float spec = pow(clamp(dot(N, Hv), 0.0, 1.0), 26.0);
+      // Exact Taegeuk S-curve: upper half Yang (crimson-accent), lower half Yin (deep cobalt-slate)
+      float dLeft = length(sp - vec2(-0.5, 0.0)) - 0.5;
+      float dRight = length(sp - vec2(0.5, 0.0)) - 0.5;
+      float yang = smoothstep(0.04, -0.04, sp.y);
+      yang = max(yang, 1.0 - smoothstep(-0.04, 0.04, dLeft));
+      yang = min(yang, smoothstep(-0.04, 0.04, dRight));
+      vec3 cYang = mix(vec3(0.78, 0.22, 0.24), u_accent, 0.42);
+      vec3 cYin = mix(vec3(0.18, 0.30, 0.58), u_ink * 0.68, 0.28);
+      vec3 tCol = mix(cYin, cYang, yang) * (0.42 + 0.65 * diff) + vec3(1.0, 0.98, 0.94) * (spec * 0.45);
+      // Outer metallic bezel
+      vec2 nb = normalize(d - tC + 1e-5);
+      vec3 bezC = goldCol * (0.62 + 0.38 * clamp(dot(nb, lightDir), -0.4, 1.0));
+      vec3 finalT = mix(bezC, clamp(tCol, 0.0, 1.0), mIn);
+      float a = mOut * 0.98 * u_opacity;
+      outCol = over(vec4(finalT * a, a), outCol);
+    }
+  }
+  // ── 3. MEDIEVAL: Gothic carved limestone lancet + illuminated stained-glass Rose Window ──
+  else if (u_faceId == 3) {
+    float sd = sdGothicLancet(d, cx, 0.0);
+    float sdSh = sdGothicLancet(d - vec2(3.5, 5.0), cx, -1.0);
+    outCol = vec4(0.0, 0.0, 0.0, (1.0 - smoothstep(-2.0, 12.0, sdSh)) * 0.42 * u_opacity);
+    float mask = 1.0 - smoothstep(-aa, aa, sd);
+    if (mask > 0.001) {
+      vec2 uv = clamp(vec2((d.x - 26.0) / 274.0, (d.y - 26.0) / 396.0), 0.0, 1.0);
+      vec3 topC = mix(vec3(0.125, 0.122, 0.165), u_accent * 0.20, 0.20);
+      vec3 botC = mix(vec3(0.048, 0.046, 0.068), u_accent * 0.08, 0.14);
+      vec3 col = mix(topC, botC, clamp(uv.x * 0.38 + uv.y * 0.72, 0.0, 1.0));
+      col += (hash21(floor(d * 1.2)) - 0.5) * 0.018;  // carved limestone micro-grain
+      // Analytic outer carved Gothic molding
+      const float e = 0.85;
+      vec2 nOut = normalize(vec2(
+        sdGothicLancet(d + vec2(e, 0.0), cx, 0.0) - sdGothicLancet(d - vec2(e, 0.0), cx, 0.0),
+        sdGothicLancet(d + vec2(0.0, e), cx, 0.0) - sdGothicLancet(d - vec2(0.0, e), cx, 0.0)
+      ) + 1e-5);
+      float bev = smoothstep(-5.0, -0.5, sd) * (1.0 - smoothstep(-0.3, aa, sd));
+      float ndl = dot(nOut, lightDir);
+      col += vec3(0.92, 0.90, 0.98) * max(0.0, ndl) * bev * 0.30;
+      col *= 1.0 - max(0.0, -ndl) * bev * 0.46;
+      // Recessed inner cathedral lancet panel
+      float sdIn = sdGothicLancet(d, cx, 11.0);
+      float rim = smoothstep(-2.6, 0.0, sdIn) * (1.0 - smoothstep(0.0, 2.0, sdIn));
+      vec2 nIn = normalize(vec2(
+        sdGothicLancet(d + vec2(e, 0.0), cx, 11.0) - sdGothicLancet(d - vec2(e, 0.0), cx, 11.0),
+        sdGothicLancet(d + vec2(0.0, e), cx, 11.0) - sdGothicLancet(d - vec2(0.0, e), cx, 11.0)
+      ) + 1e-5);
+      float ndlIn = dot(nIn, lightDir);
+      col *= 1.0 - max(0.0, ndlIn) * rim * 0.52;
+      col += goldCol * max(0.0, -ndlIn) * rim * 0.18;
+      float inlay = 1.0 - smoothstep(0.65, 0.65 + aa, abs(sdIn + 0.5));
+      col = mix(col, goldCol, inlay * 0.42);
+      // Illuminated Gothic Stained-Glass Rose Window at (cx, 114), r = 38
+      vec2 rC = vec2(cx, 114.0);
+      float rR = (u_detail == 0) ? 31.0 : 38.0;
+      float dr = length(d - rC);
+      // Soft stained-glass aura inside the upper arch
+      col += u_accent * exp(-max(0.0, dr - rR) * 0.09) * 0.14;
+      if (dr < rR + 3.0 + aa) {
+        float ang = atan(d.y - rC.y, d.x - rC.x);
+        float rn = dr / rR;
+        float petals = (u_detail == 0) ? 8.0 : 12.0;
+        float sector = abs(fract((ang / 6.2831853) * petals + 0.5) - 0.5) * 2.0;
+        // Jewel-toned stained glass gradient (deep sapphire/amethyst/accent)
+        vec3 glass = mix(u_accent * 0.95, vec3(0.32, 0.42, 0.85), 0.35 + 0.35 * sin(ang * petals * 0.5));
+        glass *= 0.65 + 0.55 * (1.0 - rn * 0.65) + 0.25 * smoothstep(0.35, 0.0, sector);
+        // Specular light hitting upper-left of stained glass
+        vec2 rp = (d - rC) / rR;
+        glass += vec3(1.0, 0.96, 0.92) * exp(-dot(rp - vec2(-0.32, -0.35), rp - vec2(-0.32, -0.35)) * 4.5) * 0.24;
+        // Dark lead tracery mullions (radial spokes + concentric trefoil rings)
+        float spoke = 1.0 - smoothstep(0.04, 0.11, sector * rn);
+        float ringMid = 1.0 - smoothstep(0.028, 0.055, abs(rn - 0.54));
+        float ringIn = 1.0 - smoothstep(0.032, 0.062, abs(rn - 0.24));
+        float lead = max(max(spoke, ringMid), ringIn);
+        vec3 roseCol = mix(glass, vec3(0.08, 0.08, 0.11), lead * 0.88);
+        // Central gold boss cabochon
+        if (rn < 0.22) {
+          float bossM = 1.0 - smoothstep(0.16, 0.22, rn);
+          roseCol = mix(roseCol, goldCol * (0.75 + 0.35 * (1.0 - rn * 3.0)), bossM);
+        }
+        // Carved stone outer bezel around rose window
+        float rBezel = 1.0 - smoothstep(1.8, 1.8 + aa, abs(dr - (rR + 1.0)));
+        vec2 nr = normalize(d - rC + 1e-5);
+        vec3 bezCol = mix(vec3(0.28, 0.27, 0.34), goldCol, 0.45) * (0.70 + 0.38 * dot(nr, lightDir));
+        float mGlass = 1.0 - smoothstep(rR - aa, rR + aa, dr);
+        col = mix(col, clamp(roseCol, 0.0, 1.0), mGlass);
+        col = mix(col, clamp(bezCol, 0.0, 1.0), rBezel);
+      }
+      float a = mask * 0.96 * u_opacity;
+      outCol = over(vec4(clamp(col, 0.0, 1.0) * a, a), outCol);
+    }
+  }
+  // ── 4. ISLAMIC: Andalusian carved brass & lapis lazuli Shamsa astrolabe ──
+  else if (u_faceId == 4) {
+    float R = 142.0;
+    float dSh = length(d - (vec2(cx, cy) + vec2(3.5, 5.0))) - (R + 1.0);
+    outCol = vec4(0.0, 0.0, 0.0, (1.0 - smoothstep(-2.0, 12.0, dSh)) * 0.42 * u_opacity);
+    vec2 p = d - vec2(cx, cy);
+    float r = length(p);
+    float mask = 1.0 - smoothstep(R - aa, R + aa, r);
+    if (mask > 0.001) {
+      vec2 nrm = p / max(r, 1e-4);
+      float ndl = dot(nrm, lightDir);
+      // Deep lapis lazuli radial dial
+      vec3 lapisTop = mix(vec3(0.095, 0.125, 0.225), u_accent * 0.24, 0.22);
+      vec3 lapisBot = mix(vec3(0.036, 0.048, 0.098), u_accent * 0.08, 0.14);
+      vec3 col = mix(lapisTop, lapisBot, clamp(0.45 - ndl * 0.55, 0.0, 1.0));
+      col += (hash21(floor(d * 1.4)) - 0.5) * 0.012;
+      // Carved recessed Rub el Hizb (two concentric rotated squares)
+      float s0 = sdRoundBox(p, vec2(85.0), 1.5);
+      vec2 pr = vec2(p.x * 0.70710678 - p.y * 0.70710678, p.x * 0.70710678 + p.y * 0.70710678);
+      float s45 = sdRoundBox(pr, vec2(85.0), 1.5);
+      float starOuter = min(s0, s45);
+      float starLine = 1.0 - smoothstep(1.3, 1.3 + aa, min(abs(s0), abs(s45)));
+      float starIn = 1.0 - smoothstep(0.8, 0.8 + aa, min(abs(s0 + 9.0), abs(s45 + 9.0)));
+      // Subtle recessed dark medallion behind the star
+      float mStar = 1.0 - smoothstep(-aa, aa, starOuter);
+      col = mix(col, col * 0.72, mStar * 0.45);
+      col = mix(col, goldCol * (0.78 + 0.25 * ndl), starLine * 0.85);
+      col = mix(col, goldCol, starIn * 0.38);
+      // Inner recessed circular dial (r = 84) with inverted recess lighting
+      float inR = 84.0;
+      float inRim = smoothstep(-2.4, 0.0, r - inR) * (1.0 - smoothstep(0.0, 2.0, r - inR));
+      if (r < inR) col *= 0.84;
+      col *= 1.0 - max(0.0, ndl) * inRim * 0.48;
+      col += goldCol * max(0.0, -ndl) * inRim * 0.22;
+      float inGold = 1.0 - smoothstep(0.7, 0.7 + aa, abs(r - inR));
+      col = mix(col, goldCol, inGold * 0.65);
+      // 3D sculpted gold crescent moon at 12 o'clock (cx, cy - 102)
+      vec2 cP = p - vec2(0.0, -101.0);
+      float dMoon = max(length(cP) - 9.0, -(length(cP - vec2(3.6, -2.6)) - 7.8));
+      float mMoon = 1.0 - smoothstep(-aa, aa, dMoon);
+      if (mMoon > 0.01) {
+        vec3 mCol = goldCol * (0.85 + 0.32 * clamp(-cP.x * 0.08 - cP.y * 0.08, -0.3, 1.0));
+        col = mix(col, clamp(mCol + vec3(0.18), 0.0, 1.0), mMoon);
+      }
+      // Thick chamfered outer brass bezel (130..142)
+      float bezMask = smoothstep(R - 11.5 - aa, R - 11.5 + aa, r);
+      float bezProf = sin(clamp((r - (R - 11.5)) / 11.5, 0.0, 1.0) * 3.14159265);
+      vec3 brassBase = mix(vec3(0.24, 0.20, 0.14), goldCol, 0.58);
+      vec3 brassCol = brassBase * (0.48 + 0.58 * bezProf) * (0.72 + 0.42 * ndl);
+      brassCol += vec3(1.0, 0.96, 0.86) * pow(max(0.0, ndl), 5.0) * bezProf * 0.36;
+      col = mix(col, clamp(brassCol, 0.0, 1.0), bezMask);
+      float a = mask * 0.97 * u_opacity;
+      outCol = over(vec4(clamp(col, 0.0, 1.0) * a, a), outCol);
+    }
+  }
+  // ── 5. EGYPTIAN: Battered Nubian basalt temple pylon + recessed royal shenu cartouche ──
+  else if (u_faceId == 5) {
+    vec2 pC = vec2(cx, (74.0 + 260.0) * 0.5);
+    float sd = sdTrapezoid(d - pC, 192.0, 206.0, 93.0);
+    float sdSh = sdTrapezoid(d - (pC + vec2(3.5, 5.0)), 193.0, 207.0, 94.0);
+    outCol = vec4(0.0, 0.0, 0.0, (1.0 - smoothstep(-2.0, 11.0, sdSh)) * 0.42 * u_opacity);
+    float mask = 1.0 - smoothstep(-aa, aa, sd);
+    if (mask > 0.001) {
+      vec2 uv = clamp(vec2((d.x - 20.0) / 400.0, (d.y - 74.0) / 186.0), 0.0, 1.0);
+      vec3 topC = mix(vec3(0.165, 0.140, 0.112), u_accent * 0.18, 0.16);
+      vec3 botC = mix(vec3(0.068, 0.056, 0.044), u_accent * 0.07, 0.12);
+      vec3 col = mix(topC, botC, clamp(uv.x * 0.40 + uv.y * 0.72, 0.0, 1.0));
+      col += (hash21(floor(d * 1.2)) - 0.5) * 0.020;  // carved basalt sandstone grain
+      const float e = 0.85;
+      vec2 nOut = normalize(vec2(
+        sdTrapezoid(d + vec2(e, 0.0) - pC, 192.0, 206.0, 93.0) - sdTrapezoid(d - vec2(e, 0.0) - pC, 192.0, 206.0, 93.0),
+        sdTrapezoid(d + vec2(0.0, e) - pC, 192.0, 206.0, 93.0) - sdTrapezoid(d - vec2(0.0, e) - pC, 192.0, 206.0, 93.0)
+      ) + 1e-5);
+      float bev = smoothstep(-3.6, -0.4, sd) * (1.0 - smoothstep(-0.2, aa, sd));
+      float ndl = dot(nOut, lightDir);
+      col += vec3(1.0, 0.94, 0.84) * max(0.0, ndl) * bev * 0.26;
+      col *= 1.0 - max(0.0, -ndl) * bev * 0.46;
+      // Recessed Royal Shenu Cartouche oval cavity [70..362] x [96..236]
+      vec2 cC = vec2(216.0, 166.0);
+      vec2 cH = vec2(146.0, 70.0);
+      float sdCart = sdRoundBox(d - cC, cH, 70.0);
+      float inMask = 1.0 - smoothstep(-aa, aa, sdCart);
+      col = mix(col, col * 0.58, inMask * 0.85);
+      float rim = smoothstep(-3.0, 0.0, sdCart) * (1.0 - smoothstep(0.0, 2.2, sdCart));
+      float ndlIn = dot(sdRoundBoxGrad(d - cC, cH, 70.0), lightDir);
+      col *= 1.0 - max(0.0, ndlIn) * rim * 0.55;
+      col += goldCol * max(0.0, -ndlIn) * rim * 0.24;
+      float cartGold = 1.0 - smoothstep(1.2, 1.2 + aa, abs(sdCart));
+      col = mix(col, goldCol, cartGold * 0.82);
+      float a = mask * 0.97 * u_opacity;
+      outCol = over(vec4(clamp(col, 0.0, 1.0) * a, a), outCol);
+    }
+  }
+  // ── 6. GREEK: Solid Pentelic dark-marble Parthenon temple + sculpted Gorgoneion boss ──
+  else if (u_faceId == 6) {
+    // Pediment triangle [(14, 74), (cx, 16), (W-14, 74)] + cella [30..W-30] x [74..258] + 3-step stylobate
+    float sdPed = sdTriangle(d, vec2(14.0, 74.0), vec2(cx, 16.0), vec2(W - 14.0, 74.0));
+    float sdCella = sdRoundBox(d - vec2(cx, 166.0), vec2(cx - 30.0, 92.0), 1.5);
+    float sdSt1 = sdRoundBox(d - vec2(cx, 261.0), vec2(cx - 18.0, 3.5), 1.0);
+    float sdSt2 = sdRoundBox(d - vec2(cx, 267.5), vec2(cx - 12.0, 3.5), 1.0);
+    float sdSt3 = sdRoundBox(d - vec2(cx, 274.0), vec2(cx - 6.0, 3.5), 1.0);
+    float sdAll = min(min(sdPed, sdCella), min(sdSt1, min(sdSt2, sdSt3)));
+    vec2 ds = d - vec2(3.5, 5.0);
+    float sdSh = min(min(sdTriangle(ds, vec2(14.0, 74.0), vec2(cx, 16.0), vec2(W - 14.0, 74.0)),
+                         sdRoundBox(ds - vec2(cx, 166.0), vec2(cx - 30.0, 92.0), 1.5)),
+                     sdRoundBox(ds - vec2(cx, 274.0), vec2(cx - 6.0, 3.5), 1.0));
+    outCol = vec4(0.0, 0.0, 0.0, (1.0 - smoothstep(-2.0, 10.0, sdSh)) * 0.40 * u_opacity);
+    float mask = 1.0 - smoothstep(-aa, aa, sdAll);
+    if (mask > 0.001) {
+      vec2 uv = clamp(d / vec2(W, H), 0.0, 1.0);
+      vec3 topC = mix(vec3(0.145, 0.152, 0.195), u_accent * 0.16, 0.18);
+      vec3 botC = mix(vec3(0.056, 0.060, 0.086), u_accent * 0.07, 0.12);
+      vec3 col = mix(topC, botC, clamp(uv.x * 0.42 + uv.y * 0.70, 0.0, 1.0));
+      // Subtle diagonal Pentelic marble veining
+      float vein = sin(d.x * 0.055 + d.y * 0.09 + sin(d.x * 0.025) * 2.2) * 0.5 + 0.5;
+      col += vec3(0.75, 0.78, 0.88) * pow(vein, 7.0) * 0.045;
+      col += (hash21(floor(d * 1.4)) - 0.5) * 0.012;
+      // Recessed dark tympanum inside the triangular pediment
+      float sdTymp = sdTriangle(d, vec2(48.0, 68.0), vec2(cx, 26.0), vec2(W - 48.0, 68.0));
+      float mTymp = 1.0 - smoothstep(-aa, aa, sdTymp);
+      col = mix(col, col * 0.56, mTymp * 0.88);
+      float tympRim = 1.0 - smoothstep(0.8, 0.8 + aa, abs(sdTymp));
+      col = mix(col, goldCol, tympRim * 0.55);
+      // 3D sculpted golden Gorgoneion sun-rosette boss in the tympanum (cx, 51), r = 10.5
+      vec2 gC = vec2(cx, 51.0);
+      float gR = 10.5;
+      float dg = length(d - gC);
+      if (dg < gR + 1.5 + aa) {
+        float mg = 1.0 - smoothstep(gR - aa, gR + aa, dg);
+        vec2 sp = (d - gC) / gR;
+        float z = sqrt(max(0.0, 1.0 - dot(sp, sp)));
+        vec3 N = normalize(vec3(sp.x, sp.y, z));
+        vec3 L = normalize(vec3(-0.48, -0.58, 0.66));
+        float diff = clamp(dot(N, L), 0.0, 1.0);
+        float spec = pow(clamp(dot(N, normalize(L + vec3(0.0, 0.0, 1.0))), 0.0, 1.0), 20.0);
+        vec3 gCol = goldCol * (0.45 + 0.68 * diff) + vec3(1.0, 0.98, 0.90) * (spec * 0.45);
+        col = mix(col, clamp(gCol, 0.0, 1.0), mg);
+      }
+      // Recessed dark cella interior
+      vec2 inC = vec2(cx, 166.0), inH = vec2(cx - 56.0, 68.0);
+      float sdIn = sdRoundBox(d - inC, inH, 2.0);
+      float mIn = 1.0 - smoothstep(-aa, aa, sdIn);
+      col = mix(col, col * 0.72, mIn * 0.68);
+      // Top-left bevel highlight on stylobate steps & pediment eaves
+      float stepHi = max(1.0 - smoothstep(0.0, 1.6, abs(d.y - 258.0)),
+                         max(1.0 - smoothstep(0.0, 1.6, abs(d.y - 264.5)),
+                             1.0 - smoothstep(0.0, 1.6, abs(d.y - 271.0))));
+      col += vec3(0.86, 0.88, 0.96) * stepHi * 0.16;
+      float pedRim = 1.0 - smoothstep(0.9, 0.9 + aa, abs(sdPed + 1.0));
+      col = mix(col, mix(vec3(0.72, 0.74, 0.82), goldCol, 0.35), pedRim * 0.55);
+      float a = mask * 0.97 * u_opacity;
+      outCol = over(vec4(clamp(col, 0.0, 1.0) * a, a), outCol);
+    }
+  }
+  // ── 7. ROMAN: Imperial brushed-bronze & obsidian horological watch case ──
+  else if (u_faceId == 7) {
+    float R = 115.0;
+    float dSh = length(d - (vec2(cx, cy) + vec2(3.5, 5.5))) - (R + 1.0);
+    outCol = vec4(0.0, 0.0, 0.0, (1.0 - smoothstep(-2.0, 12.0, dSh)) * 0.44 * u_opacity);
+    vec2 p = d - vec2(cx, cy);
+    float r = length(p);
+    float mask = 1.0 - smoothstep(R - aa, R + aa, r);
+    if (mask > 0.001) {
+      vec2 nrm = p / max(r, 1e-4);
+      float ndl = dot(nrm, lightDir);
+      // Sunburst-brushed obsidian watch dial
+      float ang = atan(p.y, p.x);
+      float sunb = 0.5 + 0.5 * cos(ang * 2.0 + 1.15);
+      vec3 dialTop = mix(vec3(0.115, 0.110, 0.145), u_accent * 0.18, 0.16);
+      vec3 dialBot = mix(vec3(0.044, 0.042, 0.062), u_accent * 0.06, 0.12);
+      vec3 col = mix(dialTop, dialBot, clamp(0.46 - ndl * 0.52, 0.0, 1.0));
+      col += vec3(0.85, 0.82, 0.92) * (sunb * 0.032);
+      col += (hash21(floor(d * 1.6)) - 0.5) * 0.010;
+      // Recessed inner guilloche chapter ring (r = 79)
+      float inR = 79.0;
+      if (r < inR) {
+        float guill = sin(r * 1.45) * 0.5 + 0.5;
+        col = col * 0.86 + vec3(0.014) * guill;
+      }
+      float inRim = smoothstep(-2.2, 0.0, r - inR) * (1.0 - smoothstep(0.0, 1.8, r - inR));
+      col *= 1.0 - max(0.0, ndl) * inRim * 0.48;
+      col += goldCol * max(0.0, -ndl) * inRim * 0.22;
+      col = mix(col, goldCol, (1.0 - smoothstep(0.6, 0.6 + aa, abs(r - inR))) * 0.55);
+      // Curved sapphire crystal subtle reflection in upper-left quadrant
+      float glass = smoothstep(0.35, -0.35, (p.x * 0.58 + p.y * 0.81) / R) * smoothstep(R * 0.94, R * 0.35, r);
+      col += vec3(0.92, 0.94, 1.0) * (glass * 0.048);
+      // Thick chamfered imperial bronze outer bezel (107..115)
+      float bezMask = smoothstep(R - 7.8 - aa, R - 7.8 + aa, r);
+      float bezProf = sin(clamp((r - (R - 7.8)) / 7.8, 0.0, 1.0) * 3.14159265);
+      vec3 bronze = mix(vec3(0.24, 0.20, 0.15), goldCol, 0.55);
+      vec3 bezCol = bronze * (0.50 + 0.56 * bezProf) * (0.72 + 0.42 * ndl);
+      bezCol += vec3(1.0, 0.96, 0.88) * pow(max(0.0, ndl), 5.0) * bezProf * 0.38;
+      col = mix(col, clamp(bezCol, 0.0, 1.0), bezMask);
+      float a = mask * 0.98 * u_opacity;
+      outCol = over(vec4(clamp(col, 0.0, 1.0) * a, a), outCol);
+    }
+  }
+
+  fragColor = outCol;
+}
+)";
+
+// Single-pass analytic GLES 3.00 shader for the 5 physical horology & instrument faces:
+// 1=analog (Swiss dark-slate watch case + chamfered steel bezel + sapphire sheen),
+// 2=flip (mechanical split-flap tiles with top/bottom half lighting & bevels),
+// 3=rings (anodized chronometer case + 3 recessed concave groove tracks),
+// 4=orbit (obsidian astronomical orrery + etched grooves + domed central core),
+// 5=neon (smoked-glass frame + interior colored bounce + 3D glass neon border tube).
+constexpr const char* kHorologyCraftFrag = R"(#version 300 es
+precision highp float;
+in vec2 v_uv;
+out vec4 fragColor;
+uniform vec2 u_surface;
+uniform vec2 u_offset;
+uniform float u_scale;
+uniform vec4 u_faceRect;
+uniform vec3 u_accent;
+uniform vec3 u_ink;
+uniform float u_opacity;
+uniform int u_faceId;
+uniform int u_cardCount;
+uniform vec4 u_cards[6];
+uniform float u_cardR[6];
+uniform vec3 u_cardCol;
+
+float sdRoundBox(vec2 p, vec2 b, float r) {
+  vec2 q = abs(p) - b + r;
+  return min(max(q.x, q.y), 0.0) + length(max(q, 0.0)) - r;
+}
+
+vec2 sdRoundBoxGrad(vec2 p, vec2 b, float r) {
+  const float e = 0.75;
+  return normalize(vec2(
+    sdRoundBox(p + vec2(e, 0.0), b, r) - sdRoundBox(p - vec2(e, 0.0), b, r),
+    sdRoundBox(p + vec2(0.0, e), b, r) - sdRoundBox(p - vec2(0.0, e), b, r)
+  ) + 1e-5);
+}
+
+float hash21(vec2 p) {
+  p = fract(p * vec2(123.34, 456.21));
+  p += dot(p, p + 45.32);
+  return fract(p.x * p.y);
+}
+
+vec4 over(vec4 top, vec4 bot) {
+  return vec4(top.rgb + bot.rgb * (1.0 - top.a), top.a + bot.a * (1.0 - top.a));
+}
+
+void main() {
+  vec2 px = v_uv * u_surface;
+  vec2 dAbs = (px - u_offset) / max(0.001, u_scale);
+  vec2 d = dAbs - u_faceRect.xy;
+  float aa = max(0.65, 1.0 / max(0.25, u_scale));
+  float W = u_faceRect.z, H = u_faceRect.w;
+  float cx = W * 0.5, cy = H * 0.5;
+  vec2 lightDir = normalize(vec2(-0.58, -0.81));
+  vec4 outCol = vec4(0.0);
+
+  // ── 1. ANALOG: Precision machined dark-slate Swiss watch case ──
+  if (u_faceId == 1) {
+    float R = 110.0;
+    vec2 p = d - vec2(cx, cy);
+    float dSh = length(p - vec2(3.2, 5.2)) - (R + 1.0);
+    outCol = vec4(0.0, 0.0, 0.0, (1.0 - smoothstep(-2.0, 11.0, dSh)) * 0.42 * u_opacity);
+    float r = length(p);
+    float mask = 1.0 - smoothstep(R - aa, R + aa, r);
+    if (mask > 0.001) {
+      vec2 nrm = p / max(r, 1e-4);
+      float ndl = dot(nrm, lightDir);
+      float ang = atan(p.y, p.x);
+      float sunb = 0.5 + 0.5 * cos(ang * 2.0 + 1.15);
+      vec3 topC = mix(vec3(0.118, 0.122, 0.162), u_accent * 0.16, 0.14);
+      vec3 botC = mix(vec3(0.048, 0.050, 0.072), u_accent * 0.06, 0.10);
+      vec3 col = mix(topC, botC, clamp(0.46 - ndl * 0.52, 0.0, 1.0));
+      col += vec3(0.86, 0.88, 0.96) * (sunb * 0.028);
+      col += (hash21(floor(d * 1.6)) - 0.5) * 0.010;
+      // Subtle recessed inner chapter ring (r = 84)
+      float inR = 84.0;
+      if (r < inR) col *= 0.90;
+      float inRim = smoothstep(-2.0, 0.0, r - inR) * (1.0 - smoothstep(0.0, 1.6, r - inR));
+      col *= 1.0 - max(0.0, ndl) * inRim * 0.42;
+      col += vec3(0.90, 0.92, 1.0) * max(0.0, -ndl) * inRim * 0.14;
+      // Sapphire crystal subtle upper-left sheen
+      float glass = smoothstep(0.32, -0.36, (p.x * 0.58 + p.y * 0.81) / R) * smoothstep(R * 0.94, R * 0.35, r);
+      col += vec3(0.92, 0.95, 1.0) * (glass * 0.052);
+      // Chamfered brushed-steel outer bezel (103..110)
+      float bezMask = smoothstep(R - 6.8 - aa, R - 6.8 + aa, r);
+      float bezProf = sin(clamp((r - (R - 6.8)) / 6.8, 0.0, 1.0) * 3.14159265);
+      vec3 steel = vec3(0.32, 0.33, 0.38) * (0.48 + 0.58 * bezProf) * (0.72 + 0.44 * ndl);
+      steel += vec3(1.0) * pow(max(0.0, ndl), 5.0) * bezProf * 0.40;
+      col = mix(col, clamp(steel, 0.0, 1.0), bezMask);
+      float a = mask * 0.98 * u_opacity;
+      outCol = over(vec4(clamp(col, 0.0, 1.0) * a, a), outCol);
+    }
+  }
+  // ── 2. FLIP: Mechanical split-flap departure-board tiles ──
+  else if (u_faceId == 2) {
+    for (int i = 0; i < 6; ++i) {
+      if (i >= u_cardCount) break;
+      vec4 cr = u_cards[i];
+      vec2 cC = cr.xy + cr.zw * 0.5;
+      vec2 cH = cr.zw * 0.5;
+      float rad = min(u_cardR[i], min(cH.x, cH.y));
+      float sdSh = sdRoundBox(dAbs - (cC + vec2(1.0, 1.8)), cH, rad);
+      float shA = (1.0 - smoothstep(-0.5, 3.2, sdSh)) * 0.36 * u_opacity;
+      outCol = over(vec4(0.0, 0.0, 0.0, shA), outCol);
+      float sd = sdRoundBox(dAbs - cC, cH, rad);
+      float mask = 1.0 - smoothstep(-aa, aa, sd);
+      if (mask > 0.001) {
+        vec2 uv = clamp((dAbs - cr.xy) / max(cr.zw, vec2(1.0)), 0.0, 1.0);
+        // Respect custom card color (e.g. default dark graphite or edited crimson)
+        vec3 base = max(u_cardCol, vec3(0.065, 0.066, 0.082));
+        // Physical split-flap half-plane lighting: upper flap catches key light, lower flap slightly recessed
+        float lower = smoothstep(0.495, 0.515, uv.y);
+        vec3 topCol = base * mix(1.36, 1.06, uv.y * 2.0) + vec3(0.032, 0.032, 0.042) * (1.0 - uv.y * 1.6);
+        vec3 botCol = base * mix(0.84, 0.68, (uv.y - 0.5) * 2.0);
+        vec3 col = mix(topCol, botCol, lower);
+        col += (hash21(floor(dAbs * 1.5)) - 0.5) * 0.010;
+        // Top-left specular chamfer rim + bottom-right bevel shadow
+        float bev = smoothstep(-2.8, -0.3, sd) * (1.0 - smoothstep(-0.2, aa, sd));
+        float ndl = dot(sdRoundBoxGrad(dAbs - cC, cH, rad), lightDir);
+        col += vec3(1.0) * max(0.0, ndl) * bev * 0.28;
+        col *= 1.0 - max(0.0, -ndl) * bev * 0.44;
+        // Subtle recessed inner lip around the hinge fold
+        float hingeAO = exp(-abs(uv.y - 0.5) * 32.0);
+        col *= 1.0 - hingeAO * 0.36;
+        float a = mask * 0.97 * u_opacity;
+        outCol = over(vec4(clamp(col, 0.0, 1.0) * a, a), outCol);
+      }
+    }
+  }
+  // ── 3. RINGS: Anodized chronometer dial + 3 recessed concave groove tracks ──
+  else if (u_faceId == 3) {
+    float R = 113.0;
+    vec2 p = d - vec2(cx, cy);
+    float dSh = length(p - vec2(3.2, 5.0)) - (R + 1.0);
+    outCol = vec4(0.0, 0.0, 0.0, (1.0 - smoothstep(-2.0, 11.0, dSh)) * 0.42 * u_opacity);
+    float r = length(p);
+    float mask = 1.0 - smoothstep(R - aa, R + aa, r);
+    if (mask > 0.001) {
+      vec2 nrm = p / max(r, 1e-4);
+      float ndl = dot(nrm, lightDir);
+      vec3 topC = mix(vec3(0.112, 0.115, 0.158), u_accent * 0.16, 0.14);
+      vec3 botC = mix(vec3(0.044, 0.046, 0.068), u_accent * 0.06, 0.10);
+      vec3 col = mix(topC, botC, clamp(0.46 - ndl * 0.52, 0.0, 1.0));
+      col += (hash21(floor(d * 1.5)) - 0.5) * 0.010;
+      // 3 recessed circular chronometer groove tracks matching faceRings radii
+      float lineW = W * 0.048;
+      float gap = lineW * 1.72;
+      float r0 = W * 0.5 - lineW * 0.7 - 10.0;
+      for (int i = 0; i < 3; ++i) {
+        float ri = r0 - float(2 - i) * gap;
+        float dg = abs(r - ri) - (lineW * 0.5 + 0.8);
+        float inG = 1.0 - smoothstep(-aa, aa, dg);
+        if (inG > 0.01) {
+          // Concave groove shading: dark cavity + directional inner wall AO & catch-light
+          float wall = (r - ri) / (lineW * 0.5 + 0.8);
+          vec3 gCol = col * 0.48;
+          gCol += vec3(0.85, 0.88, 1.0) * max(0.0, wall * ndl) * 0.10;
+          gCol *= 1.0 - max(0.0, -wall * ndl) * 0.35;
+          col = mix(col, gCol, inG);
+        }
+      }
+      // Chamfered metallic outer bezel (108..113)
+      float bezMask = smoothstep(R - 4.8 - aa, R - 4.8 + aa, r);
+      float bezProf = sin(clamp((r - (R - 4.8)) / 4.8, 0.0, 1.0) * 3.14159265);
+      vec3 bez = vec3(0.30, 0.31, 0.38) * (0.50 + 0.56 * bezProf) * (0.72 + 0.44 * ndl);
+      bez += vec3(1.0) * pow(max(0.0, ndl), 5.0) * bezProf * 0.36;
+      col = mix(col, clamp(bez, 0.0, 1.0), bezMask);
+      float a = mask * 0.97 * u_opacity;
+      outCol = over(vec4(clamp(col, 0.0, 1.0) * a, a), outCol);
+    }
+  }
+  // ── 4. ORBIT: Obsidian astronomical orrery + etched grooves + domed central core ──
+  else if (u_faceId == 4) {
+    float R = 138.0;
+    vec2 p = d - vec2(cx, cy);
+    float dSh = length(p - vec2(3.2, 5.2)) - (R + 1.0);
+    outCol = vec4(0.0, 0.0, 0.0, (1.0 - smoothstep(-2.0, 11.0, dSh)) * 0.44 * u_opacity);
+    float r = length(p);
+    float mask = 1.0 - smoothstep(R - aa, R + aa, r);
+    if (mask > 0.001) {
+      vec2 nrm = p / max(r, 1e-4);
+      float ndl = dot(nrm, lightDir);
+      vec3 topC = mix(vec3(0.095, 0.102, 0.155), u_accent * 0.18, 0.16);
+      vec3 botC = mix(vec3(0.036, 0.040, 0.068), u_accent * 0.06, 0.12);
+      vec3 col = mix(topC, botC, clamp(0.46 - ndl * 0.52, 0.0, 1.0));
+      col += (hash21(floor(d * 1.5)) - 0.5) * 0.010;
+      // 3 finely etched concentric orbital grooves (74, 100, 124)
+      float orbR[3] = float[3](74.0, 100.0, 124.0);
+      for (int i = 0; i < 3; ++i) {
+        float tr = 1.0 - smoothstep(0.9, 0.9 + aa, abs(r - orbR[i]));
+        col = mix(col, vec3(0.025, 0.028, 0.045), tr * 0.72);
+        float hi = 1.0 - smoothstep(0.5, 0.5 + aa, abs(r - (orbR[i] + 1.2)));
+        col += vec3(0.75, 0.78, 0.92) * hi * max(0.0, -ndl) * 0.18;
+      }
+      // Raised domed central core (r = 54) with cast shadow & metallic bezel
+      float coreR = 54.0;
+      float dCSh = length(p - vec2(2.4, 3.6)) - coreR;
+      col *= 1.0 - (1.0 - smoothstep(-1.5, 6.0, dCSh)) * 0.52;
+      if (r < coreR + 2.5 + aa) {
+        float cm = 1.0 - smoothstep(coreR - aa, coreR + aa, r);
+        vec3 coreCol = mix(vec3(0.115, 0.120, 0.175), vec3(0.042, 0.045, 0.075), clamp(0.45 - ndl * 0.55, 0.0, 1.0));
+        float cGlass = smoothstep(0.28, -0.35, (p.x * 0.58 + p.y * 0.81) / coreR);
+        coreCol += vec3(0.90, 0.94, 1.0) * (cGlass * 0.065);
+        col = mix(col, coreCol, cm);
+        float cRim = 1.0 - smoothstep(1.2, 1.2 + aa, abs(r - coreR));
+        col = mix(col, mix(vec3(0.52, 0.54, 0.64), u_accent, 0.35) * (0.72 + 0.38 * ndl), cRim * 0.88);
+      }
+      // Precision outer metallic bezel (134..138)
+      float bezMask = smoothstep(R - 4.2 - aa, R - 4.2 + aa, r);
+      float bezProf = sin(clamp((r - (R - 4.2)) / 4.2, 0.0, 1.0) * 3.14159265);
+      vec3 bez = mix(vec3(0.32, 0.33, 0.42), u_accent, 0.22) * (0.52 + 0.55 * bezProf) * (0.72 + 0.42 * ndl);
+      bez += vec3(1.0) * pow(max(0.0, ndl), 5.0) * bezProf * 0.35;
+      col = mix(col, clamp(bez, 0.0, 1.0), bezMask);
+      float a = mask * 0.97 * u_opacity;
+      outCol = over(vec4(clamp(col, 0.0, 1.0) * a, a), outCol);
+    }
+  }
+  // ── 5. NEON: Smoked-acrylic instrument case + interior light bounce + 3D neon glass tube ──
+  else if (u_faceId == 5) {
+    vec2 bC = vec2(cx, cy), bH = vec2(cx - 8.0, cy - 8.0);
+    float sd = sdRoundBox(d - bC, bH, 24.0);
+    float sdSh = sdRoundBox(d - (bC + vec2(3.5, 5.5)), bH + vec2(1.0), 25.0);
+    outCol = vec4(0.0, 0.0, 0.0, (1.0 - smoothstep(-2.0, 12.0, sdSh)) * 0.44 * u_opacity);
+    float mask = 1.0 - smoothstep(-aa, aa, sd);
+    if (mask > 0.001) {
+      vec2 uv = clamp((d - (bC - bH)) / (bH * 2.0), 0.0, 1.0);
+      vec3 col = mix(vec3(0.075, 0.075, 0.112), vec3(0.032, 0.032, 0.052), clamp(uv.x * 0.35 + uv.y * 0.72, 0.0, 1.0));
+      col += (hash21(floor(d * 1.5)) - 0.5) * 0.008;
+      // Recessed neon tube channel [15..W-15] x [15..H-15], r = 18
+      float sdTube = sdRoundBox(d - bC, bH - vec2(7.0, 7.0), 18.0);
+      float dt = abs(sdTube);
+      // Realistic colored neon light bounce illuminating the dark smoked interior walls
+      float bounce = exp(-dt * 0.085) * 0.34;
+      vec3 neonCol = mix(u_accent, vec3(0.95, 0.92, 1.0), 0.18);
+      col += neonCol * bounce;
+      // 3D cylindrical glass neon tube (bright incandescent core + soft colored sheath)
+      float sheath = exp(-dt * 0.45) * 0.72;
+      float core = 1.0 - smoothstep(1.1, 2.2, dt);
+      col += neonCol * sheath;
+      col = mix(col, mix(neonCol, vec3(1.0, 0.99, 1.0), 0.78), core);
+      // Soft ACES-like highlight compression so the tube looks incandescent, not clipped flat
+      col = col / (1.0 + col * 0.25);
+      // Chamfered brushed-aluminum outer housing bevel
+      float bev = smoothstep(-3.4, -0.4, sd) * (1.0 - smoothstep(-0.2, aa, sd));
+      float ndl = dot(sdRoundBoxGrad(d - bC, bH, 24.0), lightDir);
+      col += vec3(0.94, 0.95, 1.0) * max(0.0, ndl) * bev * 0.32;
+      col *= 1.0 - max(0.0, -ndl) * bev * 0.46;
+      float a = mask * 0.97 * u_opacity;
+      outCol = over(vec4(clamp(col, 0.0, 1.0) * a, a), outCol);
+    }
+  }
+
+  fragColor = outCol;
+}
+)";
 }  // namespace
 
 void ClockWidget::draw(const DrawContext& ctx) {
@@ -2117,7 +2999,8 @@ void ClockWidget::draw(const DrawContext& ctx) {
     y0 = std::min(y0, std::min(ta, tb));
     y1 = std::max(y1, std::max(ta, tb));
   }
-  const float margin = 4, bw = std::max(1.0F, x1 - x0), bh = std::max(1.0F, y1 - y0);
+  const float margin = (m_cfg.face == "flip" || m_cfg.face == "stacked" || m_cfg.face == "column") ? 7.0F : 4.0F;
+  const float bw = std::max(1.0F, x1 - x0), bh = std::max(1.0F, y1 - y0);
   const float k = std::min((ctx.w - 2 * margin) / bw, (ctx.h - 2 * margin) / bh);
   const float ox = (m_cfg.align == "left"    ? margin
                     : m_cfg.align == "right" ? (ctx.w - margin - bw * k)
@@ -2148,22 +3031,96 @@ void ClockWidget::draw(const DrawContext& ctx) {
       drawUnitQuad();
       glDisable(GL_BLEND);
     }
+  } else {
+    const int cultId = m_cfg.face == "chinese" ? 1
+                     : m_cfg.face == "korean"  ? 2
+                     : m_cfg.face == "medieval" ? 3
+                     : m_cfg.face == "islamic"  ? 4
+                     : m_cfg.face == "egyptian" ? 5
+                     : m_cfg.face == "greek"    ? 6
+                     : m_cfg.face == "roman"    ? 7
+                                                : 0;
+    const int horoId = m_cfg.face == "analog" ? 1
+                     : m_cfg.face == "flip"   ? 2
+                     : m_cfg.face == "rings"  ? 3
+                     : m_cfg.face == "orbit"  ? 4
+                     : m_cfg.face == "neon"   ? 5
+                                              : 0;
+    if (cultId > 0) {
+      if (!m_culturalCraft.valid()) m_culturalCraft.create(kJpLacquerVert, kCulturalCraftFrag, "cultural_craft");
+      if (m_culturalCraft.valid()) {
+        glUseProgram(m_culturalCraft.id());
+        glUniform2f(m_culturalCraft.uniform("u_surface"), ctx.w, ctx.h);
+        glUniform2f(m_culturalCraft.uniform("u_offset"), ox, oy);
+        glUniform1f(m_culturalCraft.uniform("u_scale"), k);
+        glUniform4f(m_culturalCraft.uniform("u_faceRect"), sc.faceX, sc.faceY, sc.faceW, sc.faceH);
+        glUniform3f(m_culturalCraft.uniform("u_accent"), m_accent.r, m_accent.g, m_accent.b);
+        glUniform3f(m_culturalCraft.uniform("u_ink"), m_ink.r, m_ink.g, m_ink.b);
+        glUniform1f(m_culturalCraft.uniform("u_opacity"), op);
+        glUniform1i(m_culturalCraft.uniform("u_detail"), ornamentDetailLvl(m_cfg.ornamentDetail));
+        glUniform1i(m_culturalCraft.uniform("u_faceId"), cultId);
+        glEnable(GL_BLEND);
+        glBlendFuncSeparate(GL_ONE, GL_ONE_MINUS_SRC_ALPHA, GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
+        drawUnitQuad();
+        glDisable(GL_BLEND);
+      }
+    } else if (horoId > 0) {
+      if (!m_horologyCraft.valid()) m_horologyCraft.create(kJpLacquerVert, kHorologyCraftFrag, "horology_craft");
+      if (m_horologyCraft.valid()) {
+        glUseProgram(m_horologyCraft.id());
+        glUniform2f(m_horologyCraft.uniform("u_surface"), ctx.w, ctx.h);
+        glUniform2f(m_horologyCraft.uniform("u_offset"), ox, oy);
+        glUniform1f(m_horologyCraft.uniform("u_scale"), k);
+        glUniform4f(m_horologyCraft.uniform("u_faceRect"), sc.faceX, sc.faceY, sc.faceW, sc.faceH);
+        glUniform3f(m_horologyCraft.uniform("u_accent"), m_accent.r, m_accent.g, m_accent.b);
+        glUniform3f(m_horologyCraft.uniform("u_ink"), m_ink.r, m_ink.g, m_ink.b);
+        glUniform1f(m_horologyCraft.uniform("u_opacity"), op);
+        glUniform1i(m_horologyCraft.uniform("u_faceId"), horoId);
+        const int cardCount = static_cast<int>(std::min<size_t>(sc.flipCards.size(), 6));
+        glUniform1i(m_horologyCraft.uniform("u_cardCount"), cardCount);
+        float rects[24] = {};
+        float rads[6] = {};
+        for (int i = 0; i < cardCount; ++i) {
+          rects[i * 4 + 0] = sc.flipCards[i].x;
+          rects[i * 4 + 1] = sc.flipCards[i].y;
+          rects[i * 4 + 2] = sc.flipCards[i].w;
+          rects[i * 4 + 3] = sc.flipCards[i].h;
+          rads[i] = sc.flipCards[i].r;
+        }
+        glUniform4fv(m_horologyCraft.uniform("u_cards"), 6, rects);
+        glUniform1fv(m_horologyCraft.uniform("u_cardR"), 6, rads);
+        glUniform3f(m_horologyCraft.uniform("u_cardCol"), sc.flipColor.r, sc.flipColor.g, sc.flipColor.b);
+        glEnable(GL_BLEND);
+        glBlendFuncSeparate(GL_ONE, GL_ONE_MINUS_SRC_ALPHA, GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
+        drawUnitQuad();
+        glDisable(GL_BLEND);
+      }
+    }
   }
 
   m_canvas.begin(ctx.w, ctx.h, ctx.scale, ctx.text);
   m_canvas.setTransform(k, ox, oy);
-  const bool drawShadow = m_cfg.shadow > 0.001;
+  // Floating typographic faces get a crisp directional contact shadow by default
+  // so pale ink remains legible on both light and dark wallpapers.
+  const bool floatingTypo = m_cfg.face == "digital" || m_cfg.face == "minimal" || m_cfg.face == "grand" ||
+                            m_cfg.face == "column" || m_cfg.face == "outline" || m_cfg.face == "stacked" ||
+                            m_cfg.face == "bighour" || m_cfg.face == "metal" || m_cfg.face == "goodnight";
+  const bool drawShadow = m_cfg.shadow > 0.001 || (floatingTypo && m_cfg.plate == "none");
   const Color shColor =
-      drawShadow ? withAlpha(m_noct.color(m_cfg.shadowColor, Color{0, 0, 0, 1}), static_cast<float>(m_cfg.shadow) * op)
-                 : Color{0, 0, 0, 0};
+      m_cfg.shadow > 0.001
+          ? withAlpha(m_noct.color(m_cfg.shadowColor, Color{0, 0, 0, 1}), static_cast<float>(m_cfg.shadow) * op)
+          : Color{0.02F, 0.02F, 0.04F, 0.56F * op};
   for (const Item& it : sc.items) {
     Color c = withAlpha(it.color, op);
     switch (it.kind) {
       case Item::Text:
         if (drawShadow && it.blur <= 0.0F) {
-          const float shBlur = std::max(2.0F, it.style.size * 0.09F);
-          const float shOff = std::max(1.0F, it.style.size * 0.03F);
-          m_canvas.text(it.text, it.style, it.x + shOff, it.y + shOff, shColor, it.opacity, it.sy, shBlur);
+          const bool userSh = m_cfg.shadow > 0.001;
+          const float shBlur = userSh ? std::max(2.0F, it.style.size * 0.09F)
+                                      : (it.style.stroke > 0.0F ? 0.0F : std::clamp(it.style.size * 0.022F, 0.8F, 2.2F));
+          const float shOff = userSh ? std::max(1.0F, it.style.size * 0.03F)
+                                     : std::clamp(it.style.size * 0.016F, 0.9F, 2.0F);
+          m_canvas.text(it.text, it.style, it.x + shOff * 0.8F, it.y + shOff, shColor, it.opacity, it.sy, shBlur);
         }
         m_canvas.text(it.text, it.style, it.x, it.y, c, it.opacity, it.sy, it.blur);
         break;
