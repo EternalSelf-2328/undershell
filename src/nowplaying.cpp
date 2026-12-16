@@ -377,8 +377,8 @@ NowPlayingWidget::Places NowPlayingWidget::places() const {
       p.cover = {pad, pad + 2, art, art};
       p.coverRadius = 4;
     }
-    // the corner button rides the top-left, clear of the bracket frames
-    if (m_cfg.showOpen) p.open = {pad + 6, 8, 24, 24};
+    // the corner button rides the top-right, clear of the cover and bracket frames
+    if (m_cfg.showOpen) p.open = {p.w - pad - 24, pad - 4, 24, 24};
     const float x = pad + (cover ? art + 16 : 0);
     stack(x, pad + 2 + (art > rows ? (art - rows) / 2 : 0), p.w - pad - x, gap, 16, 12, true);
     return p;
@@ -413,7 +413,7 @@ NowPlayingWidget::Places NowPlayingWidget::places() const {
       p.playR = 0;
     }
     p.text = {x, midY - textH * 0.5F, std::max(60.0F, right - x), textH};
-    if (rail) p.rail = {pad + 26.0F, p.h - 14.0F, p.w - 2 * (pad + 26.0F), 10.0F};
+    if (rail) p.rail = {pad + 34.0F, p.h - 15.0F, p.w - 2 * (pad + 34.0F), 10.0F};
     return p;
   }
 
@@ -832,18 +832,20 @@ void NowPlayingWidget::drawText(Canvas& c, const MediaState& s, const Places& p)
   const auto stZ = measure(st, stS);
   // the clock shares the band only where the layout gave it no slot of its own
   const bool clockHere = !st.empty() && p.time.w <= 0;
+  const bool artist = m_cfg.showArtist && !s.artist.empty();
   TextStyle tS = titleStyle();
-  tS.maxWidth = p.text.w - (clockHere ? stZ.w + 12 : 0);
+  // When an artist line is present, the inline clock sits on the artist row, so
+  // the title keeps the full text band width instead of truncating prematurely.
+  tS.maxWidth = p.text.w - ((clockHere && !artist) ? stZ.w + 12 : 0);
   tS.align = p.align;
   TextStyle aS = artistStyle();
-  aS.maxWidth = tS.maxWidth;
+  aS.maxWidth = p.text.w - (clockHere ? stZ.w + 12 : 0);
   aS.align = p.align;
   // laid out on what the pair really paints, not on its boxes: the display
   // face leaves a third of its box empty above and below, which left the title
   // and the artist adrift from each other and from the band (the clock faces
   // had the same trouble)
   const auto tI = TextRenderer::measureInk(s.title, tS);
-  const bool artist = m_cfg.showArtist && !s.artist.empty();
   const auto aI = artist ? TextRenderer::measureInk(s.artist, aS) : TextRenderer::Ink{};
   const float lead = kLead;  // between the title's ink and the artist's
   const float colH = tI.h + (artist ? lead + aI.h : 0);
@@ -858,12 +860,11 @@ void NowPlayingWidget::drawText(Canvas& c, const MediaState& s, const Places& p)
   };
   const bool cyberLayout = m_cfg.layout == "cyber";
   if (cyberLayout) {
-    // neon: the title haloed more gently than it burns, then chromatic ghosts
-    // at its sides — apart, for a moment, when the glitch takes
-    c.text(s.title, tS, xOf(tI), y - tI.y, tint(m_accent), 0.6F, 1, 2.4F);
-    const float dx = s.playing && std::fmod(m_paint.now * 0.68, 5.3) < 0.34 ? 2.3F : 0.9F;
-    c.text(s.title, tS, xOf(tI) - dx, y - tI.y, tint(Color{1, 0.20F, 0.55F}, 0.5F));
-    c.text(s.title, tS, xOf(tI) + dx, y - tI.y, tint(kCyan, 0.5F));
+    // neon: restrained accent glow + crisp micro-chromatic edge that keeps text legible
+    c.text(s.title, tS, xOf(tI), y - tI.y, tint(m_accent), 0.45F, 1, 2.0F);
+    const float dx = s.playing && std::fmod(m_paint.now * 0.68, 5.3) < 0.34 ? 1.8F : 0.55F;
+    c.text(s.title, tS, xOf(tI) - dx, y - tI.y, tint(Color{1, 0.20F, 0.55F}, 0.38F));
+    c.text(s.title, tS, xOf(tI) + dx, y - tI.y, tint(kCyan, 0.38F));
   }
   c.text(s.title, tS, xOf(tI), y - tI.y, tint(m_paint.ink));
   if (artist) c.text(s.artist, aS, xOf(aI), y + tI.h + lead - aI.y, tint(m_paint.dim));
@@ -1142,16 +1143,21 @@ void NowPlayingWidget::drawTransport(Canvas& c, const MediaState& s, const Place
   auto moveBg = [&](const char* id, float x, float r, bool filled, bool enabled) {
     const bool hot = m_hover == id && enabled;
     if (filled) {
-      if (enabled) c.circle(x, cy, r * (hot ? 1.32F : 1.24F), tint(m_accent, hot ? 0.28F : 0.20F));
+      // Tactile primary play/pause cap: contact shadow + restrained accent aura + domed cap + top-left rim
+      c.circle(x + 1.2F, cy + 2.0F, r + 0.6F, Color{0, 0, 0, 0.42F * m_paint.op});
+      if (enabled) c.circle(x, cy, r * (hot ? 1.28F : 1.20F), tint(m_accent, hot ? 0.24F : 0.16F));
       c.circle(x, cy, r, tint(m_accent, enabled ? 1.0F : 0.4F));
-    } else if (hot) {
-      c.circle(x, cy, r, tint(m_paint.ink, 0.14F));
+      if (enabled) c.arc(x, cy, r - 1.1F, 1.3F, 4.1F, 6.0F, Color{1, 1, 1, 0.34F * m_paint.op}, true);
+    } else {
+      // Subtle anodized tactile button cap so prev/next feel like real hardware controls
+      c.circle(x + 0.8F, cy + 1.4F, r, Color{0, 0, 0, 0.32F * m_paint.op});
+      c.circle(x, cy, r, tint(m_paint.ink, hot ? 0.18F : 0.085F), 1.0F, tint(m_paint.ink, hot ? 0.26F : 0.14F));
     }
   };
   if (p.sideR > 0 && m_cfg.layout != "cassette") moveBg("prev", p.prevX, p.sideR, false, s.canPrev);
   if (m_cfg.layout != "cassette") moveBg("play", p.playX, p.playR, true, s.canToggle);
   if (p.sideR > 0 && m_cfg.layout != "cassette") moveBg("next", p.nextX, p.sideR, false, s.canNext);
-  const Color onAccent = m_cfg.layout == "cassette" ? tint(Color{0.075F, 0.072F, 0.095F, 1.0F}) : tint(m_paint.surface);
+  const Color onAccent = tint(Color{0.075F, 0.072F, 0.095F, 1.0F});
   const Color glyph = tint(m_paint.ink);
   if (p.sideR > 0) {
     // previous: bar + left triangle
@@ -1180,7 +1186,7 @@ void NowPlayingWidget::draw(const DrawContext& ctx) {
 
   m_accent = (m_cfg.accentSource == "album" && s.hasAccent) ? s.accent : m_theme;
   m_paint.ink = m_ink;
-  m_paint.dim = withAlpha(m_ink, m_cfg.layout == "cassette" ? 0.84F : 0.7F);
+  m_paint.dim = withAlpha(m_ink, 0.82F);
   m_paint.surface = m_noct.color("surface", Color::fromHex("#0b0b0c"));
   m_paint.op = static_cast<float>(m_cfg.opacity);
   m_paint.now = ctx.now > 0 ? ctx.now : m_now;
@@ -1488,6 +1494,136 @@ void main() {
     }
   }
 
+  // Single-pass analytic card surface / poster veil shader for NowPlaying cards
+  auto drawCardShader = [&](int mode) {
+    static constexpr const char* kCardVert = R"(#version 300 es
+precision highp float;
+const vec2 kPos[3] = vec2[](vec2(-1.0, -1.0), vec2(3.0, -1.0), vec2(-1.0, 3.0));
+out vec2 v_uv;
+void main() {
+  vec2 p = kPos[gl_VertexID];
+  v_uv = vec2(p.x * 0.5 + 0.5, 0.5 - p.y * 0.5);
+  gl_Position = vec4(p, 0.0, 1.0);
+}
+)";
+    static constexpr const char* kCardFrag = R"(#version 300 es
+precision highp float;
+in vec2 v_uv;
+out vec4 fragColor;
+uniform vec2 u_surface;
+uniform vec2 u_offset;
+uniform float u_scale;
+uniform vec4 u_rect;    // x, y, w, h in design units
+uniform float u_radius;
+uniform vec3 u_surfCol;
+uniform vec3 u_inkCol;
+uniform vec3 u_accent;
+uniform float u_opacity;
+uniform int u_mode;     // 0 = smoked glass/anodized card, 1 = smooth dithered poster veil
+
+float sdRoundBox(vec2 p, vec2 b, float r) {
+  vec2 q = abs(p) - b + r;
+  return min(max(q.x, q.y), 0.0) + length(max(q, 0.0)) - r;
+}
+
+vec2 sdRoundBoxGrad(vec2 p, vec2 b, float r) {
+  const float e = 0.75;
+  return normalize(vec2(
+    sdRoundBox(p + vec2(e, 0.0), b, r) - sdRoundBox(p - vec2(e, 0.0), b, r),
+    sdRoundBox(p + vec2(0.0, e), b, r) - sdRoundBox(p - vec2(0.0, e), b, r)
+  ) + 1e-5);
+}
+
+float hash21(vec2 p) {
+  p = fract(p * vec2(123.34, 456.21));
+  p += dot(p, p + 45.32);
+  return fract(p.x * p.y);
+}
+
+void main() {
+  vec2 px = v_uv * u_surface;
+  vec2 d = (px - u_offset) / max(0.001, u_scale);
+  float aa = max(0.65, 1.0 / max(0.25, u_scale));
+  vec2 bH = u_rect.zw * 0.5;
+  vec2 bC = u_rect.xy + bH;
+  float rad = min(u_radius, min(bH.x, bH.y));
+  float sd = sdRoundBox(d - bC, bH, rad);
+  float mask = 1.0 - smoothstep(-aa, aa, sd);
+  if (mask <= 0.001) discard;
+
+  vec2 uv = clamp((d - u_rect.xy) / max(u_rect.zw, vec2(1.0)), 0.0, 1.0);
+  vec2 lightDir = normalize(vec2(-0.58, -0.81));
+  float bev = smoothstep(-2.6, -0.3, sd) * (1.0 - smoothstep(-0.2, aa, sd));
+  float ndl = dot(sdRoundBoxGrad(d - bC, bH, rad), lightDir);
+
+  if (u_mode == 1) {
+    // Smooth continuous poster bottom veil with 1-bit micro-dither (zero banding)
+    float t = smoothstep(0.32, 0.96, uv.y);
+    float veilA = (0.04 + 0.84 * t * t) * u_opacity;
+    float dither = (hash21(px) - 0.5) * 0.006;
+    vec3 col = vec3(0.035, 0.034, 0.046) + dither;
+    // Crisp top-left glass rim highlight on the poster edge
+    float rimA = bev * (0.16 + 0.24 * max(0.0, ndl)) * u_opacity;
+    vec3 rimCol = mix(u_inkCol, vec3(1.0), 0.55) * (0.45 + 0.55 * max(0.0, ndl));
+    vec4 base = vec4(col * veilA, veilA);
+    vec4 rim = vec4(rimCol * rimA, rimA);
+    vec4 outC = vec4(rim.rgb + base.rgb * (1.0 - rim.a), rim.a + base.a * (1.0 - rim.a));
+    fragColor = outC * mask;
+    return;
+  }
+
+  // Mode 0: Crafted smoked-anodized / frosted card derived from Noctalia surface
+  float isDark = step(0.5, dot(u_inkCol, vec3(0.2126, 0.7152, 0.0722)));
+  vec3 tintS = mix(u_surfCol, u_accent, 0.06);
+  vec3 topDark = mix(tintS * 0.84, vec3(0.145, 0.140, 0.175), 0.48);
+  vec3 botDark = mix(tintS * 0.48, vec3(0.078, 0.076, 0.102), 0.55);
+  vec3 topLit = mix(tintS, vec3(0.94, 0.935, 0.95), 0.45);
+  vec3 botLit = mix(tintS * 0.92, vec3(0.84, 0.835, 0.86), 0.48);
+  vec3 col = mix(mix(topLit, botLit, clamp(uv.x * 0.35 + uv.y * 0.75, 0.0, 1.0)),
+                 mix(topDark, botDark, clamp(uv.x * 0.35 + uv.y * 0.75, 0.0, 1.0)), isDark);
+
+  // Subtle top-left glass specular bloom + bead micro-grain
+  float sheen = exp(-dot(uv - vec2(0.18, 0.14), uv - vec2(0.18, 0.14)) * 4.6);
+  col += mix(vec3(1.0), u_accent, 0.18) * (sheen * (isDark > 0.5 ? 0.055 : 0.08));
+  col += (hash21(floor(d * 1.4)) - 0.5) * 0.011;
+
+  // Fine chamfered outer bevel: bright top-left specular rim, subtle bottom-right shadow
+  col += vec3(1.0) * max(0.0, ndl) * bev * (isDark > 0.5 ? 0.28 : 0.34);
+  col *= 1.0 - max(0.0, -ndl) * bev * 0.38;
+  // Whisper-thin inner rim hairline
+  float rimLine = 1.0 - smoothstep(0.6, 0.6 + aa, abs(sd + 0.9));
+  col = mix(col, mix(u_inkCol, u_accent, 0.18), rimLine * (isDark > 0.5 ? 0.16 : 0.12));
+
+  float a = mask * (isDark > 0.5 ? 0.91 : 0.93) * u_opacity;
+  fragColor = vec4(clamp(col, 0.0, 1.0) * a, a);
+}
+)";
+    if (!m_cardProg.valid()) m_cardProg.create(kCardVert, kCardFrag, "np_card");
+    if (!m_cardProg.valid()) return;
+    glUseProgram(m_cardProg.id());
+    glUniform2f(m_cardProg.uniform("u_surface"), ctx.w, ctx.h);
+    glUniform2f(m_cardProg.uniform("u_offset"), m_ox, m_oy);
+    glUniform1f(m_cardProg.uniform("u_scale"), m_k);
+    glUniform4f(m_cardProg.uniform("u_rect"), p.plate.x, p.plate.y, p.plate.w, p.plate.h);
+    glUniform1f(m_cardProg.uniform("u_radius"), p.radius);
+    glUniform3f(m_cardProg.uniform("u_surfCol"), m_paint.surface.r, m_paint.surface.g, m_paint.surface.b);
+    glUniform3f(m_cardProg.uniform("u_inkCol"), m_paint.ink.r, m_paint.ink.g, m_paint.ink.b);
+    glUniform3f(m_cardProg.uniform("u_accent"), m_accent.r, m_accent.g, m_accent.b);
+    glUniform1f(m_cardProg.uniform("u_opacity"), m_paint.op);
+    glUniform1i(m_cardProg.uniform("u_mode"), mode);
+    glEnable(GL_BLEND);
+    glBlendFuncSeparate(GL_ONE, GL_ONE_MINUS_SRC_ALPHA, GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
+    drawUnitQuad();
+    glDisable(GL_BLEND);
+  };
+
+  const bool useCardShader =
+      m_cfg.layout != "cyber" && m_cfg.layout != "cassette" && !p.coverPlate &&
+      (m_cfg.plate == "glass" || m_cfg.plate == "cover");
+  if (useCardShader && !(m_cfg.plate == "cover" && s.present && m_art.tex)) {
+    drawCardShader(0);
+  }
+
   Canvas& c = m_canvas;
   c.begin(ctx.w, ctx.h, ctx.scale, ctx.text);
   c.setTransform(m_k, m_ox, m_oy);
@@ -1498,43 +1634,23 @@ void main() {
   else if (m_cfg.layout == "cassette")
     drawCassetteChrome(c, p, s);  // retro translucent cassette shell & spinning reels
   else if (p.coverPlate) {
-    // the artwork is the card; a veil at its foot keeps the track readable
+    // the artwork is the card; a smooth single-pass dithered veil at its foot keeps the track readable
     if (s.present && m_art.tex) {
       c.image(m_art.tex, m_art.w, m_art.h, p.plate.x, p.plate.y, p.plate.w, p.plate.h, p.radius, m_paint.op);
     } else {
-      c.roundRect(p.plate.x, p.plate.y, p.plate.w, p.plate.h, p.radius, tint(m_paint.surface.mix(m_accent, 0.10F), 0.85F));
-      // with no artwork the card is all plate, so it says so where the
-      // artwork would have been
+      c.roundRect(p.plate.x, p.plate.y, p.plate.w, p.plate.h, p.radius, tint(m_paint.surface.mix(m_accent, 0.10F), 0.92F));
       const float cy = p.plate.y + (p.text.h > 0 ? (p.text.y - p.plate.y) / 2 : p.plate.h / 2);
       noteGlyph(c, p.plate.x + p.plate.w / 2, cy, 44, tint(m_paint.dim, 0.7F));
     }
-    // the veil, built from bands that each reach the foot of the card: the
-    // faintest ones lie on top, so where their rounded corners show they are
-    // barely there at all. It has to hold against artwork of any brightness,
-    // so it closes up hard at the foot where the track sits.
-    const float top = p.plate.y + p.plate.h * 0.40F, bottom = p.plate.y + p.plate.h;
-    for (int i = 0; i < 18; ++i) {
-      const float t = static_cast<float>(i) / 17;
-      const float y0 = top + (bottom - top) * static_cast<float>(i) / 18;
-      c.roundRect(p.plate.x, y0, p.plate.w, bottom - y0, p.radius, Color{0, 0, 0, (0.012F + 0.125F * t * t) * m_paint.op});
-    }
-    c.roundRect(p.plate.x, p.plate.y, p.plate.w, p.plate.h, p.radius, kClear, 1.2F,
-                tint(m_paint.ink, m_hover.empty() ? 0.16F : 0.24F));
-    if (p.plate.w > p.radius * 2 + 6)
-      c.segment(p.plate.x + p.radius * 0.8F, p.plate.y + 1.1F, p.plate.x + p.plate.w - p.radius * 0.8F, p.plate.y + 1.1F, 1.0F,
-                Color{1, 1, 1, 0.22F * m_paint.op}, true);
-  } else if (m_cfg.plate == "cover") {
-    // the sleeve, blurred, under a near-opaque plate tinted a tenth toward it
-    if (s.present && m_art.tex)
-      c.image(m_art.tex, m_art.w, m_art.h, p.plate.x, p.plate.y, p.plate.w, p.plate.h, p.radius, 0.55F * m_paint.op, 28);
-    const Color plate = m_paint.surface.mix(m_accent, 0.10F);
-    c.roundRect(p.plate.x, p.plate.y, p.plate.w, p.plate.h, p.radius, tint(plate, 0.82F),
-                1.2F, tint(m_paint.ink, m_hover.empty() ? 0.16F : 0.24F));
-    if (p.plate.w > p.radius * 2 + 6)
-      c.segment(p.plate.x + p.radius * 0.8F, p.plate.y + 1.1F, p.plate.x + p.plate.w - p.radius * 0.8F, p.plate.y + 1.1F, 1.0F,
-                Color{1, 1, 1, 0.22F * m_paint.op}, true);
-  } else if (m_cfg.plate == "glass") {
-    c.card(p.plate.x, p.plate.y, p.plate.w, p.plate.h, p.radius, m_paint.surface, m_accent, m_paint.ink, false, m_paint.op);
+    drawCardShader(1);
+    c.begin(ctx.w, ctx.h, ctx.scale, ctx.text);
+    c.setTransform(m_k, m_ox, m_oy);
+  } else if (m_cfg.plate == "cover" && s.present && m_art.tex) {
+    // the sleeve, blurred, under our crafted beveled smoked-glass shader
+    c.image(m_art.tex, m_art.w, m_art.h, p.plate.x, p.plate.y, p.plate.w, p.plate.h, p.radius, 0.55F * m_paint.op, 28);
+    drawCardShader(0);
+    c.begin(ctx.w, ctx.h, ctx.scale, ctx.text);
+    c.setTransform(m_k, m_ox, m_oy);
   }
 
   const bool seekable = s.present && !s.radio() && s.lengthUs > 0;
@@ -1550,12 +1666,13 @@ void main() {
   if (!s.present) {
     m_textScrolls = false;
     const float cy = p.h / 2 - 14;
-    c.circle(p.w / 2, cy, 30, tint(m_paint.ink, 0.06F), 1, tint(m_paint.ink, 0.12F));
-    noteGlyph(c, p.w / 2, cy, 32, tint(m_paint.ink, 0.72F));
+    c.circle(p.w / 2 + 1.2F, cy + 2.0F, 31, Color{0, 0, 0, 0.36F * m_paint.op});
+    c.circle(p.w / 2, cy, 30, tint(m_paint.ink, 0.065F), 1.2F, tint(m_paint.ink, 0.18F));
+    noteGlyph(c, p.w / 2, cy, 30, tint(m_paint.ink, 0.80F));
     const TextStyle ts{.family = FONT, .size = 14, .weight = 500};
     const std::string msg = m_paint.es ? "No suena nada" : "Nothing playing";
     auto z = measure(msg, ts);
-    c.text(msg, ts, (p.w - z.w) / 2, cy + 38, tint(m_paint.ink, 0.72F));
+    c.text(msg, ts, (p.w - z.w) / 2, cy + 40, tint(m_paint.ink, 0.84F));
     return;
   }
 

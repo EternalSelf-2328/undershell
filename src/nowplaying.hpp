@@ -140,6 +140,7 @@ private:
   Color m_ink, m_accent, m_theme;
   Canvas m_canvas;
   Program m_cassetteProg;
+  Program m_cardProg;
   MediaService* m_media = nullptr;
   std::vector<Target> m_targets;
   std::string m_hover;
