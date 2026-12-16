@@ -93,6 +93,7 @@ private:
   NoctaliaState m_noct;
   Color m_ink, m_accent;
   Canvas m_canvas;
+  Program m_jpLacquer;
   std::unordered_map<std::string, Canvas::Size> m_measures;
   // flip card animation
   struct Card {

@@ -1155,81 +1155,139 @@ static void faceChinese(FaceBuilder& b, const Parts& t) {
   b.sc.h = H;
 }
 
-// japanese: vertical kakejiku zen scroll with curved sori torii crown,
-// rising sun aura, shoji side lattice, hanko seal & layered seigaiha waves
+// japanese: kuro-urushi lacquer timepiece with Myojin torii crown, 3D sunlit
+// solar medallion, recessed inner bevel, layered seigaiha waves & hanko seal.
+// The lacquer body, bevel lighting, 3D sun cabochon, seigaiha waves and bottom
+// jikusaki roller are rendered in a single analytic GLES 3.00 shader pass in
+// ClockWidget::draw() for studio-grade materiality; this builder adds the
+// sculptural torii, crisp maki-e divider, typography and hanko stamp on top.
 static void faceJapanese(FaceBuilder& b, const Parts& t) {
   const int lvl = ornamentDetailLvl(b.cfg.ornamentDetail);
-  const float W = 316, H = 456, cx = W * 0.5F;
+  const float W = 320, cx = W * 0.5F;
   const float ls = static_cast<float>(b.cfg.lineSpacing);
-  const float extra = (ls - 1.0F) * 26.0F;
-  const float Htot = std::max(404.0F, H + extra * 2.0F);
+  const float extra = (ls - 1.0F) * 24.0F;
+  const float Htot = std::max(430.0F, 472.0F + extra * 2.0F);
 
-  // Kakejiku hanging scroll dark washi backing + wooden roller bar at bottom
-  b.rect(28, 64, W - 56, Htot - 76, 6, Color{0.055F, 0.055F, 0.072F, 0.74F}, 1.4F, withAlpha(b.ink, 0.22F));
-  b.rect(18, Htot - 14, W - 36, 8, 4, withAlpha(b.ink, 0.28F), 1.2F, withAlpha(b.accent, 0.55F));
+  // ── Architectural Myojin Torii crown (y = 8..72) ──
+  // Dark lacquered timber with slight inward korobi batter on the hashira pillars,
+  // stone nemaki bases seated onto the lacquer roof, dark kasagi ridge cap over
+  // accent shimaki lintel, protruding nuki tie-beam with kusabi wedges & gakuzuka.
+  const Color timber{0.10F, 0.095F, 0.13F, 0.98F};
+  const Color timberRim{0.34F, 0.33F, 0.42F, 0.85F};
+  const Color stone{0.16F, 0.155F, 0.20F, 0.98F};
+  const float spanHalf = 134.0F;
+  const float y0 = 10.0F, tipLift = 19.0F, nukiY = 53.0F, roofY = 70.0F;
 
-  // Authentic curved Torii crown at top
-  clock_art::toriiCrown(b.sc.items, cx, 10, 254, 58, 3.0F, b.inkSoft, b.accent, lvl);
-
-  // Rising sun / moon disc with soft halo
-  const float sunY = 118;
-  b.circle(cx, sunY, 36, withAlpha(b.accent, 0.12F));
-  b.circle(cx, sunY, 24, withAlpha(b.accent, 0.82F), 1.8F, withAlpha(b.ink, 0.45F));
-
-  // Delicate shoji lattice rails on left & right
-  if (lvl >= 1) {
-    for (float sx : {40.0F, W - 40.0F}) {
-      b.segment(sx, 78, sx, Htot - 52, 1.4F, withAlpha(b.ink, 0.24F), false);
-      for (int k = 0; k < 4; ++k) {
-        const float ry = 104.0F + static_cast<float>(k) * 76.0F;
-        if (ry < Htot - 60) b.segment(sx - 6, ry, sx + 6, ry, 1.1F, withAlpha(b.ink, 0.20F), false);
-      }
-    }
+  // Twin hashira pillars with authentic inward korobi tilt (top slightly narrower)
+  for (float sgn : {-1.0F, 1.0F}) {
+    const float xTop = cx + sgn * 82.0F;
+    const float xBot = cx + sgn * 86.0F;
+    // Contact shadow on right-bottom of each pillar (light from top-left)
+    b.segment(xTop + 2.0F, y0 + tipLift + 3, xBot + 2.0F, roofY + 1, 9.5F, Color{0, 0, 0, 0.34F}, false);
+    b.segment(xTop, y0 + tipLift + 2, xBot, roofY, 8.6F, timber, false);
+    // Subtle top-left specular edge highlight along the left flank of each pillar
+    b.segment(xTop - 3.6F, y0 + tipLift + 3, xBot - 3.6F, roofY - 1, 1.3F, timberRim, false);
+    // Stone nemaki base plinth seated directly on top of the lacquer tablet
+    b.rect(xBot - 7.5F, roofY - 7.5F, 15.0F, 8.5F, 1.5F, stone, 1.0F, withAlpha(b.ink, 0.28F));
   }
 
-  auto hhS = b.st(FONT, 86, 300, 4);
-  auto mmS = b.st(FONT, 86, 500, 4);
-  auto hhZ = b.size(t.hh, hhS), mmZ = b.size(t.mm, mmS);
-  const float hhY = 158;
-  const float ruleY = 250 + extra;
-  const float mmY = 260 + extra * 1.5F;
-  const std::string al = b.resolvedAlign("center");
-  const float innerL = 52.0F, innerW = W - 104.0F;
-  auto jx = [&](float itemW) { return innerL + FaceBuilder::alignX(innerW, itemW, al); };
-  b.text(t.hh, hhS, jx(hhZ.w), hhY, b.ink);
-  // Crisp horizontal zen divider rule with center knot
-  b.rect(jx(64), ruleY, 64, 2.2F, 1.1F, withAlpha(b.accent, 0.85F));
-  b.circle(cx, ruleY + 1.1F, 3.2F, b.accent);
-  b.text(t.mm, mmS, jx(mmZ.w), mmY, b.ink);
+  // Lower nuki tie-beam extending cleanly beyond both pillars
+  b.segment(cx - 114, nukiY + 2.0F, cx + 114, nukiY + 2.0F, 6.0F, Color{0, 0, 0, 0.30F}, false);
+  b.segment(cx - 114, nukiY, cx + 114, nukiY, 5.4F, timber, false);
+  b.segment(cx - 113, nukiY - 2.0F, cx + 113, nukiY - 2.0F, 1.1F, withAlpha(b.accent, 0.72F), false);
+  // Kusabi locking wedges where nuki crosses each hashira
+  for (float sgn : {-1.0F, 1.0F}) {
+    const float wx = cx + sgn * 84.5F;
+    b.rect(wx - 5.5F, nukiY - 4.5F, 11.0F, 9.0F, 1.2F, b.accent, 1.0F, timber);
+  }
 
-  // Optional seconds / AM-PM (kept clear of the seigaiha wave arcs below)
+  // Curved kasagi upper cap + shimaki lacquered under-beam (authentic sori curve)
+  std::vector<std::pair<float, float>> kasagi, shimaki, highlight;
+  const int kSegs = 16;
+  for (int i = 0; i <= kSegs; ++i) {
+    const float u = static_cast<float>(i) / kSegs * 2.0F - 1.0F;
+    const float x = cx + u * spanHalf;
+    const float lift = std::pow(std::abs(u), 2.35F) * tipLift;
+    const float y = y0 + tipLift - lift;
+    kasagi.push_back({x, y});
+    shimaki.push_back({x * 0.97F + cx * 0.03F, y + 6.2F});
+    highlight.push_back({x, y - 2.6F});
+  }
+  // Drop shadow under lintel
+  std::vector<std::pair<float, float>> lintelSh = shimaki;
+  for (auto& pt : lintelSh) pt.second += 2.6F;
+  clock_art::polyline(b.sc.items, lintelSh, 5.0F, Color{0, 0, 0, 0.28F}, false, true);
+  // Accent shimaki under-beam + dark sculpted kasagi ridge cap + top specular rim
+  clock_art::polyline(b.sc.items, shimaki, 5.4F, b.accent, false, true);
+  clock_art::polyline(b.sc.items, kasagi, 7.2F, timber, false, true);
+  clock_art::polyline(b.sc.items, highlight, 1.25F, timberRim, false, true);
+
+  // Central gakuzuka tablet plaque between kasagi and nuki
+  const float tabW = 18.0F, tabH = nukiY - (y0 + tipLift) + 1.0F;
+  b.rect(cx - tabW * 0.5F, y0 + tipLift + 2.0F, tabW, tabH, 2.0F, Color{0.07F, 0.065F, 0.095F, 0.98F}, 1.3F, b.accent);
+  b.segment(cx, y0 + tipLift + 7.0F, cx, y0 + tipLift + tabH - 4.0F, 1.5F, withAlpha(b.ink, 0.78F), true);
+
+  // ── Typography with watchmaking hierarchy & verified AAA contrast ──
+  // Hours lead in bold weight; minutes follow in regular weight; both cast a
+  // tight contact shadow down-right matching the top-left key light.
+  const Color ivory{0.957F, 0.945F, 0.918F, 1.0F};  // #f4f1ea (16.6:1 AAA on lacquer)
+  const Color softInk{0.784F, 0.769F, 0.863F, 1.0F}; // #c8c4dc (11.1:1 AAA on lacquer)
+  const Color goldMix = b.accent.mix(Color{0.85F, 0.78F, 0.62F, 1.0F}, 0.35F);
+
+  auto hhS = b.st(FONT, 82, 700, 3);
+  auto mmS = b.st(FONT, 82, 400, 3);
+  auto hhZ = b.size(t.hh, hhS), mmZ = b.size(t.mm, mmS);
+  const float hhY = 160.0F;
+  const float ruleY = 256.0F + extra;
+  const float mmY = 268.0F + extra * 1.5F;
+  const std::string al = b.resolvedAlign("center");
+  const float innerL = 48.0F, innerW = W - 96.0F;
+  auto jx = [&](float itemW) { return innerL + FaceBuilder::alignX(innerW, itemW, al); };
+
+  const float hhX = jx(hhZ.w), mmX = jx(mmZ.w);
+  b.text(t.hh, hhS, hhX + 1.8F, hhY + 2.2F, Color{0, 0, 0, 0.55F}, 1.0F, 1.0F, 2.0F);
+  b.text(t.hh, hhS, hhX, hhY, ivory);
+
+  // Maki-e tapered divider centered equidistantly between hours and minutes
+  const float divX = jx(76.0F) + 38.0F;
+  b.segment(divX - 38.0F, ruleY, divX - 9.0F, ruleY, 1.5F, withAlpha(goldMix, 0.72F), true);
+  b.segment(divX + 9.0F, ruleY, divX + 38.0F, ruleY, 1.5F, withAlpha(goldMix, 0.72F), true);
+  clock_art::polyline(b.sc.items, {{divX, ruleY - 4.5F}, {divX + 4.5F, ruleY}, {divX, ruleY + 4.5F}, {divX - 4.5F, ruleY}},
+                      1.4F, goldMix, true, false);
+  b.circle(divX, ruleY, 1.6F, ivory);
+
+  b.text(t.mm, mmS, mmX + 1.8F, mmY + 2.2F, Color{0, 0, 0, 0.55F}, 1.0F, 1.0F, 2.0F);
+  b.text(t.mm, mmS, mmX, mmY, withAlpha(ivory, 0.92F));
+
+  // Optional seconds / AM-PM (tabular mono, crisp hierarchy)
   if (b.cfg.seconds || !b.cfg.clock24) {
     std::string sub = (b.cfg.seconds ? t.ss : "") + (b.cfg.seconds && !b.cfg.clock24 ? " · " : "") +
                       (!b.cfg.clock24 ? t.ampm : "");
-    auto subS = b.st(MONO, 20, 600, 3);
+    auto subS = b.st(MONO, 19, 600, 3.5F);
     auto subZ = b.size(sub, subS);
-    b.text(sub, subS, jx(subZ.w), 354 + extra * 2.0F, b.accent);
+    b.text(sub, subS, jx(subZ.w), 358.0F + extra * 1.8F, goldMix);
   }
 
-  // Small vermilion hanko stamp at lower-right
+  // Integrated date inside the lacquer tablet with clean air above the seigaiha frieze
+  if (b.cfg.date != "none") {
+    const std::string dt = upper(t.weekdayShort + " · " + pad2(t.mday) + " " + t.monthShort);
+    auto dtS = b.st(FONT, 13, 600, 2.4F);
+    auto dtZ = b.size(dt, dtS);
+    b.text(dt, dtS, jx(dtZ.w), 385.0F + extra * 1.9F, softInk);
+  }
+
+  // Hand-carved vermilion hanko artist seal in lower-right recess
   if (lvl >= 1) {
-    const float hx = W - 64, hy = Htot - 78;
-    b.rect(hx, hy, 18, 18, 2, withAlpha(b.accent, 0.82F));
-    auto hkS = b.st(DISPLAY, 11, 700);
+    const float hx = W - 66.0F, hy = 356.0F + extra * 1.8F, hs = 22.0F;
+    const Color vermilion{0.651F, 0.149F, 0.149F, 0.96F};  // #a62626 (6.36:1 AA with ivory)
+    b.rect(hx + 1.5F, hy + 2.0F, hs, hs, 3.0F, Color{0, 0, 0, 0.42F});
+    b.rect(hx, hy, hs, hs, 3.0F, vermilion, 1.2F, Color{0.92F, 0.45F, 0.38F, 0.72F});
+    b.rect(hx + 2.2F, hy + 2.2F, hs - 4.4F, hs - 4.4F, 1.5F, Color{0, 0, 0, 0}, 0.8F, withAlpha(ivory, 0.45F));
+    auto hkS = b.st(DISPLAY, 12, 700);
     auto hkZ = b.size("和", hkS);
-    b.text("和", hkS, hx + (18 - hkZ.w) * 0.5F, hy + (18 - hkZ.h) * 0.5F - 0.5F, Color{0.06F, 0.04F, 0.05F, 0.95F});
+    b.text("和", hkS, hx + (hs - hkZ.w) * 0.5F, hy + (hs - hkZ.h) * 0.5F - 0.5F, ivory);
   }
 
-  // Layered Seigaiha wave arcs along the base
-  if (lvl >= 1) {
-    const int n = lvl == 2 ? 5 : 4;
-    const float r = 24.0F, step = 44.0F;
-    const float sx = cx - (n - 1) * step * 0.5F;
-    for (int i = 0; i < n; ++i) {
-      b.arc(sx + i * step, Htot - 16, r, 1.7F, -PI * 0.44F, PI * 0.44F, withAlpha(b.ink, 0.40F), false);
-      b.arc(sx + i * step, Htot - 16, r * 0.62F, 1.4F, -PI * 0.44F, PI * 0.44F, withAlpha(b.accent, 0.65F), false);
-    }
-  }
   b.sc.w = W;
   b.sc.h = Htot;
 }
@@ -1802,7 +1860,7 @@ ClockWidget::Scene ClockWidget::build(std::time_t now) {
   };
   // Faces that already include a date inside their own composition skip the
   // redundant bottom date strip unless the user explicitly chooses another date style.
-  const bool carriesDate = f == "stacked" || f == "medieval" || f == "banner" || f == "bighour" || f == "goodnight" || f == "metal";
+  const bool carriesDate = f == "stacked" || f == "medieval" || f == "japanese" || f == "banner" || f == "bighour" || f == "goodnight" || f == "metal";
   if (m_cfg.date == "none" || carriesDate) return finish(std::move(face));
   Scene date;
   dateStrip(b, t, date);
@@ -1852,6 +1910,195 @@ double ClockWidget::nextWakeup(double now) const {
   return now + toNext;
 }
 
+namespace {
+constexpr const char* kJpLacquerVert = R"(#version 300 es
+precision highp float;
+const vec2 kPos[3] = vec2[](vec2(-1.0, -1.0), vec2(3.0, -1.0), vec2(-1.0, 3.0));
+out vec2 v_uv;
+void main() {
+  vec2 p = kPos[gl_VertexID];
+  v_uv = vec2(p.x * 0.5 + 0.5, 0.5 - p.y * 0.5);
+  gl_Position = vec4(p, 0.0, 1.0);
+}
+)";
+
+constexpr const char* kJpLacquerFrag = R"(#version 300 es
+precision highp float;
+in vec2 v_uv;
+out vec4 fragColor;
+uniform vec2 u_surface;
+uniform vec2 u_offset;
+uniform float u_scale;
+uniform vec2 u_design;
+uniform vec3 u_accent;
+uniform vec3 u_ink;
+uniform float u_opacity;
+uniform int u_detail;
+
+float sdRoundBox(vec2 p, vec2 b, float r) {
+  vec2 q = abs(p) - b + r;
+  return min(max(q.x, q.y), 0.0) + length(max(q, 0.0)) - r;
+}
+
+vec2 sdRoundBoxGrad(vec2 p, vec2 b, float r) {
+  const float e = 0.75;
+  return normalize(vec2(
+    sdRoundBox(p + vec2(e, 0.0), b, r) - sdRoundBox(p - vec2(e, 0.0), b, r),
+    sdRoundBox(p + vec2(0.0, e), b, r) - sdRoundBox(p - vec2(0.0, e), b, r)
+  ) + 1e-5);
+}
+
+float hash21(vec2 p) {
+  p = fract(p * vec2(123.34, 456.21));
+  p += dot(p, p + 45.32);
+  return fract(p.x * p.y);
+}
+
+// Single row of overlapping Seigaiha concentric wave fans
+float seigaihaRow(vec2 p, float yBase, float cellW, float radius, float aa) {
+  float localX = mod(p.x + cellW * 0.5, cellW) - cellW * 0.5;
+  vec2 q = vec2(localX, p.y - yBase);
+  if (q.y > 1.0) return 0.0;
+  float r = length(q);
+  if (r > radius + aa) return 0.0;
+  float w = 0.0;
+  for (int k = 0; k < 3; ++k) {
+    float rk = radius - float(k) * (radius * 0.28);
+    float ring = 1.0 - smoothstep(0.65, 0.65 + aa, abs(r - rk));
+    w = max(w, ring * (1.0 - float(k) * 0.14));
+  }
+  return w;
+}
+
+void main() {
+  vec2 px = v_uv * u_surface;
+  vec2 d = (px - u_offset) / max(0.001, u_scale);
+  float aa = max(0.65, 1.0 / max(0.25, u_scale));
+  float W = u_design.x, H = u_design.y;
+  vec2 lightDir = normalize(vec2(-0.58, -0.81));  // coherent top-left key light
+
+  vec4 outCol = vec4(0.0);
+
+  // 1. Lacquer tablet geometry [24..W-24] x [68..H-14]
+  vec2 boxCenter = vec2(W * 0.5, (68.0 + (H - 14.0)) * 0.5);
+  vec2 boxHalf = vec2(W * 0.5 - 24.0, ((H - 14.0) - 68.0) * 0.5);
+  float sdTablet = sdRoundBox(d - boxCenter, boxHalf, 9.0);
+
+  // Outer drop shadow cast down-right
+  float sdSh = sdRoundBox(d - (boxCenter + vec2(3.5, 5.5)), boxHalf + vec2(1.0), 10.0);
+  float shA = (1.0 - smoothstep(-2.0, 11.0, sdSh)) * 0.38 * u_opacity;
+  outCol = vec4(0.0, 0.0, 0.0, shA);
+
+  // Lacquer body
+  float tabMask = 1.0 - smoothstep(-aa, aa, sdTablet);
+  if (tabMask > 0.001) {
+    vec2 uv = clamp((d - (boxCenter - boxHalf)) / (boxHalf * 2.0), 0.0, 1.0);
+    // Kuro-urushi deep lacquer gradient: satin sheen upper-left -> rich black-indigo lower-right
+    vec3 lacqTop = mix(vec3(0.115, 0.108, 0.148), u_accent * 0.22, 0.24);
+    vec3 lacqBot = mix(vec3(0.042, 0.040, 0.058), u_accent * 0.08, 0.15);
+    float diag = clamp(uv.x * 0.42 + uv.y * 0.72, 0.0, 1.0);
+    vec3 col = mix(lacqTop, lacqBot, diag);
+    // Soft broad lacquer specular reflection in top-left quadrant
+    float specSpot = exp(-dot(uv - vec2(0.18, 0.14), uv - vec2(0.18, 0.14)) * 5.2);
+    col += mix(vec3(1.0), u_accent, 0.35) * (specSpot * 0.095);
+    // Subtle hand-rubbed urushi micro-grain
+    col += (hash21(floor(d * 1.5)) - 0.5) * 0.012;
+
+    // Carved outer bevel (2.6 px): bright rim top-left, shadowed bottom-right
+    float bevelBand = smoothstep(-3.2, -0.4, sdTablet) * (1.0 - smoothstep(-0.2, aa, sdTablet));
+    vec2 nOut = sdRoundBoxGrad(d - boxCenter, boxHalf, 9.0);
+    float ndl = dot(nOut, lightDir);
+    col += vec3(1.0) * max(0.0, ndl) * bevelBand * 0.26;
+    col *= 1.0 - max(0.0, -ndl) * bevelBand * 0.42;
+
+    // Recessed inner panel [34..W-34] x [78..H-24] with real inverted recess lighting
+    vec2 inHalf = boxHalf - vec2(10.0, 10.0);
+    float sdRecess = sdRoundBox(d - boxCenter, inHalf, 5.0);
+    float inMask = 1.0 - smoothstep(-aa, aa, sdRecess);
+    // Inner wall AO at top-left, faint catch-light at bottom-right
+    float rimBand = smoothstep(-2.4, 0.0, sdRecess) * (1.0 - smoothstep(0.0, 1.8, sdRecess));
+    vec2 nIn = sdRoundBoxGrad(d - boxCenter, inHalf, 5.0);
+    float ndlIn = dot(nIn, lightDir);
+    col *= 1.0 - max(0.0, ndlIn) * rimBand * 0.48;
+    col += mix(vec3(1.0), u_accent, 0.45) * max(0.0, -ndlIn) * rimBand * 0.16;
+    // Fine gold/maki-e hairline inlay framing the recess
+    float inlay = 1.0 - smoothstep(0.55, 0.55 + aa, abs(sdRecess + 0.5));
+    vec3 goldCol = mix(u_accent, vec3(0.86, 0.78, 0.60), 0.42);
+    col = mix(col, goldCol, inlay * 0.44);
+
+    // Subtle vertical kumiko/washi framing rails inside left & right recess margins
+    if (u_detail >= 1) {
+      float railL = 1.0 - smoothstep(0.45, 0.45 + aa, abs(d.x - 42.0));
+      float railR = 1.0 - smoothstep(0.45, 0.45 + aa, abs(d.x - (W - 42.0)));
+      float railV = smoothstep(88.0, 96.0, d.y) * (1.0 - smoothstep(H - 76.0, H - 68.0, d.y));
+      col = mix(col, goldCol, max(railL, railR) * railV * (u_detail >= 2 ? 0.34 : 0.22));
+    }
+
+    // 2. Layered authentic Seigaiha wave frieze along the foot of the recess
+    if (u_detail >= 1 && inMask > 0.01 && d.y > H - 70.0 && d.y < H - 22.0) {
+      float cellW = 54.0, rad = 25.0;
+      float wBack = seigaihaRow(d - vec2(cellW * 0.5, 0.0), H - 35.0, cellW, rad, aa);
+      float wFront = seigaihaRow(d, H - 23.0, cellW, rad, aa);
+      float frontFill = 1.0 - smoothstep(rad - aa, rad + aa, length(vec2(mod(d.x + cellW * 0.5, cellW) - cellW * 0.5, d.y - (H - 23.0))));
+      float wave = max(wFront, wBack * (1.0 - frontFill * 0.85) * 0.68);
+      float edgeFade = smoothstep(35.0, 58.0, d.x) * smoothstep(W - 35.0, W - 58.0, d.x);
+      col = mix(col, mix(u_ink, goldCol, 0.55), wave * edgeFade * inMask * (u_detail >= 2 ? 0.56 : 0.44));
+    }
+
+    // 3. 3D sunlit lacquer solar/lunar cabochon medallion at (W/2, 122), r = 25
+    vec2 sunC = vec2(W * 0.5, 122.0);
+    float sunR = 25.0;
+    float dSunSh = length(d - (sunC + vec2(2.6, 3.6))) - sunR;
+    col *= 1.0 - (1.0 - smoothstep(-1.5, 5.5, dSunSh)) * 0.48;
+    // Soft ambient halo around medallion
+    float dSun = length(d - sunC);
+    float halo = exp(-max(0.0, dSun - sunR) * 0.14) * 0.16;
+    col += u_accent * halo;
+    // Beveled maki-e bezel ring around cabochon
+    float bezel = 1.0 - smoothstep(1.3, 1.3 + aa, abs(dSun - (sunR + 2.2)));
+    col = mix(col, goldCol, bezel * 0.82);
+    // 3D lit sphere shading on the cabochon itself
+    if (dSun < sunR + aa) {
+      float sMask = 1.0 - smoothstep(sunR - aa, sunR + aa, dSun);
+      vec2 sp = (d - sunC) / sunR;
+      float z = sqrt(max(0.0, 1.0 - dot(sp, sp)));
+      vec3 N = normalize(vec3(sp.x, sp.y, z));
+      vec3 L = normalize(vec3(-0.48, -0.58, 0.66));
+      vec3 Hvec = normalize(L + vec3(0.0, 0.0, 1.0));
+      float diff = clamp(dot(N, L), 0.0, 1.0);
+      float spec = pow(clamp(dot(N, Hvec), 0.0, 1.0), 22.0);
+      float rim = pow(1.0 - z, 3.0);
+      vec3 sunBase = mix(u_accent * 0.45, u_accent, 0.25 + 0.75 * diff);
+      vec3 sunCol = clamp(sunBase + vec3(1.0, 0.98, 0.94) * (spec * 0.48) + goldCol * (rim * 0.24), 0.0, 1.0);
+      col = mix(col, sunCol, sMask);
+    }
+
+    col = clamp(col, 0.0, 1.0);
+    float a = tabMask * 0.96 * u_opacity;
+    outCol = vec4(col * a + outCol.rgb * (1.0 - a), a + outCol.a * (1.0 - a));
+  }
+
+  // 4. Bottom jikusaki wooden roller bar with cylindrical shading & metallic endcaps
+  vec2 rolCenter = vec2(W * 0.5, H - 9.0);
+  vec2 rolHalf = vec2(W * 0.5 - 14.0, 5.2);
+  float sdRol = sdRoundBox(d - rolCenter, rolHalf, 4.5);
+  float rolMask = 1.0 - smoothstep(-aa, aa, sdRol);
+  if (rolMask > 0.001) {
+    float ty = clamp((d.y - (rolCenter.y - rolHalf.y)) / (rolHalf.y * 2.0), 0.0, 1.0);
+    float cyl = sin(ty * 3.14159265);
+    float topSpec = exp(-pow((ty - 0.26) * 5.0, 2.0));
+    bool endcap = (d.x < 34.0 || d.x > W - 34.0);
+    vec3 base = endcap ? mix(u_accent, vec3(0.84, 0.75, 0.56), 0.55) : vec3(0.13, 0.12, 0.16);
+    vec3 rCol = clamp(base * (0.45 + 0.55 * cyl) + vec3(1.0) * (topSpec * (endcap ? 0.34 : 0.18)), 0.0, 1.0);
+    float a = rolMask * 0.98 * u_opacity;
+    outCol = vec4(rCol * a + outCol.rgb * (1.0 - a), a + outCol.a * (1.0 - a));
+  }
+
+  fragColor = outCol;
+}
+)";
+}  // namespace
+
 void ClockWidget::draw(const DrawContext& ctx) {
   Scene sc = build(currentTime());
   if (sc.w <= 0 || sc.h <= 0) return;
@@ -1880,9 +2127,31 @@ void ClockWidget::draw(const DrawContext& ctx) {
                     : m_cfg.valign == "bottom" ? (ctx.h - margin - bh * k)
                                                : (ctx.h - bh * k) / 2) -
                    y0 * k;
+  const float op = static_cast<float>(m_cfg.opacity);
+
+  // Single-pass analytic lacquer / bevel / 3D solar cabochon / seigaiha shader
+  // for the Japanese handcrafted timepiece before Canvas draws torii & text.
+  if (m_cfg.face == "japanese") {
+    if (!m_jpLacquer.valid()) m_jpLacquer.create(kJpLacquerVert, kJpLacquerFrag, "jp_lacquer");
+    if (m_jpLacquer.valid()) {
+      glUseProgram(m_jpLacquer.id());
+      glUniform2f(m_jpLacquer.uniform("u_surface"), ctx.w, ctx.h);
+      glUniform2f(m_jpLacquer.uniform("u_offset"), ox, oy);
+      glUniform1f(m_jpLacquer.uniform("u_scale"), k);
+      glUniform2f(m_jpLacquer.uniform("u_design"), sc.w, sc.h);
+      glUniform3f(m_jpLacquer.uniform("u_accent"), m_accent.r, m_accent.g, m_accent.b);
+      glUniform3f(m_jpLacquer.uniform("u_ink"), m_ink.r, m_ink.g, m_ink.b);
+      glUniform1f(m_jpLacquer.uniform("u_opacity"), op);
+      glUniform1i(m_jpLacquer.uniform("u_detail"), ornamentDetailLvl(m_cfg.ornamentDetail));
+      glEnable(GL_BLEND);
+      glBlendFuncSeparate(GL_ONE, GL_ONE_MINUS_SRC_ALPHA, GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
+      drawUnitQuad();
+      glDisable(GL_BLEND);
+    }
+  }
+
   m_canvas.begin(ctx.w, ctx.h, ctx.scale, ctx.text);
   m_canvas.setTransform(k, ox, oy);
-  const float op = static_cast<float>(m_cfg.opacity);
   const bool drawShadow = m_cfg.shadow > 0.001;
   const Color shColor =
       drawShadow ? withAlpha(m_noct.color(m_cfg.shadowColor, Color{0, 0, 0, 1}), static_cast<float>(m_cfg.shadow) * op)
