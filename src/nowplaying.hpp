@@ -141,6 +141,7 @@ private:
   Canvas m_canvas;
   Program m_cassetteProg;
   Program m_cardProg;
+  Program m_vinylProg;
   MediaService* m_media = nullptr;
   std::vector<Target> m_targets;
   std::string m_hover;

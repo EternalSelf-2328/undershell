@@ -655,27 +655,167 @@ Color NowPlayingWidget::tint(Color col, float a) const { return withAlpha(col, a
 
 // ── the pieces ────────────────────────────────────────────────────────────
 
-// The sleeve as a record: a black disc with its grooves, the artwork for a
-// label, and marks that go round while the song plays -- the artwork itself
-// cannot turn, so the grooves say that the disc does.
+// The sleeve as a record: single-pass anisotropic GLES 3.00 vinyl LP shader
+// (cast shadow, 180g concentric micro-grooves, radial hourglass specular lobes,
+// recessed center label & brushed-steel spindle pin) + optional circular artwork.
 void NowPlayingWidget::drawRecord(Canvas& c, const MediaState& s, const Places& p) {
-  (void)s;  // the sleeve says it all: no song properties change the drawing
+  (void)s;
   const float cx = p.cover.x + p.cover.w / 2, cy = p.cover.y + p.cover.h / 2, R = p.record, label = p.cover.w / 2;
-  c.circle(cx, cy, R, tint(Color{0.06F, 0.06F, 0.07F, 1}));
-  for (int i = 0; i < 6; ++i) c.circle(cx, cy, label + 7 + i * (R - label - 9) / 5, kClear, 1, tint(m_paint.ink, 0.06F));
-  // the light running over the grooves, and the lands between them
   const auto turn = static_cast<float>(m_spin);
-  c.arc(cx, cy, (R + label) / 2, R - label - 6, turn, turn + 0.55F, tint(m_paint.ink, 0.07F), false);
-  c.arc(cx, cy, (R + label) / 2, R - label - 6, turn + 3.14159F, turn + 3.69F, tint(m_paint.ink, 0.05F), false);
-  for (int i = 0; i < 3; ++i) {
-    const float a = turn + static_cast<float>(i) * 2.0944F;
-    const float s0 = std::sin(a), c0 = std::cos(a);
-    c.segment(cx + s0 * (label + 5), cy - c0 * (label + 5), cx + s0 * (R - 4), cy - c0 * (R - 4), 1.2F,
-              tint(m_paint.ink, 0.10F));
+
+  static constexpr const char* kVinylVert = R"(#version 300 es
+precision highp float;
+const vec2 kPos[3] = vec2[](vec2(-1.0, -1.0), vec2(3.0, -1.0), vec2(-1.0, 3.0));
+out vec2 v_uv;
+void main() {
+  vec2 p = kPos[gl_VertexID];
+  v_uv = vec2(p.x * 0.5 + 0.5, 0.5 - p.y * 0.5);
+  gl_Position = vec4(p, 0.0, 1.0);
+}
+)";
+  static constexpr const char* kVinylFrag = R"(#version 300 es
+precision highp float;
+in vec2 v_uv;
+out vec4 fragColor;
+uniform vec2 u_surface;
+uniform vec2 u_offset;
+uniform float u_scale;
+uniform vec4 u_disc;    // xy = center (design), z = R, w = labelR
+uniform float u_spin;
+uniform vec3 u_accent;
+uniform vec3 u_ink;
+uniform float u_opacity;
+uniform int u_hasArt;
+
+float hash21(vec2 p) {
+  p = fract(p * vec2(123.34, 456.21));
+  p += dot(p, p + 45.32);
+  return fract(p.x * p.y);
+}
+
+void main() {
+  vec2 px = v_uv * u_surface;
+  vec2 d = (px - u_offset) / max(0.001, u_scale);
+  float aa = max(0.65, 1.0 / max(0.25, u_scale));
+  vec2 c = u_disc.xy;
+  float R = u_disc.z;
+  float labR = u_disc.w;
+  vec2 lightDir = normalize(vec2(-0.58, -0.81));
+
+  vec2 p = d - c;
+  float r = length(p);
+  if (r > R + 12.0) discard;
+
+  // 1. Cast contact shadow beneath the vinyl disc onto the deck
+  float dSh = length(p - vec2(2.2, 3.4)) - (R + 0.5);
+  float shA = (1.0 - smoothstep(-1.5, 8.5, dSh)) * 0.48 * u_opacity;
+  vec4 outCol = vec4(0.0, 0.0, 0.0, shA);
+
+  float discMask = 1.0 - smoothstep(R - aa, R + aa, r);
+  if (discMask > 0.001) {
+    vec2 nrm = p / max(r, 1e-4);
+    float ndl = dot(nrm, lightDir);
+    float ang = atan(p.y, p.x);
+
+    // 2. Deep jet-black 180g PVC vinyl with concentric micro-grooves & track bands
+    float rn = clamp((r - labR) / max(1.0, R - labR), 0.0, 1.0);
+    float grooveArea = smoothstep(0.06, 0.14, rn) * (1.0 - smoothstep(0.92, 0.97, rn));
+    // Subtle track dividers (glossy silent bands at ~0.38 and ~0.68)
+    float trackGap = exp(-pow((rn - 0.38) * 34.0, 2.0)) + exp(-pow((rn - 0.68) * 34.0, 2.0));
+    float microGroove = (0.5 + 0.5 * sin(r * 2.85 + sin(ang - u_spin) * 0.6)) * grooveArea * (1.0 - trackGap * 0.72);
+    float fineGroove = (0.5 + 0.5 * sin(r * 6.2)) * grooveArea * 0.35;
+
+    // Physical anisotropic radial reflection: twin soft hourglass specular fans
+    // perpendicular to the studio key light + subtle rotating groove shimmer
+    float aniso = abs(cos(ang + 0.76));
+    float fanBroad = pow(aniso, 5.5) * 0.19;
+    float fanTight = pow(aniso, 22.0) * 0.28;
+    float spinShimmer = 0.86 + 0.14 * cos((ang - u_spin) * 3.0 + rn * 5.0);
+    float spec = (fanBroad + fanTight) * (0.45 + 0.55 * microGroove) * spinShimmer;
+    // Whisper of spectral groove diffraction along the specular fan
+    vec3 diffTint = mix(vec3(0.86, 0.90, 1.0), mix(u_accent, vec3(1.0, 0.92, 0.84), 0.5), 0.35 + 0.35 * sin(rn * 9.0 + ang * 2.0));
+
+    vec3 vinyl = vec3(0.038, 0.038, 0.046) + vec3(0.022) * (microGroove * 0.7 + fineGroove * 0.3);
+    vinyl += diffTint * spec;
+    // Glossy silent lead-out ring near center label
+    float runout = (1.0 - grooveArea) * step(labR, r) * step(r, R - 2.0);
+    vinyl += vec3(0.045) * pow(aniso, 10.0) * runout;
+
+    // Chamfered outer vinyl edge with crisp top-left specular glint
+    float outerRim = smoothstep(R - 2.8, R - 0.4, r);
+    vinyl += vec3(0.92, 0.94, 1.0) * max(0.0, ndl) * outerRim * 0.28;
+    vinyl *= 1.0 - max(0.0, -ndl) * outerRim * 0.40;
+
+    // 3. Center audiophile record label (drawn by shader when no album artwork)
+    float labMask = 1.0 - smoothstep(labR - aa, labR + aa, r);
+    if (labMask > 0.001 && u_hasArt == 0) {
+      vec3 labBase = mix(vec3(0.115, 0.112, 0.138), u_accent * 0.32, 0.38);
+      labBase *= 0.88 + 0.18 * ndl;
+      labBase += (hash21(floor(d * 1.6)) - 0.5) * 0.012;
+      // Crisp accent editorial ring + fine inner registration ring
+      float ringOut = 1.0 - smoothstep(1.1, 1.1 + aa, abs(r - (labR - 3.2)));
+      float ringIn = 1.0 - smoothstep(0.6, 0.6 + aa, abs(r - (labR - 8.5)));
+      // Rotating small index marker dot on the label so spin is unmistakable
+      vec2 dotPos = vec2(sin(u_spin), -cos(u_spin)) * (labR - 6.0);
+      float dotM = 1.0 - smoothstep(1.4 - aa, 1.4 + aa, length(p - dotPos));
+      labBase = mix(labBase, u_accent, ringOut * 0.82);
+      labBase = mix(labBase, u_ink, ringIn * 0.24);
+      labBase = mix(labBase, u_ink, dotM * 0.78);
+      vinyl = mix(vinyl, clamp(labBase, 0.0, 1.0), labMask);
+    }
+    // Crisp recessed rim groove around the center label
+    float labRim = 1.0 - smoothstep(0.9, 0.9 + aa, abs(r - labR));
+    vinyl = mix(vinyl, vec3(0.015, 0.015, 0.020), labRim * 0.75);
+
+    // 4. Machined brushed-steel center spindle pin (only if no art; if art, drawn over art below)
+    if (u_hasArt == 0) {
+      float spR = 4.6;
+      float spSh = 1.0 - smoothstep(spR - 0.5, spR + 2.2, length(p - vec2(0.8, 1.2)));
+      vinyl *= 1.0 - spSh * 0.55;
+      float spM = 1.0 - smoothstep(spR - aa, spR + aa, r);
+      if (spM > 0.001) {
+        vec2 sp = p / spR;
+        float z = sqrt(max(0.0, 1.0 - min(dot(sp, sp), 1.0)));
+        vec3 N = normalize(vec3(sp.x, sp.y, z));
+        vec3 L = normalize(vec3(-0.48, -0.58, 0.66));
+        float diff = clamp(dot(N, L), 0.0, 1.0);
+        float glint = pow(clamp(dot(N, normalize(L + vec3(0.0, 0.0, 1.0))), 0.0, 1.0), 22.0);
+        vec3 steel = vec3(0.32, 0.33, 0.38) * (0.45 + 0.65 * diff) + vec3(1.0) * (glint * 0.55);
+        vinyl = mix(vinyl, clamp(steel, 0.0, 1.0), spM);
+      }
+    }
+
+    float a = discMask * u_opacity;
+    outCol = vec4(clamp(vinyl, 0.0, 1.0) * a + outCol.rgb * (1.0 - a), a + outCol.a * (1.0 - a));
   }
-  if (m_art.tex) c.image(m_art.tex, m_art.w, m_art.h, p.cover.x, p.cover.y, p.cover.w, p.cover.h, label, m_paint.op);
-  else c.circle(cx, cy, label, tint(m_noct.color("surface_variant", m_paint.surface)));
-  c.circle(cx, cy, 4, tint(m_paint.surface, 0.9F));  // the spindle hole
+
+  fragColor = outCol;
+}
+)";
+  if (!m_vinylProg.valid()) m_vinylProg.create(kVinylVert, kVinylFrag, "np_vinyl");
+  if (m_vinylProg.valid()) {
+    glUseProgram(m_vinylProg.id());
+    glUniform2f(m_vinylProg.uniform("u_surface"), m_boxW, m_boxH);
+    glUniform2f(m_vinylProg.uniform("u_offset"), m_ox, m_oy);
+    glUniform1f(m_vinylProg.uniform("u_scale"), m_k);
+    glUniform4f(m_vinylProg.uniform("u_disc"), cx, cy, R, label);
+    glUniform1f(m_vinylProg.uniform("u_spin"), turn);
+    glUniform3f(m_vinylProg.uniform("u_accent"), m_accent.r, m_accent.g, m_accent.b);
+    glUniform3f(m_vinylProg.uniform("u_ink"), m_paint.ink.r, m_paint.ink.g, m_paint.ink.b);
+    glUniform1f(m_vinylProg.uniform("u_opacity"), m_paint.op);
+    glUniform1i(m_vinylProg.uniform("u_hasArt"), m_art.tex ? 1 : 0);
+    glEnable(GL_BLEND);
+    glBlendFuncSeparate(GL_ONE, GL_ONE_MINUS_SRC_ALPHA, GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
+    drawUnitQuad();
+    glDisable(GL_BLEND);
+  }
+  // Restore Canvas transform state if artwork & spindle pin need to be drawn on top
+  if (m_art.tex) {
+    c.image(m_art.tex, m_art.w, m_art.h, p.cover.x, p.cover.y, p.cover.w, p.cover.h, label, m_paint.op);
+    c.circle(cx + 0.8F, cy + 1.2F, 4.8F, Color{0, 0, 0, 0.45F * m_paint.op});
+    c.circle(cx, cy, 4.6F, Color{0.48F, 0.49F, 0.54F, m_paint.op}, 0.9F, Color{0.85F, 0.87F, 0.92F, 0.75F * m_paint.op});
+    c.circle(cx - 1.1F, cy - 1.1F, 1.3F, Color{1, 1, 1, 0.65F * m_paint.op});
+  }
 }
 
 void NowPlayingWidget::drawSleeve(Canvas& c, const MediaState& s, const Places& p) {
