@@ -158,15 +158,55 @@ animated = false
 image = "sprites/atlas.png"
 rect = [8, 0, 8, 8]
 filter = "nearest"
-align = "center"
+anchor = "top_center"
 scale = 2.0
 offset = [0, -4]
+angle = -8.0
+sway_deg = 3.0
+bob_px = 2.0
+shadow = true
+
+[[surface.ornaments]]
+image = "sprites/atlas.png"
+rect = [8, 0, 8, 8]
+anchor = "bottom_right"
+scale = 1.0
+offset = [-2, -2]
+shadow = true
 
 [clock]
 dial = { image = "sprites/atlas.png", rect = [0, 0, 8, 8], filter = "nearest" }
 hour_hand = { image = "sprites/atlas.png", rect = [8, 0, 8, 8], filter = "nearest" }
 minute_hand = { image = "sprites/atlas.png", rect = [8, 0, 8, 8], filter = "nearest" }
 pivot = [0.5, 0.8]
+split_badges = true
+
+[sysmon]
+split_badges = true
+bar_fill_alt = { image = "sprites/atlas.png", rect = [8, 0, 8, 8] }
+
+[pet]
+image = "sprites/atlas.png"
+rect = [8, 0, 8, 8]
+filter = "nearest"
+scale = 2.0
+bob_px = 4.0
+sway_deg = 5.0
+pulse_strength = 0.15
+shadow = true
+animated = false
+
+[pet.speech]
+enabled = true
+style = "pixel"
+bg = "#102030"
+border = "#ff0000"
+text = "#ffffff"
+interval = 10.0
+duration = 5.0
+typewriter_cps = 30.0
+idle_phrases = ["Hello world!"]
+music_phrases = ["Nice groove!"]
 
 [now_playing]
 frame = { image = "sprites/atlas.png", rect = [0, 0, 8, 8], slice = [2, 2, 2, 2], slice_scale = 2.0, filter = "nearest" }
@@ -208,7 +248,18 @@ idle_fps = 12
     CHECK(!demo->surface.animated);
     CHECK(demo->surface.topOrnament.valid());
     CHECK(demo->surface.topOrnament.sprite.rect == (std::array<int, 4>{8, 0, 8, 8}));
+    CHECK(demo->surface.topOrnament.anchor == "top_center");
+    CHECK(demo->surface.topOrnament.shadow);
+    CHECK(demo->surface.ornaments.size() == 1);
+    CHECK(demo->surface.ornaments[0].anchor == "bottom_right");
     CHECK(demo->clock.dial.hasRect());
+    CHECK(demo->clock.splitBadges);
+    CHECK(demo->sysmon.splitBadges);
+    CHECK(demo->sysmon.barFillAlt.valid());
+    CHECK(demo->pet.valid());
+    CHECK(demo->pet.speech.enabled);
+    CHECK(demo->pet.speech.idlePhrases.size() == 1);
+    CHECK(demo->pet.speech.musicPhrases.size() == 1);
     CHECK(demo->nowPlaying.frame.isNineSlice());
     CHECK(demo->nowPlaying.progressFill.isNineSlice());
     CHECK(demo->visualizer.animated);
@@ -339,6 +390,44 @@ idle_fps = 12
     const auto pClk = renderWidgetThemed("clock", "face = 'analog'\n", W / 2, H / 2);
     CHECK(pClk[3] > 200); // opaque dial + hands rendered at center
 
+    // Phase 4/5: weather, notes, activity themed rendering (animated = false -> 0 idle redraws)
+    const auto pWx = renderWidgetThemed("weather", "layout = 'now'\n");
+    CHECK(pWx[0] > 100 && pWx[3] > 200);
+    const auto pNotes = renderWidgetThemed("notes", "plate = 'paper'\n");
+    CHECK(pNotes[0] > 100 && pNotes[3] > 200);
+    const auto pAct = renderWidgetThemed("activity", "layout = 'grid'\n");
+    CHECK(pAct[0] > 100 && pAct[3] > 200);
+
+    // Themed pet companion: renders sprite, stays idle when animated=false, reacts to click with speech bubble
+    {
+      auto pet = createWidget("pet");
+      CHECK(pet != nullptr);
+      WidgetConfig wc;
+      wc.type = "pet";
+      wc.width = W;
+      wc.height = H;
+      wc.options = toml::parse("theme = 'pixel-demo'\ntheme_speech = true\n");
+      pet->configure(wc, testPalette());
+      TickContext tc;
+      CHECK(!pet->animating(tc)); // animated = false, no pulse/bubble -> 0 idle redraws
+      // Simulate tap -> triggers pulse + contextual speech bubble
+      PointerEvent press{PointerEvent::Press, W * 0.5F, H * 0.5F, 0x110};
+      PointerEvent rel{PointerEvent::Release, W * 0.5F, H * 0.5F, 0x110};
+      CHECK(pet->onPointer(press));
+      CHECK(pet->onPointer(rel));
+      CHECK(pet->animating(tc)); // pulse + bubble active
+      glClearColor(0, 0, 0, 0);
+      glClear(GL_COLOR_BUFFER_BIT);
+      DrawContext dc;
+      dc.w = W;
+      dc.h = H;
+      dc.scale = 1.0F;
+      dc.text = &tr;
+      pet->draw(dc);
+      const auto pPet = readPixel(W / 2, H - 12, H);
+      CHECK(pPet[1] > 100 && pPet[3] > 200); // green synthetic companion sprite rendered
+    }
+
     // Phase 3: visualizer with single-pass local GLSL shader reading u_bands + u_flare
     {
       auto viz = createWidget("visualizer");
@@ -367,8 +456,8 @@ idle_fps = 12
       dc.scale = 1.0F;
       dc.text = &tr;
       viz->draw(dc);
-      const auto pViz = readPixel(W / 2, H / 2, H);
-      // viz.glsl outputs green channel proportional to u_bands + u_flare (darkened slightly by overlay scanline on even rows)
+      const auto pViz = readPixel(4, H / 2, H);
+      // viz.glsl outputs green channel proportional to u_bands + u_flare (clear of top_center ornament)
       CHECK(pViz[1] > 100 && pViz[0] < 20 && pViz[3] > 200);
     }
 

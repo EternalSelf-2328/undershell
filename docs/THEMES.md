@@ -27,7 +27,7 @@ All asset paths in `theme.toml` must be relative paths inside the theme folder; 
   [general]
   theme = "my-theme"
   ```
-- **Per widget** (`clock`, `now_playing`, `calendar`, `system`, `visualizer`):
+- **Per widget** (`clock`, `now_playing`, `calendar`, `system`, `weather`, `notes`, `activity`, `pet`, `visualizer`):
   ```toml
   [[widget]]
   type = "now_playing"
@@ -89,9 +89,26 @@ animated = false                        # false = 0 redraws when idle
 image = "sprites/atlas.png"
 rect = [48, 0, 32, 16]
 filter = "nearest"
-align = "center"              # "left" | "center" | "right"
+anchor = "top_center"         # top_left | top_center | top_right | bottom_left | bottom_center | bottom_right | center
 scale = 2.0
 offset = [0, -8]
+angle = 0.0                   # resting tilt in degrees
+sway_deg = 3.0                # animated sway amplitude (degrees)
+bob_px = 2.0                  # animated vertical float (px)
+shadow = true                 # soft drop shadow beneath the ornament
+shader = "shaders/foil.glsl"  # optional single-pass GLSL shader over the ornament
+
+# Multiple animated corner/edge ornaments can be added with [[surface.ornaments]]:
+[[surface.ornaments]]
+image = "sprites/atlas.png"
+rect = [48, 0, 32, 16]
+anchor = "top_left"
+offset = [-10, -8]
+scale = 1.5
+angle = -12.0
+sway_deg = 2.5
+bob_px = 2.0
+shadow = true
 
 # Any sprite key accepts either a plain path ("sprites/foo.png") or an inline table
 # { image = "sprites/atlas.png", rect = [x,y,w,h], slice = [l,r,t,b], slice_scale = 1.0, filter = "nearest", tint = "none" }.
@@ -102,6 +119,7 @@ hour_hand = { image = "sprites/atlas.png", rect = [128, 48, 16, 64], filter = "n
 minute_hand = { image = "sprites/atlas.png", rect = [144, 48, 16, 80], filter = "nearest" }
 second_hand = { image = "sprites/atlas.png", rect = [160, 48, 8, 88], filter = "nearest" }
 pivot = [0.5, 0.82]           # normalized rotation pivot of the hands
+split_badges = false          # true = two-tone contrasted badges behind hours/minutes
 shader = "shaders/clock_bg.glsl"
 overlay_shader = "shaders/overlay.glsl"
 animated = false
@@ -123,7 +141,55 @@ frame = "sprites/sys_frame.png"
 frame_slice = [14, 14, 14, 14]
 bar_bg = { image = "sprites/atlas.png", rect = [48, 16, 32, 8], slice = [4, 4, 2, 2] }
 bar_fill = { image = "sprites/atlas.png", rect = [48, 24, 32, 8], slice = [4, 4, 2, 2] }
+bar_fill_alt = { image = "sprites/atlas.png", rect = [48, 32, 32, 8], slice = [4, 4, 2, 2] }
+split_badges = false          # true = alternating primary/secondary beveled metric badges
 animated = false
+
+[weather]
+shader = "shaders/bg.glsl"
+overlay_shader = "shaders/overlay.glsl"
+animated = false
+
+[notes]
+shader = "shaders/bg.glsl"
+overlay_shader = "shaders/overlay.glsl"
+animated = false
+
+[activity]
+shader = "shaders/bg.glsl"
+overlay_shader = "shaders/overlay.glsl"
+animated = false
+
+# Themed animated companion for the `pet` widget
+[pet]
+image = "sprites/atlas.png"
+rect = [0, 0, 64, 96]
+filter = "nearest"
+scale = 1.5
+bob_px = 6.0                  # vertical float amplitude (px)
+bob_hz = 0.55
+sway_deg = 4.5                # gentle sway/tilt amplitude (degrees)
+sway_hz = 0.35
+pulse_strength = 0.14         # scale pulse on click or audio kick
+shadow = true                 # projected shadow beneath the floating sprite
+shader = "shaders/foil.glsl"  # optional single-pass shader over the sprite
+animated = true
+
+[pet.speech]
+enabled = true
+style = "pixel"               # pixel | rounded
+bg = "#161822"
+border = "#f5b700"
+text = "#fff8e7"
+font = "MyUIFont"             # defaults to [fonts].ui
+font_size = 13
+interval = 28.0               # seconds between automatic phrases (0 = click only)
+duration = 6.0
+typewriter_cps = 28.0         # characters/sec (0 = instant)
+idle_phrases = ["Ready when you are.", "All systems nominal."]
+music_phrases = ["Great beat!", "Turn it up!"]
+low_battery_phrases = ["Running low on battery."]
+high_cpu_phrases = ["CPU is working hard!"]
 
 [visualizer]
 shader = "shaders/viz.glsl"   # single-pass GLSL ES 3.00 fragment shader

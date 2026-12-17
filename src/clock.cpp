@@ -3151,6 +3151,25 @@ void ClockWidget::draw(const DrawContext& ctx) {
   }
 
   m_canvas.begin(ctx.w, ctx.h, ctx.scale, ctx.text);
+  // Optional contrasted two-tone split badges behind hours/minutes ([clock].split_badges = true)
+  if (activeTheme && activeTheme->clock.splitBadges) {
+    const float padX = ctx.w * 0.06F;
+    const float padY = ctx.h * 0.10F;
+    const float gap = std::max(8.0F, ctx.w * 0.035F);
+    const float bh = ctx.h * 0.56F;
+    const float bw = (ctx.w - padX * 2.0F - gap) * 0.5F;
+    const float rad = std::clamp(bh * 0.14F, 4.0F, 12.0F);
+    const Color leftC = m_themeColors.secondary;
+    const Color rightC = m_themeColors.primary;
+    const Color bdDark{0.03F, 0.05F, 0.07F, 0.90F * op};
+    m_canvas.roundRect(padX, padY + 2.0F, bw, bh, rad, Color{0, 0, 0, 0.32F * op});
+    m_canvas.roundRect(padX, padY, bw, bh, rad, Color{leftC.r, leftC.g, leftC.b, 0.88F * op}, 2.0F,
+                       bdDark);
+    const float rx = padX + bw + gap;
+    m_canvas.roundRect(rx, padY + 2.0F, bw, bh, rad, Color{0, 0, 0, 0.32F * op});
+    m_canvas.roundRect(rx, padY, bw, bh, rad, Color{rightC.r, rightC.g, rightC.b, 0.88F * op}, 2.0F,
+                       bdDark);
+  }
   m_canvas.setTransform(k, ox, oy);
   // Floating typographic faces get a crisp directional contact shadow by default
   // so pale ink remains legible on both light and dark wallpapers.

@@ -6,6 +6,7 @@
 #pragma once
 
 #include "canvas.hpp"
+#include "themes.hpp"
 #include "weatherfeed.hpp"
 #include "widget.hpp"
 
@@ -18,6 +19,7 @@ struct WeatherConfig {
   std::string layout = "now";    // now card week hours
   std::string units = "metric";  // metric imperial
   std::string plate = "glass";   // glass solid none
+  std::string theme;             // local theme id ("" = global, "none" = native)
   std::string accent = "primary", ink = "on_surface";
   std::string font = "Space Grotesk";
   std::string icons = "color";   // color mono
@@ -33,6 +35,7 @@ public:
   void configure(const WidgetConfig& cfg, const NoctaliaState& noct) override;
   void tick(const TickContext& ctx) override;
   void draw(const DrawContext& ctx) override;
+  [[nodiscard]] bool animating(const TickContext& ctx) const override;
   [[nodiscard]] double nextWakeup(double now) const override;
   [[nodiscard]] bool wantsWeather() const override { return true; }
   [[nodiscard]] Color accent() const override { return m_accent; }
@@ -51,6 +54,9 @@ private:
   Color m_accent, m_ink, m_surface;
   bool m_es = false;
   Canvas m_canvas;
+  ThemeRenderer m_themeRender;
+  NoctaliaState m_noct;
+  ResolvedThemeColors m_themeColors{};
 };
 
 }  // namespace undershell

@@ -313,6 +313,7 @@ inline const std::vector<PropSpec>& schemaFor(const std::string& type) {
   };
   static const std::vector<PropSpec> notes = {
       {K::Enum, "plate", "Plate", "Fondo", {"paper", "glass", "none"}, 0, 0, 0, 0, "paper"},
+      {K::Text, "theme", "Theme", "Tema", {}, 0, 0, 0, 0, ""},
       {K::Color, "paper", "Paper", "Papel", {"#ffe58a", "#ffb3c7", "#b8f0c8", "#a8d8ff", "#e0c8ff", "#ffffff", "#2b2b30"}, 0, 0, 0, 0,
        "#ffe58a"},
       {K::Color, "ink", "Ink", "Tinta", {}, 0, 0, 0, 0, "auto"},
@@ -332,6 +333,7 @@ inline const std::vector<PropSpec>& schemaFor(const std::string& type) {
       {K::Enum, "units", "Units", "Unidades", {"metric", "imperial"}, 0, 0, 0, 0, "metric"},
       {K::Bool, "place", "Show the place", "Mostrar el lugar", {}, 0, 1, 1, 1},
       {K::Enum, "plate", "Plate", "Fondo", {"glass", "solid", "none"}, 0, 0, 0, 0, "glass"},
+      {K::Text, "theme", "Theme", "Tema", {}, 0, 0, 0, 0, ""},
       {K::Enum, "icons", "Icons", "Iconos", {"color", "mono"}, 0, 0, 0, 0, "color"},
       {K::Font, "font", "Font", "Fuente", {}, 0, 0, 0, 0, "Space Grotesk"},
       {K::Color, "accent", "Accent", "Acento", {}, 0, 0, 0, 0, "primary"},
@@ -379,6 +381,7 @@ inline const std::vector<PropSpec>& schemaFor(const std::string& type) {
       {K::Bool, "show_total", "Count", "Conteo", {}, 0, 1, 1, 1},
       {K::Number, "react", "With the music", "Con la música", {}, 0, 1, 0.05, 0},
       {K::Enum, "plate", "Plate", "Fondo", {"glass", "solid", "none"}, 0, 0, 0, 0, "glass"},
+      {K::Text, "theme", "Theme", "Tema", {}, 0, 0, 0, 0, ""},
       {K::Font, "font", "Font", "Fuente", {}, 0, 0, 0, 0, "Space Grotesk"},
       {K::Color, "accent", "Accent", "Acento", {}, 0, 0, 0, 0, "primary"},
       {K::Color, "ink", "Ink", "Tinta", {}, 0, 0, 0, 0, "on_surface"},
@@ -392,6 +395,8 @@ inline const std::vector<PropSpec>& schemaFor(const std::string& type) {
   };
   static const std::vector<PropSpec> pet = {
       petSpeciesProperty(),
+      {K::Text, "theme", "Theme", "Tema", {}, 0, 0, 0, 0, ""},
+      {K::Bool, "theme_speech", "Theme speech", "Frases del tema", {}, 0, 1, 1, 1},
       // how it is drawn when it has painted frames: chibi or side-view pixel art
       {K::Enum, "art", "Art", "Dibujo", {"chibi", "pixel"}, 0, 0, 0, 0, "chibi", false, false, "",
        {{"Chibi", "Chibi"}, {"Pixel art, side view", "Pixel art de perfil"}}},

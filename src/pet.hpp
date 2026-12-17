@@ -6,6 +6,7 @@
 #include "petart.hpp"
 #include "petframes.hpp"
 #include "petlife.hpp"
+#include "themes.hpp"
 #include "widget.hpp"
 
 #include <cstdint>
@@ -82,6 +83,8 @@ private:
   void lifeEvents(const TickContext& ctx, double dt);  // notifications, coming back, the battery, the hour, breaks
   void react(const std::string& how);
   void drawBubble(const DrawContext& ctx, float spriteX, float spriteY, float pixel, int side);
+  void triggerThemeSpeech(const ThemeSpec& th, bool music, bool lowBat, bool highCpu);
+  void drawThemedPet(const DrawContext& ctx, const ThemeSpec& th);
   void watchWallpaper(const std::string& path);
   void uploadFrame(const std::uint8_t* pixels, int side);
 
@@ -177,6 +180,16 @@ private:
   uint64_t m_rng = 0x853C49E6748FEA9BULL;
   std::vector<Rect> m_windows;
   Canvas m_canvas;
+  // themed companion state (used only when active theme defines [pet])
+  std::string m_theme;
+  bool m_themeSpeech = true;
+  NoctaliaState m_themeNoct;
+  ThemeRenderer m_themeRender;
+  double m_themeTime = 0, m_themeEnergy = 0, m_themePulse = 0;
+  double m_speechAge = 0, m_speechCooldown = 4.0, m_sysCheckAt = -999.0;
+  bool m_lowBatCache = false, m_highCpuCache = false;
+  std::string m_speechText;
+  size_t m_speechIdx = 0;
 };
 
 }  // namespace undershell

@@ -7,6 +7,7 @@
 #pragma once
 
 #include "canvas.hpp"
+#include "themes.hpp"
 #include "widget.hpp"
 
 #include <string>
@@ -17,6 +18,7 @@ namespace undershell {
 struct NotesConfig {
   std::string file;                 // the .md; empty: the data folder's notes/<id>.md
   std::string plate = "paper";      // paper glass none
+  std::string theme;                // local theme id ("" = global, "none" = native)
   std::string paper = "#ffe58a";    // the sticky note's colour
   std::string ink = "auto";         // auto: dark on paper, the theme's text otherwise
   std::string accent = "primary";   // headings' marks, ticked boxes
@@ -31,6 +33,7 @@ class NotesWidget final : public WidgetImpl {
 public:
   void configure(const WidgetConfig& cfg, const NoctaliaState& noct) override;
   void draw(const DrawContext& ctx) override;
+  [[nodiscard]] bool animating(const TickContext& ctx) const override;
   [[nodiscard]] Color accent() const override { return m_accentC; }
   [[nodiscard]] std::vector<Rect> inputRects() const override;
   bool onPointer(const PointerEvent& ev) override;
@@ -68,6 +71,9 @@ private:
   };
   std::vector<Box> m_boxes;  // the tick boxes as last drawn
   int m_hover = -1;
+  ThemeRenderer m_themeRender;
+  NoctaliaState m_noct;
+  ResolvedThemeColors m_themeColors{};
 };
 
 }  // namespace undershell

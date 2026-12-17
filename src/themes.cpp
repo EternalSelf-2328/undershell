@@ -226,6 +226,14 @@ bool parseSpriteNode(const toml::node* node, const std::string& themeDir, Sprite
   return true;
 }
 
+void readStringArray(const toml::node* node, std::vector<std::string>& out) {
+  const auto* arr = node ? node->as_array() : nullptr;
+  if (!arr) return;
+  for (const auto& elem : *arr) {
+    if (const auto s = elem.value<std::string>(); s && !s->empty()) out.push_back(*s);
+  }
+}
+
 bool parseOrnamentTable(const toml::table& tbl, const std::string& themeDir, OrnamentSpec& out,
                         std::string& errOut, ThemeFilter defaultFilter) {
   if (tbl["sprite"].node()) {
@@ -241,7 +249,11 @@ bool parseOrnamentTable(const toml::table& tbl, const std::string& themeDir, Orn
     if (const auto f = tbl["filter"].value<std::string>()) out.sprite.filter = parseFilter(*f);
     if (const auto tn = tbl["tint"].value<std::string>()) out.sprite.tint = parseTint(*tn);
   }
-  out.align = tbl["align"].value_or(std::string("center"));
+  if (const auto anc = tbl["anchor"].value<std::string>(); anc && !anc->empty()) {
+    out.anchor = *anc;
+  } else if (const auto al = tbl["align"].value<std::string>(); al && !al->empty()) {
+    out.anchor = (*al == "left") ? "top_left" : (*al == "right") ? "top_right" : "top_center";
+  }
   out.scale = std::clamp(static_cast<float>(tbl["scale"].value_or(1.0)), 0.1F, 16.0F);
   std::array<float, 2> off{0.0F, 0.0F};
   if (readFloatArray(tbl["offset"].node(), off)) {
@@ -251,6 +263,30 @@ bool parseOrnamentTable(const toml::table& tbl, const std::string& themeDir, Orn
     out.offsetX = static_cast<float>(tbl["offset_x"].value_or(0.0));
     out.offsetY = static_cast<float>(tbl["offset_y"].value_or(0.0));
   }
+  out.angleDeg = std::clamp(static_cast<float>(tbl["angle"].value_or(0.0)), -180.0F, 180.0F);
+  out.swayDeg = std::clamp(static_cast<float>(tbl["sway_deg"].value_or(0.0)), 0.0F, 45.0F);
+  out.swayHz = std::clamp(static_cast<float>(tbl["sway_hz"].value_or(0.35)), 0.05F, 5.0F);
+  out.bobPx = std::clamp(static_cast<float>(tbl["bob_px"].value_or(0.0)), 0.0F, 40.0F);
+  out.bobHz = std::clamp(static_cast<float>(tbl["bob_hz"].value_or(0.5)), 0.05F, 5.0F);
+  out.shadow = tbl["shadow"].value_or(false);
+  out.shader = tbl["shader"].value_or(std::string{});
+  if (!validateRelPath(themeDir, out.shader, errOut)) return false;
+  return true;
+}
+
+bool parseCardBlock(const toml::table* tbl, const std::string& themeDir, ThemeCardBlock& out,
+                    std::string& errOut, ThemeFilter defaultFilter) {
+  if (!tbl) return true;
+  if (!parseSpriteNode((*tbl)["frame"].node(), themeDir, out.frame, errOut, defaultFilter))
+    return false;
+  readIntArray((*tbl)["frame_slice"].node(), out.frame.slice);
+  if (const auto sc = (*tbl)["slice_scale"].value<double>())
+    out.frame.sliceScale = std::clamp(static_cast<float>(*sc), 0.25F, 16.0F);
+  out.shader = (*tbl)["shader"].value_or(std::string{});
+  out.overlayShader = (*tbl)["overlay_shader"].value_or(std::string{});
+  if (!validateRelPath(themeDir, out.shader, errOut)) return false;
+  if (!validateRelPath(themeDir, out.overlayShader, errOut)) return false;
+  out.animated = (*tbl)["animated"].value_or(false);
   return true;
 }
 
@@ -440,6 +476,7 @@ ThemeSpec parseThemeToml(const std::string& id, const std::string& themeDir,
                          defaultFilter))
       return spec;
     readFloatArray((*clk)["pivot"].node(), spec.clock.pivot);
+    spec.clock.splitBadges = (*clk)["split_badges"].value_or(false);
     spec.clock.shader = (*clk)["shader"].value_or(std::string{});
     spec.clock.overlayShader = (*clk)["overlay_shader"].value_or(std::string{});
     if (!validateRelPath(themeDir, spec.clock.shader, spec.error)) return spec;
@@ -517,11 +554,16 @@ ThemeSpec parseThemeToml(const std::string& id, const std::string& themeDir,
     if (!parseSpriteNode((*sys)["bar_fill"].node(), themeDir, spec.sysmon.barFill, spec.error,
                          defaultFilter))
       return spec;
+    if (!parseSpriteNode((*sys)["bar_fill_alt"].node(), themeDir, spec.sysmon.barFillAlt,
+                         spec.error, defaultFilter))
+      return spec;
     std::array<int, 4> barSlice{0, 0, 0, 0};
     if (readIntArray((*sys)["bar_slice"].node(), barSlice)) {
       if (!spec.sysmon.barBg.isNineSlice()) spec.sysmon.barBg.slice = barSlice;
       if (!spec.sysmon.barFill.isNineSlice()) spec.sysmon.barFill.slice = barSlice;
+      if (!spec.sysmon.barFillAlt.isNineSlice()) spec.sysmon.barFillAlt.slice = barSlice;
     }
+    spec.sysmon.splitBadges = (*sys)["split_badges"].value_or(false);
     spec.sysmon.ringShader = (*sys)["ring_shader"].value_or(std::string{});
     spec.sysmon.shader = (*sys)["shader"].value_or(std::string{});
     spec.sysmon.overlayShader = (*sys)["overlay_shader"].value_or(std::string{});
@@ -529,6 +571,63 @@ ThemeSpec parseThemeToml(const std::string& id, const std::string& themeDir,
     if (!validateRelPath(themeDir, spec.sysmon.shader, spec.error)) return spec;
     if (!validateRelPath(themeDir, spec.sysmon.overlayShader, spec.error)) return spec;
     spec.sysmon.animated = (*sys)["animated"].value_or(false);
+  }
+
+  if (!parseCardBlock(root["weather"].as_table(), themeDir, spec.weather, spec.error, defaultFilter))
+    return spec;
+  if (!parseCardBlock(root["notes"].as_table(), themeDir, spec.notes, spec.error, defaultFilter))
+    return spec;
+  if (!parseCardBlock(root["activity"].as_table(), themeDir, spec.activity, spec.error,
+                      defaultFilter))
+    return spec;
+
+  if (const auto* pet = root["pet"].as_table()) {
+    if ((*pet)["sprite"].node()) {
+      if (!parseSpriteNode((*pet)["sprite"].node(), themeDir, spec.pet.sprite, spec.error,
+                           defaultFilter))
+        return spec;
+    } else {
+      const std::string img = (*pet)["image"].value_or(std::string{});
+      if (!validateRelPath(themeDir, img, spec.error)) return spec;
+      spec.pet.sprite.path = img;
+      spec.pet.sprite.filter = defaultFilter;
+      readIntArray((*pet)["rect"].node(), spec.pet.sprite.rect);
+      if (const auto f = (*pet)["filter"].value<std::string>())
+        spec.pet.sprite.filter = parseFilter(*f);
+    }
+    spec.pet.scale = std::clamp(static_cast<float>((*pet)["scale"].value_or(1.0)), 0.1F, 16.0F);
+    spec.pet.bobPx = std::clamp(static_cast<float>((*pet)["bob_px"].value_or(6.0)), 0.0F, 40.0F);
+    spec.pet.bobHz = std::clamp(static_cast<float>((*pet)["bob_hz"].value_or(0.55)), 0.05F, 5.0F);
+    spec.pet.swayDeg =
+        std::clamp(static_cast<float>((*pet)["sway_deg"].value_or(4.5)), 0.0F, 45.0F);
+    spec.pet.swayHz = std::clamp(static_cast<float>((*pet)["sway_hz"].value_or(0.35)), 0.05F, 5.0F);
+    spec.pet.pulseStrength =
+        std::clamp(static_cast<float>((*pet)["pulse_strength"].value_or(0.14)), 0.0F, 0.5F);
+    spec.pet.shadow = (*pet)["shadow"].value_or(true);
+    spec.pet.shader = (*pet)["shader"].value_or(std::string{});
+    if (!validateRelPath(themeDir, spec.pet.shader, spec.error)) return spec;
+    spec.pet.animated = (*pet)["animated"].value_or(true);
+
+    if (const auto* sp = (*pet)["speech"].as_table()) {
+      spec.pet.speech.enabled = (*sp)["enabled"].value_or(true);
+      spec.pet.speech.style = (*sp)["style"].value_or(std::string("pixel"));
+      readHexColor(*sp, "bg", spec.pet.speech.bg, spec.pet.speech.hasBg);
+      readHexColor(*sp, "border", spec.pet.speech.border, spec.pet.speech.hasBorder);
+      readHexColor(*sp, "text", spec.pet.speech.text, spec.pet.speech.hasText);
+      spec.pet.speech.font = (*sp)["font"].value_or(std::string{});
+      spec.pet.speech.fontSize =
+          std::clamp(static_cast<float>((*sp)["font_size"].value_or(13.0)), 8.0F, 36.0F);
+      spec.pet.speech.interval =
+          std::clamp(static_cast<float>((*sp)["interval"].value_or(28.0)), 0.0F, 600.0F);
+      spec.pet.speech.duration =
+          std::clamp(static_cast<float>((*sp)["duration"].value_or(6.0)), 1.0F, 60.0F);
+      spec.pet.speech.typewriterCps =
+          std::clamp(static_cast<float>((*sp)["typewriter_cps"].value_or(28.0)), 0.0F, 200.0F);
+      readStringArray((*sp)["idle_phrases"].node(), spec.pet.speech.idlePhrases);
+      readStringArray((*sp)["music_phrases"].node(), spec.pet.speech.musicPhrases);
+      readStringArray((*sp)["low_battery_phrases"].node(), spec.pet.speech.lowBatteryPhrases);
+      readStringArray((*sp)["high_cpu_phrases"].node(), spec.pet.speech.highCpuPhrases);
+    }
   }
 
   if (const auto* viz = root["visualizer"].as_table()) {
@@ -806,7 +905,8 @@ bool ThemeRenderer::drawSprite(const ThemeSpec& theme, const SpriteRef& sprite, 
 bool ThemeRenderer::drawRotatedSprite(const ThemeSpec& theme, const SpriteRef& sprite, float x,
                                       float y, float w, float h, float pivotX, float pivotY,
                                       float angleRad, float surfaceW, float surfaceH,
-                                      const ResolvedThemeColors& colors, float opacity) {
+                                      const ResolvedThemeColors& colors, float opacity,
+                                      const Color* overrideTint) {
   if (!theme.ok() || !sprite.valid() || w <= 0.0F || h <= 0.0F || opacity <= 0.0F) return false;
   const std::string absPath = resolveThemeAsset(theme.dir, sprite.path);
   if (absPath.empty()) return false;
@@ -856,7 +956,8 @@ bool ThemeRenderer::drawRotatedSprite(const ThemeSpec& theme, const SpriteRef& s
     dB *= k;
   }
 
-  const Color tint = theme.palette.resolveTint(sprite.tint, colors);
+  const Color tint =
+      overrideTint ? *overrideTint : theme.palette.resolveTint(sprite.tint, colors);
 
   glActiveTexture(GL_TEXTURE0);
   glBindTexture(GL_TEXTURE_2D, tex.id);
@@ -997,24 +1098,75 @@ void ThemeRenderer::drawSurfaceForeground(const ThemeSpec& theme,
                                           float w, float h, float surfaceW, float surfaceH,
                                           const ResolvedThemeColors& colors, float time,
                                           float opacity) {
-  auto drawOrnament = [&](const OrnamentSpec& orn, bool topEdge) {
+  constexpr float kTwoPi = 6.283185307F;
+  constexpr float kDegToRad = 0.0174532925F;
+  auto drawOrnament = [&](const OrnamentSpec& orn, int idx) {
     if (!orn.valid()) return;
     const std::string absPath = resolveThemeAsset(theme.dir, orn.sprite.path);
     const ThemeTexture tex = getTexture(absPath, orn.sprite.filter);
     if (!tex.id || tex.w <= 0 || tex.h <= 0) return;
-    const float srcW = orn.sprite.hasRect() ? static_cast<float>(orn.sprite.rect[2]) : static_cast<float>(tex.w);
-    const float srcH = orn.sprite.hasRect() ? static_cast<float>(orn.sprite.rect[3]) : static_cast<float>(tex.h);
+    const float srcW = orn.sprite.hasRect() ? static_cast<float>(orn.sprite.rect[2])
+                                            : static_cast<float>(tex.w);
+    const float srcH = orn.sprite.hasRect() ? static_cast<float>(orn.sprite.rect[3])
+                                            : static_cast<float>(tex.h);
     const float ow = srcW * orn.scale;
     const float oh = srcH * orn.scale;
+
     float ox = x + (w - ow) * 0.5F;
-    if (orn.align == "left") ox = x;
-    else if (orn.align == "right") ox = x + w - ow;
-    const float oy = topEdge ? (y + orn.offsetY) : (y + (h - oh) * 0.5F + orn.offsetY);
-    drawSprite(theme, orn.sprite, ox + orn.offsetX, oy, ow, oh, surfaceW, surfaceH, colors, opacity);
+    float oy = y;
+    if (orn.anchor == "top_left") {
+      ox = x;
+      oy = y;
+    } else if (orn.anchor == "top_right") {
+      ox = x + w - ow;
+      oy = y;
+    } else if (orn.anchor == "bottom_left") {
+      ox = x;
+      oy = y + h - oh;
+    } else if (orn.anchor == "bottom_center") {
+      ox = x + (w - ow) * 0.5F;
+      oy = y + h - oh;
+    } else if (orn.anchor == "bottom_right") {
+      ox = x + w - ow;
+      oy = y + h - oh;
+    } else if (orn.anchor == "center") {
+      ox = x + (w - ow) * 0.5F;
+      oy = y + (h - oh) * 0.5F;
+    }
+    const float phase = static_cast<float>(idx) * 1.37F;
+    const float bob =
+        orn.bobPx > 0.0F ? std::sin(time * kTwoPi * orn.bobHz + phase) * orn.bobPx : 0.0F;
+    const float sway =
+        orn.swayDeg > 0.0F ? std::sin(time * kTwoPi * orn.swayHz + phase * 0.8F) * orn.swayDeg : 0.0F;
+    const float angRad = (orn.angleDeg + sway) * kDegToRad;
+    const float fx = ox + orn.offsetX;
+    const float fy = oy + orn.offsetY + bob;
+
+    if (orn.shadow) {
+      const Color sh{0.02F, 0.03F, 0.05F, 1.0F};
+      drawRotatedSprite(theme, orn.sprite, fx + 3.0F, fy + 4.0F, ow, oh, 0.5F, 0.5F, angRad,
+                        surfaceW, surfaceH, colors, opacity * 0.42F, &sh);
+    }
+    drawRotatedSprite(theme, orn.sprite, fx, fy, ow, oh, 0.5F, 0.5F, angRad, surfaceW, surfaceH,
+                      colors, opacity);
+    if (!orn.shader.empty()) {
+      ThemeShaderUniforms su;
+      su.x = fx;
+      su.y = fy;
+      su.w = ow;
+      su.h = oh;
+      su.surfaceW = surfaceW;
+      su.surfaceH = surfaceH;
+      su.time = time;
+      su.opacity = opacity;
+      su.colors = colors;
+      drawShader(theme, orn.shader, su, &orn.sprite);
+    }
   };
 
-  drawOrnament(theme.surface.topOrnament, true);
-  for (const auto& orn : theme.surface.ornaments) drawOrnament(orn, false);
+  drawOrnament(theme.surface.topOrnament, 0);
+  int idx = 1;
+  for (const auto& orn : theme.surface.ornaments) drawOrnament(orn, idx++);
 
   const std::string& ovShader =
       !widgetOverlayShader.empty() ? widgetOverlayShader : theme.surface.overlayShader;

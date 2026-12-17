@@ -176,6 +176,12 @@ void PetWidget::configure(const WidgetConfig& cfg, const NoctaliaState& noct) {
   m_hourly = get<bool>(t, "hourly", false);
   m_interact = get<bool>(t, "interact", true);
   m_breakEvery = std::clamp(get<double>(t, "breaks", 0.0), 0.0, 240.0);
+  m_theme = get<std::string>(t, "theme", "");
+  m_themeSpeech = get<bool>(t, "theme_speech", true);
+  m_themeNoct = noct;
+  if (const ThemeSpec* th = resolveActiveTheme(m_theme); th && th->pet.valid()) {
+    themeLibrary().registerFonts(*th);
+  }
   m_bubbleSecs = std::clamp(get<double>(t, "bubble_seconds", 5.0), 2.0, 20.0);
   m_lively = std::clamp(get<double>(t, "lively", 1.0), 0.2, 3.0);
   m_preview = get<std::string>(t, "pet_preview", "");
@@ -305,6 +311,50 @@ void PetWidget::tick(const TickContext& ctx) {
   // short enough for the jumps (a long wait is not one giant step)
   const bool kick = ctx.audio.onsets && ctx.audio.kicks != m_kicks;
   m_kicks = ctx.audio.kicks;
+  if (const ThemeSpec* th = resolveActiveTheme(m_theme); th && th->pet.valid()) {
+    const double dt = std::clamp(ctx.dt, 0.0, 0.25);
+    if (th->pet.animated) m_themeTime = std::fmod(m_themeTime + dt, 10000.0);
+    const bool music = !ctx.audio.silent && ctx.audio.energy > 0.02;
+    const double targetE = music ? std::clamp(ctx.audio.energy * 1.5, 0.0, 1.0) : 0.0;
+    m_themeEnergy += (targetE - m_themeEnergy) * std::min(1.0, dt * 6.0);
+    m_themePulse *= std::exp(-dt * 7.5);
+    if (kick) m_themePulse = std::max(m_themePulse, std::clamp(ctx.audio.kickStrength, 0.35, 1.0));
+    if (m_themeSpeech && th->pet.speech.enabled) {
+      if (ctx.now - m_sysCheckAt > 60.0) {
+        m_sysCheckAt = ctx.now;
+        m_highCpuCache = false;
+        if (std::ifstream f("/proc/loadavg"); f) {
+          double l1 = 0;
+          if (f >> l1) m_highCpuCache = l1 > 2.5;
+        }
+        m_lowBatCache = false;
+        std::error_code ec;
+        for (const auto& e : std::filesystem::directory_iterator("/sys/class/power_supply", ec)) {
+          std::ifstream cf(e.path() / "capacity");
+          int cap = 100;
+          if (cf >> cap && cap <= 20) {
+            std::ifstream sf(e.path() / "status");
+            std::string st;
+            if (sf >> st && st == "Discharging") m_lowBatCache = true;
+          }
+        }
+      }
+      if (!m_speechText.empty()) {
+        m_speechAge += dt;
+        if (m_speechAge >= th->pet.speech.duration) {
+          m_speechText.clear();
+          m_speechAge = 0.0;
+          m_speechCooldown = th->pet.speech.interval;
+        }
+      } else if (th->pet.speech.interval > 0.0F) {
+        m_speechCooldown -= dt;
+        if (m_speechCooldown <= 0.0) {
+          triggerThemeSpeech(*th, music, m_lowBatCache, m_highCpuCache);
+        }
+      }
+    }
+    return;
+  }
   lifeEvents(ctx, std::min(ctx.dt, 2.0));
   double left = std::min(ctx.dt, 2.0);
   bool first = true;
@@ -512,6 +562,9 @@ void PetWidget::stepBy(const TickContext& ctx, double dt, bool kick) {
 
 bool PetWidget::animating(const TickContext&) const {
   if (!m_preview.empty()) return false;
+  if (const ThemeSpec* th = resolveActiveTheme(m_theme); th && th->pet.valid()) {
+    return th->pet.animated || m_themePulse > 0.01 || !m_speechText.empty();
+  }
   if (m_species != PetKind::Sprout) return true;  // it breathes and its tail sways, on the 12 Hz clock
   return m_mode == Mode::Walk || m_mode == Mode::Dance || m_mode == Mode::Jump || m_vy != 0 || m_squash > 0;
 }
@@ -527,6 +580,7 @@ double PetWidget::animHz() const {
 }
 
 int PetWidget::fps() const {
+  if (const ThemeSpec* th = resolveActiveTheme(m_theme); th && th->pet.valid()) return 30;
   if (m_species == PetKind::Sprout) return 30;
   // the surface moves smoothly while it goes somewhere; otherwise only the frame clock
   const bool moving = m_vel > 0.5 || !m_grounded || m_vy != 0 || m_mode == Mode::Dance;
@@ -809,6 +863,11 @@ PetLook PetWidget::liveLook(Mode mode) const {
 }
 
 void PetWidget::draw(const DrawContext& ctx) {
+  if (const ThemeSpec* th = resolveActiveTheme(m_theme); th && th->pet.valid()) {
+    drawThemedPet(ctx, *th);
+    if (ctx.text) ctx.text->collect(60);
+    return;
+  }
   Canvas& c = m_canvas;
   c.begin(ctx.w, ctx.h, ctx.scale, ctx.text);
   const float op = static_cast<float>(m_opacity);
@@ -1121,6 +1180,13 @@ bool PetWidget::onPointer(const PointerEvent& ev) {
         m_y -= 0.01;
         m_mode = Mode::Jump;
         m_jumped = false;
+        return true;
+      }
+      if (const ThemeSpec* th = resolveActiveTheme(m_theme); th && th->pet.valid()) {
+        m_themePulse = 1.0;
+        if (m_themeSpeech && th->pet.speech.enabled) {
+          triggerThemeSpeech(*th, m_themeEnergy > 0.05, m_lowBatCache, m_highCpuCache);
+        }
         return true;
       }
       if (m_time - m_lastClick < 0.4) {  // a double click: a jump for joy
@@ -1491,6 +1557,158 @@ void PetWidget::drawSpecies(const DrawContext& ctx, Mode mode, double time) {
                                  static_cast<float>(m_figRight - m_figLeft + 1) * pixel, static_cast<float>(side - m_figTop) * pixel}
                           : Rect{};
   drawBubble(ctx, x, y, pixel, side);
+}
+
+void PetWidget::triggerThemeSpeech(const ThemeSpec& th, bool music, bool lowBat, bool highCpu) {
+  const auto& sp = th.pet.speech;
+  const std::vector<std::string>* pool = nullptr;
+  if (lowBat && !sp.lowBatteryPhrases.empty()) pool = &sp.lowBatteryPhrases;
+  else if (highCpu && !sp.highCpuPhrases.empty()) pool = &sp.highCpuPhrases;
+  else if (music && !sp.musicPhrases.empty()) pool = &sp.musicPhrases;
+  else if (!sp.idlePhrases.empty()) pool = &sp.idlePhrases;
+  if (!pool || pool->empty()) return;
+  m_speechText = (*pool)[m_speechIdx % pool->size()];
+  ++m_speechIdx;
+  m_speechAge = 0.0;
+}
+
+void PetWidget::drawThemedPet(const DrawContext& ctx, const ThemeSpec& th) {
+  const float op = static_cast<float>(m_opacity);
+  const ResolvedThemeColors rc = th.palette.resolve(m_themeNoct);
+  const float t = th.pet.animated ? static_cast<float>(m_themeTime) : 0.0F;
+  constexpr float kTwoPi = 6.283185307F;
+  constexpr float kDegToRad = 0.0174532925F;
+
+  const std::string absPath = resolveThemeAsset(th.dir, th.pet.sprite.path);
+  const ThemeTexture tex = m_themeRender.getTexture(absPath, th.pet.sprite.filter);
+  if (!tex.id || tex.w <= 0 || tex.h <= 0) return;
+
+  const float srcW = th.pet.sprite.hasRect() ? static_cast<float>(th.pet.sprite.rect[2])
+                                             : static_cast<float>(tex.w);
+  const float srcH = th.pet.sprite.hasRect() ? static_cast<float>(th.pet.sprite.rect[3])
+                                             : static_cast<float>(tex.h);
+  const float aspect = srcW / std::max(srcH, 1.0F);
+
+  // Reserve headroom at top for the speech bubble while fitting sprite cleanly in lower ~68%
+  const float maxH = ctx.h * 0.64F;
+  const float maxW = ctx.w * 0.78F;
+  float baseH = std::min(maxH, srcH * th.pet.scale);
+  float baseW = baseH * aspect;
+  if (baseW > maxW) {
+    baseW = maxW;
+    baseH = baseW / std::max(aspect, 0.05F);
+  }
+  const float pulseScale = 1.0F + static_cast<float>(m_themePulse) * th.pet.pulseStrength;
+  const float sw = baseW * pulseScale;
+  const float sh = baseH * pulseScale;
+
+  const float bob = th.pet.bobPx > 0.0F ? std::sin(t * kTwoPi * th.pet.bobHz) * th.pet.bobPx : 0.0F;
+  const float swayDeg =
+      th.pet.swayDeg > 0.0F ? std::sin(t * kTwoPi * th.pet.swayHz) * th.pet.swayDeg : 0.0F;
+  const float angleRad = swayDeg * kDegToRad;
+
+  const float cx = ctx.w * 0.5F;
+  const float cy = ctx.h - baseH * 0.5F - std::max(12.0F, th.pet.bobPx + 6.0F) + bob;
+  const float sx = cx - sw * 0.5F;
+  const float sy = cy - sh * 0.5F;
+  m_hit = Rect{sx, sy, sw, sh};
+
+  // 1. Projected soft drop shadow under the floating sprite
+  if (th.pet.shadow) {
+    m_canvas.begin(ctx.w, ctx.h, ctx.scale, ctx.text);
+    const float lift = (th.pet.bobPx > 0.0F) ? (-bob / std::max(th.pet.bobPx, 1.0F)) : 0.0F;
+    const float shW = sw * (0.68F - 0.10F * lift);
+    const float shH = std::max(5.0F, sw * 0.12F);
+    const float shY = ctx.h - shH * 0.5F - 4.0F;
+    m_canvas.roundRect(cx - shW * 0.5F, shY - shH * 0.5F, shW, shH, shH * 0.5F,
+                       Color{0.02F, 0.03F, 0.05F, (0.36F - 0.08F * lift) * op});
+  }
+
+  // 2. Main animated sprite (bob + sway + click/audio pulse)
+  m_themeRender.drawRotatedSprite(th, th.pet.sprite, sx, sy, sw, sh, 0.5F, 0.5F, angleRad, ctx.w,
+                                  ctx.h, rc, op);
+
+  // 3. Optional single-pass GLSL shader over the sprite rect (e.g. foil/holo sheen)
+  if (!th.pet.shader.empty()) {
+    ThemeShaderUniforms u;
+    u.x = sx;
+    u.y = sy;
+    u.w = sw;
+    u.h = sh;
+    u.surfaceW = ctx.w;
+    u.surfaceH = ctx.h;
+    u.time = t;
+    u.opacity = op;
+    u.energy = static_cast<float>(m_themeEnergy);
+    u.flare = static_cast<float>(m_themePulse);
+    u.colors = rc;
+    m_themeRender.drawShader(th, th.pet.shader, u, &th.pet.sprite);
+  }
+
+  // 4. Configurable themed speech bubble with UTF-8 typewriter reveal
+  const std::string activeText =
+      !m_bubbles.empty() ? m_bubbles.front().text : (m_themeSpeech ? m_speechText : std::string{});
+  if (!activeText.empty()) {
+    const auto& sp = th.pet.speech;
+    std::string shown = activeText;
+    if (m_bubbles.empty() && sp.typewriterCps > 0.0F) {
+      const size_t wantChars = static_cast<size_t>(std::max(1.0, std::floor(m_speechAge * sp.typewriterCps)));
+      size_t count = 0, bytePos = 0;
+      while (bytePos < activeText.size() && count < wantChars) {
+        const unsigned char c = static_cast<unsigned char>(activeText[bytePos]);
+        const size_t step = (c & 0x80) == 0 ? 1 : (c & 0xE0) == 0xC0 ? 2 : (c & 0xF0) == 0xE0 ? 3 : 4;
+        bytePos = std::min(activeText.size(), bytePos + step);
+        ++count;
+      }
+      shown = activeText.substr(0, bytePos);
+    }
+
+    // 150ms ease-out enter / exit opacity (better-motion)
+    float bAlpha = 1.0F;
+    if (m_bubbles.empty()) {
+      const float inK = std::clamp(static_cast<float>(m_speechAge) / 0.15F, 0.0F, 1.0F);
+      const float rem = std::max(0.0F, sp.duration - static_cast<float>(m_speechAge));
+      const float outK = std::clamp(rem / 0.15F, 0.0F, 1.0F);
+      bAlpha = inK * outK;
+    }
+
+    const std::string fontFam = !sp.font.empty() ? sp.font
+                                : !th.fonts.ui.empty() ? th.fonts.ui
+                                                       : std::string("Space Grotesk");
+    const float maxTextW = std::max(60.0F, ctx.w - 28.0F);
+    const TextStyle st{.family = fontFam,
+                       .size = sp.fontSize,
+                       .weight = 600,
+                       .maxWidth = maxTextW,
+                       .maxLines = 3,
+                       .align = 1};
+    m_canvas.begin(ctx.w, ctx.h, ctx.scale, ctx.text);
+    const auto sz = Canvas::measure(shown, st);
+    const float padX = 11.0F, padY = 7.0F;
+    const float bw = std::min(ctx.w - 8.0F, sz.w + padX * 2.0F);
+    const float bh = sz.h + padY * 2.0F;
+    const float bx = std::clamp(cx - bw * 0.5F, 4.0F, std::max(4.0F, ctx.w - bw - 4.0F));
+    const float by = std::clamp(sy - bh - 12.0F, 4.0F, std::max(4.0F, ctx.h - bh - 16.0F));
+
+    const Color bgCol = sp.hasBg ? sp.bg : rc.surface;
+    const Color bdCol = sp.hasBorder ? sp.border : rc.tertiary;
+    const Color txCol = sp.hasText ? sp.text : rc.onSurface;
+    const float rad = sp.style == "pixel" ? 3.0F : 10.0F;
+    const float ba = op * bAlpha;
+
+    // Outer dark ink shadow + beveled speech bubble + pointer tail toward sprite
+    m_canvas.roundRect(bx + 2.0F, by + 3.0F, bw, bh, rad, Color{0.02F, 0.03F, 0.05F, 0.42F * ba});
+    m_canvas.roundRect(bx, by, bw, bh, rad, Color{bgCol.r, bgCol.g, bgCol.b, 0.96F * ba}, 2.0F,
+                       Color{bdCol.r, bdCol.g, bdCol.b, ba});
+    // Pointer tail aimed at the sprite center
+    const float tx = std::clamp(cx, bx + 12.0F, bx + bw - 12.0F);
+    m_canvas.roundRect(tx - 4.0F, by + bh - 1.0F, 8.0F, 5.0F, 1.0F,
+                       Color{bdCol.r, bdCol.g, bdCol.b, ba});
+    m_canvas.roundRect(tx - 2.5F, by + bh - 2.0F, 5.0F, 4.0F, 1.0F,
+                       Color{bgCol.r, bgCol.g, bgCol.b, 0.96F * ba});
+    m_canvas.text(shown, st, bx + (bw - sz.w) * 0.5F, by + padY,
+                  Color{txCol.r, txCol.g, txCol.b, ba});
+  }
 }
 
 }  // namespace undershell

@@ -7,6 +7,7 @@
 #pragma once
 
 #include "canvas.hpp"
+#include "themes.hpp"
 #include "widget.hpp"
 
 #include <map>
@@ -23,6 +24,7 @@ struct ActivityConfig {
   std::vector<std::string> folders{"~"};    // where repositories are looked for (three levels down)
   std::string author;                       // "" your git email, "all" anyone, or a name or email
   std::string plate = "glass";              // glass solid none
+  std::string theme;                        // local theme id ("" = global, "none" = native)
   std::string accent = "primary", ink = "on_surface";
   std::string font = "Space Grotesk";
   std::string language = "system";
@@ -50,7 +52,11 @@ public:
   void tick(const TickContext& ctx) override;
   void draw(const DrawContext& ctx) override;
   [[nodiscard]] double nextWakeup(double now) const override;
-  [[nodiscard]] bool animating(const TickContext& ctx) const override { return m_cfg.react > 0 && !ctx.audio.silent; }
+  [[nodiscard]] bool animating(const TickContext& ctx) const override {
+    const ThemeSpec* th = resolveActiveTheme(m_cfg.theme);
+    if (th && (th->activity.animated || th->surface.animated)) return true;
+    return m_cfg.react > 0 && !ctx.audio.silent;
+  }
   [[nodiscard]] bool usesAudio() const override { return m_cfg.react > 0; }
   [[nodiscard]] Color accent() const override { return m_accent; }
 
@@ -79,6 +85,9 @@ private:
   Color m_accent, m_ink, m_surface;
   bool m_es = false;
   Canvas m_canvas;
+  ThemeRenderer m_themeRender;
+  NoctaliaState m_noct;
+  ResolvedThemeColors m_themeColors{};
 };
 
 }  // namespace undershell

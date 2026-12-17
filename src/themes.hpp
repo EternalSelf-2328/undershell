@@ -47,10 +47,17 @@ struct SpriteRef {
 // Optional decorative ornament attached to a surface or decorative widget.
 struct OrnamentSpec {
   SpriteRef sprite;
-  std::string align = "center"; // left | center | right
+  std::string anchor = "top_center"; // top_left | top_center | top_right | bottom_left | bottom_center | bottom_right | center
   float scale = 1.0F;
   float offsetX = 0.0F;
   float offsetY = 0.0F;
+  float angleDeg = 0.0F;
+  float swayDeg = 0.0F;
+  float swayHz = 0.35F;
+  float bobPx = 0.0F;
+  float bobHz = 0.50F;
+  bool shadow = false;
+  std::string shader; // optional single-pass GLSL shader over the ornament rect
 
   [[nodiscard]] bool valid() const { return sprite.valid(); }
 };
@@ -107,6 +114,7 @@ struct ThemeClock {
   SpriteRef minuteHand;
   SpriteRef secondHand;
   std::array<float, 2> pivot{0.5F, 0.82F};
+  bool splitBadges = false;
   std::string shader;
   std::string overlayShader;
   bool animated = false;
@@ -138,10 +146,55 @@ struct ThemeSysmon {
   SpriteRef frame;
   SpriteRef barBg;
   SpriteRef barFill;
+  SpriteRef barFillAlt;
+  bool splitBadges = false;
   std::string ringShader;
   std::string shader;
   std::string overlayShader;
   bool animated = false;
+};
+
+struct ThemeCardBlock {
+  SpriteRef frame;
+  std::string shader;
+  std::string overlayShader;
+  bool animated = false;
+};
+
+struct ThemePetSpeech {
+  bool enabled = true;
+  std::string style = "pixel"; // pixel | rounded
+  bool hasBg = false;
+  bool hasBorder = false;
+  bool hasText = false;
+  Color bg{};
+  Color border{};
+  Color text{};
+  std::string font;
+  float fontSize = 13.0F;
+  float interval = 28.0F;     // seconds between automatic phrases (0 = click/manual only)
+  float duration = 6.0F;      // seconds each phrase stays visible
+  float typewriterCps = 28.0F; // characters per second (0 = instant)
+  std::vector<std::string> idlePhrases;
+  std::vector<std::string> musicPhrases;
+  std::vector<std::string> lowBatteryPhrases;
+  std::vector<std::string> highCpuPhrases;
+};
+
+struct ThemePet {
+  SpriteRef sprite;
+  float scale = 1.0F;
+  float bobPx = 6.0F;
+  float bobHz = 0.55F;
+  float swayDeg = 4.5F;
+  float swayHz = 0.35F;
+  float pulseStrength = 0.14F;
+  bool shadow = true;
+  std::string shader;
+  bool animated = true;
+  ThemePetSpeech speech;
+
+  [[nodiscard]] bool valid() const { return sprite.valid(); }
 };
 
 struct ThemeVisualizer {
@@ -167,6 +220,10 @@ struct ThemeSpec {
   ThemeNowPlaying nowPlaying;
   ThemeCalendar calendar;
   ThemeSysmon sysmon;
+  ThemeCardBlock weather;
+  ThemeCardBlock notes;
+  ThemeCardBlock activity;
+  ThemePet pet;
   ThemeVisualizer visualizer;
   std::string error; // empty when valid
   uint64_t hash = 0; // hash of theme.toml content
@@ -270,7 +327,8 @@ public:
   // pivot `(pivotX, pivotY)` within `[x, y, w, h]` (e.g. analog clock hands).
   bool drawRotatedSprite(const ThemeSpec& theme, const SpriteRef& sprite, float x, float y, float w,
                          float h, float pivotX, float pivotY, float angleRad, float surfaceW,
-                         float surfaceH, const ResolvedThemeColors& colors, float opacity);
+                         float surfaceH, const ResolvedThemeColors& colors, float opacity,
+                         const Color* overrideTint = nullptr);
 
   // Draws a single-pass custom GLSL ES 3.00 fragment shader from the theme
   // (used for [surface].shader, [surface].overlay_shader, [visualizer].shader, etc.).

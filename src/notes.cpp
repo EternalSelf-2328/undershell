@@ -54,6 +54,7 @@ NotesConfig NotesConfig::fromTable(const toml::table& t) {
   NotesConfig c;
   c.file = get<std::string>(t, "file", c.file);
   c.plate = get<std::string>(t, "plate", c.plate);
+  c.theme = get<std::string>(t, "theme", c.theme);
   c.paper = get<std::string>(t, "paper", c.paper);
   c.ink = get<std::string>(t, "ink", c.ink);
   c.accent = get<std::string>(t, "accent", c.accent);
@@ -102,18 +103,32 @@ std::vector<NotesWidget::Line> NotesWidget::parse(const std::string& md) {
 void NotesWidget::configure(const WidgetConfig& cfg, const NoctaliaState& noct) {
   m_editable = true;
   m_cfg = NotesConfig::fromTable(cfg.options);
+  m_noct = noct;
   m_paperC = noct.color(m_cfg.paper, Color::fromHex("#ffe58a"));
   m_surfaceC = noct.color("surface", Color::fromHex("#16161a"));
   m_accentC = noct.color(m_cfg.accent, Color::fromHex("#e2342a"));
+  const ThemeSpec* th = resolveActiveTheme(m_cfg.theme);
+  if (th) {
+    themeLibrary().registerFonts(*th);
+    m_themeColors = th->palette.resolve(noct);
+    m_surfaceC = m_themeColors.surface;
+    if (m_cfg.accent == "primary") m_accentC = m_themeColors.primary;
+    if (m_cfg.font == "Space Grotesk" && !th->fonts.ui.empty()) m_cfg.font = th->fonts.ui;
+  }
   if (m_cfg.ink == "auto") {
-    const bool paper = m_cfg.plate == "paper";
-    const float lum = 0.2126F * m_paperC.r + 0.7152F * m_paperC.g + 0.0722F * m_paperC.b;
-    m_inkC = paper ? (lum > 0.5F ? Color{0.13F, 0.12F, 0.10F, 1} : Color{0.97F, 0.96F, 0.93F, 1})
-                   : noct.color("on_surface", Color::fromHex("#f4f1ea"));
+    if (th && (th->notes.frame.valid() || !th->notes.shader.empty() || th->surface.frame.valid() ||
+               !th->surface.shader.empty())) {
+      m_inkC = m_themeColors.onSurface;
+    } else {
+      const bool paper = m_cfg.plate == "paper";
+      const float lum = 0.2126F * m_paperC.r + 0.7152F * m_paperC.g + 0.0722F * m_paperC.b;
+      m_inkC = paper ? (lum > 0.5F ? Color{0.13F, 0.12F, 0.10F, 1} : Color{0.97F, 0.96F, 0.93F, 1})
+                     : noct.color("on_surface", Color::fromHex("#f4f1ea"));
+    }
   } else {
     m_inkC = noct.color(m_cfg.ink, Color::fromHex("#f4f1ea"));
   }
-  if (m_cfg.plate == "paper") {
+  if (m_cfg.plate == "paper" && !th) {
     // a pale accent vanishes on a pale paper: pulled toward the ink until it has clear contrast
     auto lum = [](Color c) { return 0.2126F * c.r + 0.7152F * c.g + 0.0722F * c.b; };
     for (int k = 0; k < 5 && std::abs(lum(m_accentC) - lum(m_paperC)) < 0.45F; ++k) m_accentC = m_accentC.mix(m_inkC, 0.35F);
@@ -123,6 +138,11 @@ void NotesWidget::configure(const WidgetConfig& cfg, const NoctaliaState& noct) 
     m_path = path;
     load();
   }
+}
+
+bool NotesWidget::animating(const TickContext&) const {
+  const ThemeSpec* th = resolveActiveTheme(m_cfg.theme);
+  return th && (th->notes.animated || th->surface.animated);
 }
 
 void NotesWidget::load() {
@@ -183,12 +203,23 @@ bool NotesWidget::onPointer(const PointerEvent& ev) {
 
 void NotesWidget::draw(const DrawContext& ctx) {
   Canvas& c = m_canvas;
-  c.begin(ctx.w, ctx.h, ctx.scale, ctx.text);
   const float W = ctx.w, H = ctx.h, op = static_cast<float>(m_cfg.opacity);
   const auto S = static_cast<float>(m_cfg.size);
+  const ThemeSpec* activeTheme = resolveActiveTheme(m_cfg.theme);
+  const float themeTime = (activeTheme && (activeTheme->notes.animated || activeTheme->surface.animated))
+                              ? static_cast<float>(ctx.now)
+                              : 0.0F;
+  bool drewThemeBg = false;
+  if (activeTheme) {
+    m_themeColors = activeTheme->palette.resolve(m_noct);
+    drewThemeBg = m_themeRender.drawSurfaceBackdrop(
+        *activeTheme, &activeTheme->notes.frame, activeTheme->notes.shader, 0, 0, W, H, W, H,
+        m_themeColors, themeTime, op);
+  }
+  c.begin(ctx.w, ctx.h, ctx.scale, ctx.text);
   // the plate
   float inset = 0;
-  if (m_cfg.plate == "paper") {
+  if (!drewThemeBg && m_cfg.plate == "paper") {
     // a sticky note: a soft shadow under it and a strip of tape across its top
     inset = std::max(4.0F, S * 0.3F);
     c.roundRect(inset + 2, inset + 5, W - 2 * inset, H - 2 * inset, 5, Color{0, 0, 0, 0.18F * op});
@@ -196,7 +227,7 @@ void NotesWidget::draw(const DrawContext& ctx) {
     c.roundRect(inset, inset, W - 2 * inset, H - 2 * inset, 5, withA(m_paperC, op));
     const float tw = std::min(W * 0.34F, S * 6);
     c.roundRect(W / 2 - tw / 2, inset - S * 0.45F, tw, S * 1.1F, 2, Color{1, 1, 1, 0.38F * op});
-  } else if (m_cfg.plate == "glass") {
+  } else if (!drewThemeBg && m_cfg.plate == "glass") {
     c.card(0, 0, W, H, std::min(W, H) * 0.07F, m_surfaceC, m_accentC, m_inkC, false, op);
   }
   const float pad = inset + std::max(12.0F, S * 0.95F);
@@ -326,6 +357,10 @@ void NotesWidget::draw(const DrawContext& ctx) {
     y += m.h + S * 0.3F;
   }
   c.clip();
+  if (activeTheme) {
+    m_themeRender.drawSurfaceForeground(*activeTheme, activeTheme->notes.overlayShader, 0, 0, W, H,
+                                        W, H, m_themeColors, themeTime, op);
+  }
 }
 
 }  // namespace undershell

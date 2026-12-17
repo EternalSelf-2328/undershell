@@ -71,6 +71,7 @@ ActivityConfig ActivityConfig::fromTable(const toml::table& t) {
   if (c.folders.empty()) c.folders = {"~"};
   c.author = get<std::string>(t, "author", c.author);
   c.plate = get<std::string>(t, "plate", c.plate);
+  c.theme = get<std::string>(t, "theme", c.theme);
   c.accent = get<std::string>(t, "accent", c.accent);
   c.ink = get<std::string>(t, "ink", c.ink);
   c.font = get<std::string>(t, "font", c.font);
@@ -123,9 +124,18 @@ void countDays(const std::string& log, ActivityDays& days) {
 
 void ActivityWidget::configure(const WidgetConfig& cfg, const NoctaliaState& noct) {
   m_cfg = ActivityConfig::fromTable(cfg.options);
+  m_noct = noct;
   m_accent = noct.color(m_cfg.accent, Color::fromHex("#39d353"));
   m_ink = noct.color(m_cfg.ink, Color::fromHex("#f4f1ea"));
   m_surface = noct.color("surface", Color::fromHex("#16161a"));
+  if (const ThemeSpec* th = resolveActiveTheme(m_cfg.theme)) {
+    themeLibrary().registerFonts(*th);
+    m_themeColors = th->palette.resolve(noct);
+    if (m_cfg.accent == "primary") m_accent = m_themeColors.primary;
+    if (m_cfg.ink == "on_surface") m_ink = m_themeColors.onSurface;
+    m_surface = m_themeColors.surface;
+    if (m_cfg.font == "Space Grotesk" && !th->fonts.ui.empty()) m_cfg.font = th->fonts.ui;
+  }
   m_es = m_cfg.language == "es" || (m_cfg.language != "en" && spanishUi());
   std::string key = m_cfg.author + "|" + std::to_string(m_cfg.weeks);
   for (const auto& f : m_cfg.folders) key += "|" + f;
@@ -218,10 +228,27 @@ double ActivityWidget::nextWakeup(double now) const {
 
 void ActivityWidget::draw(const DrawContext& ctx) {
   Canvas& c = m_canvas;
-  c.begin(ctx.w, ctx.h, ctx.scale, ctx.text);
   const float W = ctx.w, H = ctx.h, op = static_cast<float>(m_cfg.opacity);
-  if (m_cfg.plate != "none")
+  const ThemeSpec* activeTheme = resolveActiveTheme(m_cfg.theme);
+  const float themeTime = (activeTheme && (activeTheme->activity.animated || activeTheme->surface.animated))
+                              ? static_cast<float>(ctx.now)
+                              : 0.0F;
+  bool drewThemeBg = false;
+  if (activeTheme) {
+    m_themeColors = activeTheme->palette.resolve(m_noct);
+    drewThemeBg = m_themeRender.drawSurfaceBackdrop(
+        *activeTheme, &activeTheme->activity.frame, activeTheme->activity.shader, 0, 0, W, H, W, H,
+        m_themeColors, themeTime, op);
+  }
+  c.begin(ctx.w, ctx.h, ctx.scale, ctx.text);
+  if (!drewThemeBg && m_cfg.plate != "none")
     c.card(0, 0, W, H, std::min(W, H) * 0.09F, m_surface, m_accent, m_ink, m_cfg.plate == "solid", op);
+  auto finishTheme = [&]() {
+    if (activeTheme) {
+      m_themeRender.drawSurfaceForeground(*activeTheme, activeTheme->activity.overlayShader, 0, 0,
+                                          W, H, W, H, m_themeColors, themeTime, op);
+    }
+  };
   const float pad = std::min(W, H) * 0.085F;
   float x0 = pad, y0 = pad, w = W - 2 * pad, h = H - 2 * pad;
   const Color dim = withA(m_ink, 0.72F * op);
@@ -230,6 +257,7 @@ void ActivityWidget::draw(const DrawContext& ctx) {
     std::string s = m_repos < 0 ? (m_es ? "Leyendo los repositorios…" : "Reading the repositories…")
                                 : (m_es ? "Sin repositorios git — revisa Carpetas en el inspector" : "No git repositories — check Folders in the inspector");
     place(c, s, note, W / 2, H / 2, 1, dim);
+    finishTheme();
     return;
   }
   // the span: whole weeks, Monday first, ending with this one
@@ -301,6 +329,7 @@ void ActivityWidget::draw(const DrawContext& ctx) {
                   withA(sums[static_cast<size_t>(i)] > 0 ? m_accent : m_ink, a * op));
     }
   }
+  finishTheme();
   if (ctx.text) ctx.text->collect(120);
 }
 

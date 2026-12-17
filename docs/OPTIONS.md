@@ -377,6 +377,7 @@ A note kept in a Markdown file (headings, lists, `- [ ]` tasks ticked with a cli
 | Key | Values | Default | |
 |---|---|---|---|
 | `plate` | `paper`, `glass`, `none` | `"paper"` | Plate |
+| `theme` | text | `""` | Theme |
 | `paper` | palette role (`primary`, `secondary`, `tertiary`, `on_surface`, …) or `#rrggbb` | `"#ffe58a"` | Paper |
 | `ink` | palette role (`primary`, `secondary`, `tertiary`, `on_surface`, …) or `#rrggbb` | `"auto"` | Ink |
 | `accent` | palette role (`primary`, `secondary`, `tertiary`, `on_surface`, …) or `#rrggbb` | `"primary"` | Accent |
@@ -401,6 +402,7 @@ The weather from Open-Meteo (no account or key) for the `location` you write: a 
 | `units` | `metric`, `imperial` | `"metric"` | Units |
 | `place` | `true` / `false` | `true` | Show the place |
 | `plate` | `glass`, `solid`, `none` | `"glass"` | Plate |
+| `theme` | text | `""` | Theme |
 | `icons` | `color`, `mono` | `"color"` | Icons |
 | `font` |  | `"Space Grotesk"` | Font |
 | `accent` | palette role (`primary`, `secondary`, `tertiary`, `on_surface`, …) or `#rrggbb` | `"primary"` | Accent |
@@ -457,6 +459,7 @@ Commit activity from local git repositories.
 | `show_total` | `true` / `false` | `true` | Count |
 | `react` | 0 – 1 | `0` | With the music |
 | `plate` | `glass`, `solid`, `none` | `"glass"` | Plate |
+| `theme` | text | `""` | Theme |
 | `font` |  | `"Space Grotesk"` | Font |
 | `accent` | palette role (`primary`, `secondary`, `tertiary`, `on_surface`, …) or `#rrggbb` | `"primary"` | Accent |
 | `ink` | palette role (`primary`, `secondary`, `tertiary`, `on_surface`, …) or `#rrggbb` | `"on_surface"` | Ink |
@@ -475,6 +478,8 @@ An animated desktop companion.
 | Key | Values | Default | |
 |---|---|---|---|
 | `species` | `sprout`, `long_classic`, `qilin_classic`, `fenghuang_classic`, `cerberus_classic`, `pegasus_classic`, `griffin_classic`, `kitsune_classic`, `fenrir_classic`, `wyvern_classic`, `unicorn_classic`, `sentinel_classic`, `rover_classic`, `star_mage_classic`, `moon_ranger_classic`, `long_chibi`, `qilin_chibi`, `fenghuang_chibi`, `cerberus_chibi`, `pegasus_chibi`, `griffin_chibi`, `kitsune_chibi`, `fenrir_chibi`, `wyvern_chibi`, `unicorn_chibi`, `sentinel_chibi`, `rover_chibi`, `star_mage_chibi`, `moon_ranger_chibi`, `long`, `qilin`, `fenghuang`, `cerberus`, `pegasus`, `griffin`, `kitsune`, `fenrir`, `wyvern`, `unicorn`, `sentinel`, `rover`, `star_mage`, `moon_ranger`, `cat`, `shiba`, `corgi`, `bunny`, `hamster`, `fox`, `wolf`, `deer`, `raccoon`, `red_panda`, `bear`, `dragon`, `owl`, `penguin`, `duckling`, `slime`, `ghost`, `skeleton`, `wukong`, `cultivator`, `ninja`, `witch` | `"sprout"` | Companion |
+| `theme` | text | `""` | Theme |
+| `theme_speech` | `true` / `false` | `true` | Theme speech |
 | `art` | `chibi`, `pixel` | `"chibi"` | Art |
 | `variant` |  | `""` | Variant |
 | `paint` | `variant`, `theme`, `wallpaper`, `custom` | `"variant"` | Colours from |

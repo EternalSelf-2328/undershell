@@ -492,7 +492,14 @@ void SystemWidget::draw(const DrawContext& ctx) {
       place(c, v, value, right, cy, 2, m.alert ? tone(m) : ink);
       if (m_cfg.layout == "bars") {
         const float bx = lx + labelW + gap, bw = std::max(4.0F, right - valW - gap - bx);
-        const float bh = std::max(5.0F, std::min(9.0F, rh * 0.28F));
+        const float bh = std::max(5.0F, std::min(10.0F, rh * 0.30F));
+        const bool altRow = (i % 2) == 1;
+        const bool split = activeTheme && activeTheme->sysmon.splitBadges;
+        if (split) {
+          c.roundRect(rx - 3.0F, ry + 1.0F, cw + 6.0F, rh - 2.0F, std::min(8.0F, rh * 0.25F),
+                      withA(altRow ? m_themeColors.secondary : m_themeColors.primary, 0.12F * op),
+                      1.5F, withA(altRow ? m_themeColors.secondary : m_themeColors.primary, 0.42F * op));
+        }
         if (activeTheme && activeTheme->sysmon.barBg.valid()) {
           m_themeRender.drawSprite(*activeTheme, activeTheme->sysmon.barBg, bx, cy - bh / 2, bw, bh,
                                    W, H, m_themeColors, op);
@@ -501,11 +508,17 @@ void SystemWidget::draw(const DrawContext& ctx) {
         }
         if (m.frac > 0.002) {
           const float fw = std::max(bh, bw * static_cast<float>(m.frac));
-          if (activeTheme && activeTheme->sysmon.barFill.valid()) {
-            m_themeRender.drawSprite(*activeTheme, activeTheme->sysmon.barFill, bx, cy - bh / 2, fw,
-                                     bh, W, H, m_themeColors, op);
+          const SpriteRef* fillSprite = nullptr;
+          if (activeTheme) {
+            if (altRow && activeTheme->sysmon.barFillAlt.valid()) fillSprite = &activeTheme->sysmon.barFillAlt;
+            else if (activeTheme->sysmon.barFill.valid()) fillSprite = &activeTheme->sysmon.barFill;
+          }
+          if (fillSprite) {
+            m_themeRender.drawSprite(*activeTheme, *fillSprite, bx, cy - bh / 2, fw, bh, W, H,
+                                     m_themeColors, op);
           } else {
-            c.roundRect(bx, cy - bh / 2, fw, bh, bh / 2, tone(m));
+            const Color barC = (split && !m.alert && altRow) ? withA(m_themeColors.secondary, op) : tone(m);
+            c.roundRect(bx, cy - bh / 2, fw, bh, bh / 2, barC);
             if (fw > bh + 4) c.segment(bx + bh * 0.5F, cy - bh * 0.26F, bx + fw - bh * 0.5F, cy - bh * 0.26F, 1.0F, Color{1, 1, 1, 0.28F * op}, true);
           }
         }
