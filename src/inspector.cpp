@@ -8,6 +8,7 @@
 #include "effects.hpp"
 #include "filter.hpp"
 #include "particles.hpp"
+#include "themes.hpp"
 #include "wallset.hpp"
 #include "wallstore.hpp"
 #include "wescene.hpp"
@@ -596,6 +597,34 @@ std::vector<PropSpec> inspectorRowsOwn(const Widget& w, const std::string& expan
                         : p.key == "eye_color" ? &base->palette.eyes : p.key == "detail_color" ? &base->palette.extra : nullptr;
       if (slot && rig) p.defText = toHex(*slot);
     }
+  }
+  for (auto& p : all) {
+    if (p.key != "theme") continue;
+    auto& lib = themeLibrary();
+    lib.refresh();
+    p.kind = K::Enum;
+    p.options.clear();
+    p.optionNames.clear();
+    const std::string& defId = lib.defaultTheme();
+    p.options.emplace_back("");
+    if (defId.empty()) {
+      p.optionNames.emplace_back(lib.all().empty() ? "Native (none in themes/)" : "Default (native)",
+                                 lib.all().empty() ? "Nativo (sin temas locales)" : "Por defecto (nativo)");
+    } else {
+      p.optionNames.emplace_back("Global (" + defId + ")", "Global (" + defId + ")");
+    }
+    p.options.emplace_back("none");
+    p.optionNames.emplace_back("Native (disable)", "Nativo (desactivar)");
+    for (const ThemeSpec& th : lib.all()) {
+      p.options.push_back(th.id);
+      const std::string why = lib.brokenWhy(th);
+      if (why.empty()) {
+        p.optionNames.emplace_back(th.name, th.nameEs);
+      } else {
+        p.optionNames.emplace_back(th.name + " (error)", th.nameEs + " (error)");
+      }
+    }
+    p.defText = "";
   }
   for (const PropSpec& p : layerMotionProperties()) all.push_back(p);
   for (const auto& p : all)

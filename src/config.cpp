@@ -118,6 +118,7 @@ Config Config::load(const std::string& path) {
     if (cfg.idle != "hide" && cfg.idle != "demo") cfg.idle = "show";
     cfg.language = get<std::string>(*g, "language", "system");
     if (cfg.language != "en" && cfg.language != "es") cfg.language = "system";
+    cfg.theme = get<std::string>(*g, "theme", "");
     cfg.wallpaper = get<std::string>(*g, "wallpaper", "");
     cfg.wallpaperFill = get<std::string>(*g, "wallpaper_fill", "");
     cfg.depthModel = get<bool>(*g, "depth_model", true);
@@ -392,6 +393,7 @@ VisualizerConfig VisualizerConfig::fromTable(const toml::table& t) {
   v.glow = std::clamp(get<double>(t, "glow", v.glow), 0.0, 1.0);
   v.fps = static_cast<int>(std::clamp<int64_t>(get<int64_t>(t, "fps", v.fps), 5, 240));
   v.opacity = std::clamp(get<double>(t, "opacity", v.opacity), 0.0, 1.0);
+  v.theme = get<std::string>(t, "theme", v.theme);
   return v;
 }
 

@@ -202,6 +202,7 @@ core = static_library('undershell-core',
   'src/termscreen.cpp',
   'src/tv.cpp',
   'src/text.cpp',
+  'src/themes.cpp',
   'src/video.cpp',
   'src/videoframe.cpp',
   'src/visualizer.cpp',
@@ -273,11 +274,11 @@ unit_conf.set('BINDIR', prefix / get_option('bindir'))
 unit_conf.set('DOCDIR', docdir)
 configure_file(input : 'data/undershell.service.in', output : 'undershell.service',
   configuration : unit_conf, install : true, install_dir : unitdir)
-install_data('README.md', 'NOTICE.md', 'docs/OPTIONS.md', 'docs/EFFECTS.md', 'docs/PARTICLES.md', 'docs/PETS.md', install_dir : docdir)
+install_data('README.md', 'NOTICE.md', 'docs/OPTIONS.md', 'docs/EFFECTS.md', 'docs/PARTICLES.md', 'docs/PETS.md', 'docs/THEMES.md', install_dir : docdir)
 install_data('docs/media/pets-bestiary.png', 'docs/media/pets-chibi.png', 'docs/media/pets-painted.png', 'docs/media/pets-painted-pixel.png', install_dir : docdir / 'media')
 install_data('LICENSE', install_dir : prefix / get_option('datadir') / 'licenses/undershell')
 
-foreach t : ['config', 'depth', 'docs', 'editor', 'effects', 'media', 'particles', 'motion', 'perf', 'render', 'system', 'wallset', 'pets', 'desktop']
+foreach t : ['config', 'depth', 'docs', 'editor', 'effects', 'media', 'particles', 'motion', 'perf', 'render', 'system', 'themes', 'wallset', 'pets', 'desktop']
   test(t, executable('test_' + t, 'tests/test_' + t + '.cpp', dependencies : core_dep, cpp_args : test_args),
        env : ['UNDERSHELL_DATA_DIR=' + meson.project_source_root() / 'data', 'UNDERSHELL_SCENE_SELF=1'])
 endforeach

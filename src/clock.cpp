@@ -237,6 +237,7 @@ ClockConfig ClockConfig::fromTable(const toml::table& t) {
   c.shadow = std::clamp(t["shadow"].value_or(c.shadow), 0.0, 1.0);
   c.shadowColor = t["shadow_color"].value_or(c.shadowColor);
   c.plate = t["plate"].value_or(c.plate);
+  c.theme = t["theme"].value_or(c.theme);
   c.plateColor = t["plate_color"].value_or(c.plateColor);
   c.plateOpacity = std::clamp(t["plate_opacity"].value_or(c.plateOpacity), 0.1, 1.0);
   c.plateRadius = std::clamp(t["plate_radius"].value_or(c.plateRadius), 0.0, 64.0);
@@ -289,6 +290,13 @@ void ClockWidget::configure(const ClockConfig& cfg, const NoctaliaState& noct) {
     if (cachedWallpaperAccent(m_wall, wall, known, noct.themeScheme, dark)) m_accent = wall;
   }
   else m_accent = noct.color(cfg.accent);
+  if (const ThemeSpec* th = resolveActiveTheme(m_cfg.theme)) {
+    themeLibrary().registerFonts(*th);
+    m_themeColors = th->palette.resolve(noct);
+    if (cfg.ink == "on_surface") m_ink = m_themeColors.onSurface;
+    if (cfg.accent == "primary" || cfg.accent == "auto") m_accent = m_themeColors.primary;
+    if (m_cfg.font == "auto" && !th->fonts.display.empty()) m_cfg.font = th->fonts.display;
+  }
   m_measures.clear();
 }
 
@@ -2056,6 +2064,8 @@ void ClockWidget::tick(const TickContext& ctx) { m_now = ctx.now; }
 
 bool ClockWidget::animating(const TickContext& ctx) const {
   (void)ctx;
+  const ThemeSpec* th = resolveActiveTheme(m_cfg.theme);
+  if (th && (th->clock.animated || th->surface.animated)) return true;
   if (m_cfg.face != "flip") return false;
   if (m_opts["flip_pulse"].value_or(true)) return true;  // the colon breathes
   return std::ranges::any_of(m_cards, [](const Card& c) { return c.start >= 0; });
@@ -3012,6 +3022,48 @@ void ClockWidget::draw(const DrawContext& ctx) {
                    y0 * k;
   const float op = static_cast<float>(m_cfg.opacity);
 
+  const ThemeSpec* activeTheme = resolveActiveTheme(m_cfg.theme);
+  const float themeTime = (activeTheme && (activeTheme->clock.animated || activeTheme->surface.animated))
+                              ? static_cast<float>(ctx.now)
+                              : 0.0F;
+  if (activeTheme) {
+    m_themeColors = activeTheme->palette.resolve(m_noct);
+    m_themeRender.drawSurfaceBackdrop(*activeTheme, nullptr, activeTheme->clock.shader, 0, 0, ctx.w,
+                                      ctx.h, ctx.w, ctx.h, m_themeColors, themeTime, op);
+    // Custom analog sprite clock: dial + rotated hands around clock.pivot
+    if (activeTheme->clock.dial.valid()) {
+      const float dialSize = std::min(ctx.w, ctx.h) * 0.92F;
+      const float dx = (ctx.w - dialSize) * 0.5F;
+      const float dy = (ctx.h - dialSize) * 0.5F;
+      m_themeRender.drawSprite(*activeTheme, activeTheme->clock.dial, dx, dy, dialSize, dialSize,
+                               ctx.w, ctx.h, m_themeColors, op);
+      const std::time_t nowT = currentTime();
+      std::tm lt{};
+      localtime_r(&nowT, &lt);
+      constexpr float kTwoPi = 6.283185307F;
+      const float secAng = (static_cast<float>(lt.tm_sec) / 60.0F) * kTwoPi;
+      const float minAng = ((static_cast<float>(lt.tm_min) + static_cast<float>(lt.tm_sec) / 60.0F) / 60.0F) * kTwoPi;
+      const float hrAng = ((static_cast<float>(lt.tm_hour % 12) + static_cast<float>(lt.tm_min) / 60.0F) / 12.0F) * kTwoPi;
+      const float pivX = activeTheme->clock.pivot[0];
+      const float pivY = activeTheme->clock.pivot[1];
+      const float cx = ctx.w * 0.5F;
+      const float cy = ctx.h * 0.5F;
+      auto drawHand = [&](const SpriteRef& hand, float lenFrac, float widthFrac, float ang) {
+        if (!hand.valid()) return;
+        const float hh = dialSize * lenFrac;
+        const float hw = dialSize * widthFrac;
+        m_themeRender.drawRotatedSprite(*activeTheme, hand, cx - hw * pivX, cy - hh * pivY, hw, hh,
+                                        pivX, pivY, ang, ctx.w, ctx.h, m_themeColors, op);
+      };
+      drawHand(activeTheme->clock.hourHand, 0.34F, 0.08F, hrAng);
+      drawHand(activeTheme->clock.minuteHand, 0.44F, 0.06F, minAng);
+      if (m_cfg.seconds) drawHand(activeTheme->clock.secondHand, 0.46F, 0.035F, secAng);
+      m_themeRender.drawSurfaceForeground(*activeTheme, activeTheme->clock.overlayShader, 0, 0,
+                                          ctx.w, ctx.h, ctx.w, ctx.h, m_themeColors, themeTime, op);
+      return;
+    }
+  }
+
   // Single-pass analytic lacquer / bevel / 3D solar cabochon / seigaiha shader
   // for the Japanese handcrafted timepiece before Canvas draws torii & text.
   if (m_cfg.face == "japanese") {
@@ -3129,6 +3181,10 @@ void ClockWidget::draw(const DrawContext& ctx) {
       case Item::Segment: m_canvas.segment(it.x, it.y, it.x2, it.y2, it.w, c, it.roundCap); break;
       case Item::Arc: m_canvas.arc(it.x, it.y, it.r, it.w, it.a0, it.a1, c, it.roundCap); break;
     }
+  }
+  if (activeTheme) {
+    m_themeRender.drawSurfaceForeground(*activeTheme, activeTheme->clock.overlayShader, 0, 0, ctx.w,
+                                        ctx.h, ctx.w, ctx.h, m_themeColors, themeTime, op);
   }
   if (ctx.text) ctx.text->collect(10);
 }

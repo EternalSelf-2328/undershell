@@ -29,6 +29,7 @@ void Visualizer::configure(const WidgetConfig& cfg, const NoctaliaState& noct) {
 
 void Visualizer::configure(const VisualizerConfig& cfg, const NoctaliaState& noct) {
   m_cfg = cfg;
+  m_noct = noct;
   m_styleIndex = 0;
   for (int i = 0; i < static_cast<int>(std::size(kStyles)); ++i)
     if (cfg.style == kStyles[i]) m_styleIndex = i;
@@ -641,9 +642,46 @@ void Visualizer::tick(const TickContext& ctx) {
   static const std::vector<float> kEmpty;
   m_motion.tick(ctx.dt, (ctx.audio.silent || !ctx.audio.bands) ? kEmpty : *ctx.audio.bands, ctx.audio.energy);
   if (m_styleIndex >= 12) tickRing(ctx.dt, (ctx.audio.silent || !ctx.audio.bands) ? nullptr : ctx.audio.bands, ctx.audio);
+  if (const ThemeSpec* th = resolveActiveTheme(m_cfg.theme); th && !th->visualizer.shader.empty()) {
+    const double dt = std::clamp(ctx.dt, 0.0, 0.1);
+    if (th->visualizer.animated) m_themeTime = std::fmod(m_themeTime + dt, 10000.0);
+    const double targetE = ctx.audio.silent ? 0.0 : std::clamp(ctx.audio.energy * 1.5, 0.0, 1.0);
+    m_themeEnergy += (targetE - m_themeEnergy) * std::min(1.0, dt * 6.0);
+    m_themeFlare *= std::exp(-dt * 5.0);
+    if (ctx.audio.kicks != m_themeKicks) {
+      m_themeKicks = ctx.audio.kicks;
+      m_themeFlare = std::max(m_themeFlare, std::clamp(ctx.audio.kickStrength, 0.3, 1.0));
+    }
+    if (!ctx.audio.silent && ctx.audio.bands && !ctx.audio.bands->empty()) {
+      m_themeBands = *ctx.audio.bands;
+    } else if (!m_themeBands.empty()) {
+      for (float& v : m_themeBands) v *= static_cast<float>(std::exp(-dt * 8.0));
+    }
+  }
 }
 
 void Visualizer::draw(const DrawContext& ctx) {
+  if (const ThemeSpec* th = resolveActiveTheme(m_cfg.theme); th && !th->visualizer.shader.empty()) {
+    const ResolvedThemeColors rc = th->palette.resolve(m_noct);
+    ThemeShaderUniforms u;
+    u.x = 0.0F;
+    u.y = 0.0F;
+    u.w = ctx.w;
+    u.h = ctx.h;
+    u.surfaceW = ctx.w;
+    u.surfaceH = ctx.h;
+    u.time = th->visualizer.animated ? static_cast<float>(m_themeTime) : 0.0F;
+    u.opacity = opacityNow();
+    u.energy = static_cast<float>(m_themeEnergy);
+    u.flare = static_cast<float>(m_themeFlare);
+    u.colors = rc;
+    u.bands = &m_themeBands;
+    if (m_themeRender.drawShader(*th, th->visualizer.shader, u, &th->visualizer.texture)) {
+      m_themeRender.drawSurfaceForeground(*th, "", 0.0F, 0.0F, ctx.w, ctx.h, ctx.w, ctx.h, rc,
+                                          u.time, u.opacity);
+      return;
+    }
+  }
   if (m_styleIndex == 12) {
     drawRing(ctx);
     return;

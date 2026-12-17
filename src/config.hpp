@@ -29,6 +29,7 @@ struct VisualizerConfig {
   double glow = 0.6;
   int fps = 60;
   double opacity = 1.0;
+  std::string theme;  // local theme id ("" = global, "none" = native)
 
   // reads the visualizer keys of a [[widget]] table (missing keys keep defaults)
   static VisualizerConfig fromTable(const toml::table& t);
@@ -107,6 +108,7 @@ struct Config {
   bool profiles = true;  // a widget layout per wallpaper (profiles.cpp)
   std::string idle = "show";  // visualizers with nothing playing: show | hide | demo
   std::string language = "system";  // the editor's language: system | en | es (i18n.hpp)
+  std::string theme;                // global local theme id from ~/.config/undershell/themes/<id> ("" = native)
   // the wallpaper when no Noctalia or Plasma says which (or over theirs)
   std::string wallpaper, wallpaperFill;
   bool depthModel = true;  // compute depth maps with undershell's model, once fetched (false: no depth)

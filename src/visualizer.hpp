@@ -6,6 +6,7 @@
 #include "looks.hpp"
 #include "sfx.hpp"
 #include "motion.hpp"
+#include "themes.hpp"
 #include "widget.hpp"
 
 #include <array>
@@ -25,6 +26,9 @@ public:
   [[nodiscard]] bool animating(const TickContext& ctx) const override {
     if (m_hidden && m_hideFade < 0.003) return false;
     if (m_hidden || m_hideFade < 0.997) return true;  // fading
+    if (const ThemeSpec* th = resolveActiveTheme(m_cfg.theme); th && !th->visualizer.shader.empty()) {
+      return th->visualizer.animated && (!ctx.audio.silent || m_themeFlare > 0.01);
+    }
     if (m_look) return m_look->moving();
     return m_motion.animating(ctx.audio.energy) || m_breath > 0.003 || std::abs(m_breathVel) > 0.003 || m_hit > 0 || m_pump > 0.003 ||
            (m_styleIndex == 12 && m_haloAurora > 0) || (m_styleIndex == 13 && m_vSpeed > 0) || m_styleIndex == 14 ||
@@ -33,6 +37,7 @@ public:
   }
   [[nodiscard]] bool visible() const override {
     if (m_hidden && m_hideFade < 0.003) return false;  // faded out: nothing to draw, no frames spent
+    if (const ThemeSpec* th = resolveActiveTheme(m_cfg.theme); th && !th->visualizer.shader.empty()) return true;
     if (m_styleIndex == 15) return muzzleShows();      // between shots there is nothing to draw
     if (m_styleIndex == 16) return m_eForm != "bolts" || boltsAlive();  // bolts: nothing between strikes
     if (m_styleIndex == 17) return m_sfx.alive();                        // a word only while one is up
@@ -42,6 +47,10 @@ public:
   [[nodiscard]] int fps() const override { return m_cfg.fps; }
   // the arc and the plasma still crackle in silence, a few times a second
   [[nodiscard]] double nextWakeup(double now) const override {
+    if (const ThemeSpec* th = resolveActiveTheme(m_cfg.theme); th && !th->visualizer.shader.empty()) {
+      if (m_hidden || !th->visualizer.animated) return 1e18;
+      return now + 1.0 / std::max(1.0F, th->visualizer.idleFps);
+    }
     if (m_look && !m_hidden && !m_look->moving()) return now + m_look->idleFrame();
     return m_styleIndex == 16 && m_eForm != "bolts" && !m_hidden ? now + 0.09 : 1e18;
   }
@@ -155,6 +164,11 @@ private:
   int m_styleIndex = 0;
   Program m_prog;
   std::vector<float> m_drawLevels, m_drawPeaks;
+  ThemeRenderer m_themeRender;
+  NoctaliaState m_noct;
+  double m_themeTime = 0, m_themeEnergy = 0, m_themeFlare = 0;
+  uint64_t m_themeKicks = 0;
+  std::vector<float> m_themeBands;
 };
 
 }  // namespace undershell

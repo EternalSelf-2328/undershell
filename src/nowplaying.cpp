@@ -68,6 +68,7 @@ NowPlayingConfig NowPlayingConfig::fromTable(const toml::table& t) {
   NowPlayingConfig c;
   c.layout = t["layout"].value_or(c.layout);
   c.plate = t["plate"].value_or(c.plate);
+  c.theme = t["theme"].value_or(c.theme);
   c.showLyrics = t["show_lyrics"].value_or(c.showLyrics);
   c.showCover = t["show_cover"].value_or(c.showCover);
   c.coverFile = t["cover_file"].value_or(c.coverFile);
@@ -119,6 +120,15 @@ void NowPlayingWidget::configure(const NowPlayingConfig& cfg, const NoctaliaStat
   m_noct = noct;
   m_ink = noct.color(cfg.ink, Color::fromHex("#f4f1ea"));
   m_theme = noct.color("primary");
+  if (const ThemeSpec* th = resolveActiveTheme(m_cfg.theme)) {
+    themeLibrary().registerFonts(*th);
+    m_themeColors = th->palette.resolve(noct);
+    if (cfg.ink == "on_surface") m_ink = m_themeColors.onSurface;
+    m_theme = m_themeColors.primary;
+    if (m_cfg.titleFont.empty() && !th->fonts.display.empty()) m_cfg.titleFont = th->fonts.display;
+    if (m_cfg.artistFont.empty() && !th->fonts.ui.empty()) m_cfg.artistFont = th->fonts.ui;
+    if (m_cfg.timeFont.empty() && !th->fonts.mono.empty()) m_cfg.timeFont = th->fonts.mono;
+  }
   m_accent = m_theme;
   m_measures.clear();
   if (m_viz.empty()) m_viz.assign(40, 0.0F);
@@ -239,6 +249,8 @@ void NowPlayingWidget::tick(const TickContext& ctx) {
 }
 
 bool NowPlayingWidget::animating(const TickContext& ctx) const {
+  const ThemeSpec* th = resolveActiveTheme(m_cfg.theme);
+  if (th && (th->nowPlaying.animated || th->surface.animated)) return true;
   const MediaService* m = ctx.media;
   const bool playing = m && m->state().present && m->state().playing;
   if (m_cfg.layout == "text") return m_textScrolls && playing;
@@ -1251,6 +1263,21 @@ void NowPlayingWidget::drawRail(Canvas& c, const MediaState& s, const Places& p)
     return;
   }
   const float px = x0 + (x1 - x0) * frac;
+  if (m_activeTheme && (m_activeTheme->nowPlaying.progressBg.valid() || m_activeTheme->nowPlaying.progressFill.valid())) {
+    const float bh = 8.0F * m_k;
+    const float sx = m_ox + x0 * m_k;
+    const float sy = m_oy + cy * m_k - bh * 0.5F;
+    const float sw = (x1 - x0) * m_k;
+    if (m_activeTheme->nowPlaying.progressBg.valid()) {
+      m_themeRender.drawSprite(*m_activeTheme, m_activeTheme->nowPlaying.progressBg, sx, sy, sw, bh,
+                               m_boxW, m_boxH, m_themeColors, m_paint.op);
+    }
+    if (frac > 0.002F && m_activeTheme->nowPlaying.progressFill.valid()) {
+      m_themeRender.drawSprite(*m_activeTheme, m_activeTheme->nowPlaying.progressFill, sx, sy,
+                               std::max(bh, sw * frac), bh, m_boxW, m_boxH, m_themeColors, m_paint.op);
+    }
+    return;
+  }
   if (look == "dots" || look == "bars") {
     const int n = std::max(6, static_cast<int>((x1 - x0) / 11));
     const float pitch = (x1 - x0) / n;
@@ -1757,8 +1784,25 @@ void main() {
     glDisable(GL_BLEND);
   };
 
+  m_activeTheme = resolveActiveTheme(m_cfg.theme);
+  const float themeX = p.plate.w > 0 ? m_ox + p.plate.x * m_k : 0.0F;
+  const float themeY = p.plate.w > 0 ? m_oy + p.plate.y * m_k : 0.0F;
+  const float themeW = p.plate.w > 0 ? p.plate.w * m_k : ctx.w;
+  const float themeH = p.plate.w > 0 ? p.plate.h * m_k : ctx.h;
+  const float themeTime = (m_activeTheme && (m_activeTheme->nowPlaying.animated || m_activeTheme->surface.animated))
+                              ? static_cast<float>(m_paint.now)
+                              : 0.0F;
+  bool drewThemeBg = false;
+  if (m_activeTheme) {
+    m_themeColors = m_activeTheme->palette.resolve(m_noct);
+    m_paint.surface = m_themeColors.surface;
+    drewThemeBg = m_themeRender.drawSurfaceBackdrop(
+        *m_activeTheme, &m_activeTheme->nowPlaying.frame, m_activeTheme->nowPlaying.shader,
+        themeX, themeY, themeW, themeH, ctx.w, ctx.h, m_themeColors, themeTime, m_paint.op);
+  }
+
   const bool useCardShader =
-      m_cfg.layout != "cyber" && m_cfg.layout != "cassette" && !p.coverPlate &&
+      !drewThemeBg && m_cfg.layout != "cyber" && m_cfg.layout != "cassette" && !p.coverPlate &&
       (m_cfg.plate == "glass" || m_cfg.plate == "cover");
   if (useCardShader && !(m_cfg.plate == "cover" && s.present && m_art.tex)) {
     drawCardShader(0);
@@ -1803,6 +1847,14 @@ void main() {
     noteGlyph(c, cx, cy, 14, tint(m_paint.ink, m_hover.empty() ? 0.5F : 1.0F));
   }
 
+  auto finishTheme = [&]() {
+    if (m_activeTheme) {
+      m_themeRender.drawSurfaceForeground(*m_activeTheme, m_activeTheme->nowPlaying.overlayShader,
+                                          themeX, themeY, themeW, themeH, ctx.w, ctx.h,
+                                          m_themeColors, themeTime, m_paint.op);
+    }
+  };
+
   if (!s.present) {
     m_textScrolls = false;
     const float cy = p.h / 2 - 14;
@@ -1813,11 +1865,13 @@ void main() {
     const std::string msg = m_paint.es ? "No suena nada" : "Nothing playing";
     auto z = measure(msg, ts);
     c.text(msg, ts, (p.w - z.w) / 2, cy + 40, tint(m_paint.ink, 0.84F));
+    finishTheme();
     return;
   }
 
   if (m_cfg.layout == "text") {
     drawTrackOnly(c, s, p);
+    finishTheme();
     return;
   }
   drawSleeve(c, s, p);
@@ -1825,6 +1879,7 @@ void main() {
   drawText(c, s, p);
   drawRail(c, s, p);
   drawTransport(c, s, p);
+  finishTheme();
   m_wasPlaying = s.playing;
 }
 

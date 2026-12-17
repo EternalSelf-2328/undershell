@@ -12,6 +12,7 @@
 #pragma once
 
 #include "canvas.hpp"
+#include "themes.hpp"
 #include "widget.hpp"
 
 #include <array>
@@ -27,6 +28,7 @@ struct SystemConfig {
   std::string diskPath = "/";
   double interval = 1;           // seconds between samples
   std::string plate = "glass";   // glass solid none
+  std::string theme;             // local theme id ("" = global, "none" = native)
   std::string accent = "primary", ink = "on_surface", alert = "error";
   std::string font = "Space Grotesk";
   std::string language = "system";
@@ -73,6 +75,7 @@ public:
   void configure(const WidgetConfig& cfg, const NoctaliaState& noct) override;
   void tick(const TickContext& ctx) override;
   void draw(const DrawContext& ctx) override;
+  [[nodiscard]] bool animating(const TickContext& ctx) const override;
   [[nodiscard]] double nextWakeup(double now) const override { return m_next > 0 ? m_next : now; }
   [[nodiscard]] Color accent() const override { return m_accent; }
 
@@ -101,6 +104,9 @@ private:
   Color m_accent, m_ink, m_alert, m_surface;
   bool m_es = false;
   Canvas m_canvas;
+  ThemeRenderer m_themeRender;
+  NoctaliaState m_noct;
+  ResolvedThemeColors m_themeColors{};
 };
 
 }  // namespace undershell

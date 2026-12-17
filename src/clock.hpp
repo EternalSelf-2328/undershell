@@ -5,6 +5,7 @@
 #pragma once
 
 #include "canvas.hpp"
+#include "themes.hpp"
 #include "widget.hpp"
 
 #include <ctime>
@@ -29,6 +30,7 @@ struct ClockConfig {
   double shadow = 0.0;
   std::string shadowColor = "#000000";
   std::string plate = "none";    // none glass solid outline
+  std::string theme;             // local theme id ("" = global, "none" = native)
   std::string plateColor = "surface";
   double plateOpacity = 0.85;
   double plateRadius = 18.0;
@@ -99,6 +101,8 @@ private:
   NoctaliaState m_noct;
   Color m_ink, m_accent;
   Canvas m_canvas;
+  ThemeRenderer m_themeRender;
+  ResolvedThemeColors m_themeColors{};
   Program m_jpLacquer;
   Program m_culturalCraft;
   Program m_horologyCraft;

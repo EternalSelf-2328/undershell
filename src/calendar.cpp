@@ -66,6 +66,7 @@ CalendarConfig CalendarConfig::fromTable(const toml::table& t) {
   c.layout = get<std::string>(t, "layout", c.layout);
   c.firstDay = get<std::string>(t, "first_day", c.firstDay);
   c.plate = get<std::string>(t, "plate", c.plate);
+  c.theme = get<std::string>(t, "theme", c.theme);
   c.accent = get<std::string>(t, "accent", c.accent);
   c.ink = get<std::string>(t, "ink", c.ink);
   c.font = get<std::string>(t, "font", c.font);
@@ -83,9 +84,18 @@ CalendarConfig CalendarConfig::fromTable(const toml::table& t) {
 
 void CalendarWidget::configure(const WidgetConfig& cfg, const NoctaliaState& noct) {
   m_cfg = CalendarConfig::fromTable(cfg.options);
+  m_noct = noct;
   m_accent = noct.color(m_cfg.accent, Color::fromHex("#e2342a"));
   m_ink = noct.color(m_cfg.ink, Color::fromHex("#f4f1ea"));
   m_surface = noct.color("surface", Color::fromHex("#16161a"));
+  if (const ThemeSpec* th = resolveActiveTheme(m_cfg.theme)) {
+    themeLibrary().registerFonts(*th);
+    m_themeColors = th->palette.resolve(noct);
+    if (m_cfg.accent == "primary") m_accent = m_themeColors.primary;
+    if (m_cfg.ink == "on_surface") m_ink = m_themeColors.onSurface;
+    m_surface = m_themeColors.surface;
+    if (m_cfg.font == "Space Grotesk" && !th->fonts.ui.empty()) m_cfg.font = th->fonts.ui;
+  }
   const float lum = 0.2126F * m_accent.r + 0.7152F * m_accent.g + 0.0722F * m_accent.b;
   m_onAccent = lum > 0.55F ? Color{0.07F, 0.07F, 0.08F, 1} : Color{1, 1, 1, 1};
   m_es = m_cfg.language == "es" || (m_cfg.language != "en" && spanishUi());
@@ -190,12 +200,30 @@ void centred(Canvas& c, const std::string& s, const TextStyle& st, float cx, flo
 }
 }  // namespace
 
+bool CalendarWidget::animating(const TickContext&) const {
+  const ThemeSpec* th = resolveActiveTheme(m_cfg.theme);
+  return th && (th->calendar.animated || th->surface.animated);
+}
+
 void CalendarWidget::draw(const DrawContext& ctx) {
   Canvas& c = m_canvas;
-  c.begin(ctx.w, ctx.h, ctx.scale, ctx.text);
   const float w = ctx.w, h = ctx.h, op = static_cast<float>(m_cfg.opacity);
+  m_drawW = w;
+  m_drawH = h;
+  m_activeTheme = resolveActiveTheme(m_cfg.theme);
+  bool drewThemeBg = false;
+  if (m_activeTheme) {
+    m_themeColors = m_activeTheme->palette.resolve(m_noct);
+    const float t = (m_activeTheme->calendar.animated || m_activeTheme->surface.animated)
+                        ? static_cast<float>(ctx.now)
+                        : 0.0F;
+    drewThemeBg = m_themeRender.drawSurfaceBackdrop(
+        *m_activeTheme, &m_activeTheme->calendar.frame, m_activeTheme->calendar.shader, 0, 0, w, h,
+        w, h, m_themeColors, t, op);
+  }
+  c.begin(ctx.w, ctx.h, ctx.scale, ctx.text);
   const float radius = std::min(w, h) * 0.08F;
-  if (m_cfg.plate != "none")
+  if (!drewThemeBg && m_cfg.plate != "none")
     c.card(0, 0, w, h, radius, m_surface, m_accent, m_ink, m_cfg.plate == "solid", op);
   const Day t = today();
   if (m_events.empty() && !m_sources.empty()) loadEvents(t);  // drawn before its first tick
@@ -203,6 +231,13 @@ void CalendarWidget::draw(const DrawContext& ctx) {
   else if (m_cfg.layout == "day") drawPage(c, w, h, t);
   else if (m_cfg.layout == "agenda") drawAgenda(c, w, h, t);
   else drawMonth(c, w, h, t);
+  if (m_activeTheme) {
+    const float tm = (m_activeTheme->calendar.animated || m_activeTheme->surface.animated)
+                         ? static_cast<float>(ctx.now)
+                         : 0.0F;
+    m_themeRender.drawSurfaceForeground(*m_activeTheme, m_activeTheme->calendar.overlayShader, 0, 0,
+                                        w, h, w, h, m_themeColors, tm, op);
+  }
   if (ctx.text) ctx.text->collect(60);
 }
 
@@ -259,8 +294,14 @@ void CalendarWidget::drawMonth(Canvas& c, float w, float h, const Day& t) {
       const float cx = pad + wkW + cw * (k + 0.5F), cy = gy + ch * (r + 0.5F);
       if (d == t.d) {
         const bool hasEv = !eventsOn(t.y, t.m, d).empty();
-        c.circle(cx, cy, fs * 0.48F, withA(m_accent, 0.20F * op));
-        c.circle(cx, cy, fs * 0.42F, withA(m_accent, op));
+        if (m_activeTheme && m_activeTheme->calendar.todayBadge.valid()) {
+          const float bs = fs * 0.96F;
+          m_themeRender.drawSprite(*m_activeTheme, m_activeTheme->calendar.todayBadge, cx - bs * 0.5F,
+                                   cy - bs * 0.5F, bs, bs, m_drawW, m_drawH, m_themeColors, op);
+        } else {
+          c.circle(cx, cy, fs * 0.48F, withA(m_accent, 0.20F * op));
+          c.circle(cx, cy, fs * 0.42F, withA(m_accent, op));
+        }
         centred(c, std::to_string(d), numToday, cx, hasEv ? cy - fs * 0.07F : cy, withA(m_onAccent, op));
         if (hasEv) dots(c, t.y, t.m, d, cx, cy + fs * 0.24F, fs * 0.036F, m_onAccent);
         continue;

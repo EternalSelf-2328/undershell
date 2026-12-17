@@ -6,6 +6,7 @@
 
 #include "calsources.hpp"
 #include "canvas.hpp"
+#include "themes.hpp"
 #include "widget.hpp"
 
 #include <string>
@@ -16,6 +17,7 @@ struct CalendarConfig {
   std::string layout = "month";     // month week day agenda
   std::string firstDay = "monday";  // monday sunday
   std::string plate = "glass";      // glass solid none
+  std::string theme;                // local theme id ("" = global, "none" = native)
   std::string accent = "primary", ink = "on_surface";
   std::string font = "Space Grotesk";
   bool weekends = true;      // weekends tinted
@@ -39,6 +41,7 @@ public:
   [[nodiscard]] std::vector<std::string> watchedFiles() const override;
   void filesChanged() override { m_stamp.clear(); }
   void draw(const DrawContext& ctx) override;
+  [[nodiscard]] bool animating(const TickContext& ctx) const override;
   [[nodiscard]] double nextWakeup(double now) const override;
   [[nodiscard]] Color accent() const override { return m_accent; }
 
@@ -60,6 +63,11 @@ private:
   Color m_accent, m_ink, m_surface, m_onAccent;
   bool m_es = false;
   Canvas m_canvas;
+  ThemeRenderer m_themeRender;
+  NoctaliaState m_noct;
+  ResolvedThemeColors m_themeColors{};
+  const ThemeSpec* m_activeTheme = nullptr;
+  float m_drawW = 0, m_drawH = 0;
   Day m_fixed;
   std::vector<CalSource> m_sources;
   std::vector<CalEvent> m_events;

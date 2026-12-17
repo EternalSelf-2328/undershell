@@ -7,6 +7,7 @@
 #include "diorama.hpp"
 #include "pet.hpp"
 
+#include "themes.hpp"
 #include "visualizer.hpp"
 #include "wallset.hpp"
 
@@ -481,6 +482,7 @@ void App::loadConfig() {
     setUiLanguage(m_config.language);
     markEditDirty();
   }
+  themeLibrary().setDefaultTheme(m_config.theme);
   m_audio.setNoiseReduction(static_cast<float>(m_config.noiseReduction));
   m_audio.setMonstercat(m_config.monstercat);
   // a wallpaper named in [general]: over whatever the source says
@@ -2293,9 +2295,36 @@ std::string App::handleCommand(const std::string& cmd) {
     return "reset";
   }
   if (cmd == "reload") {
+    themeLibrary().refresh();
     loadConfig();
     m_refreshNoctAt = nowSeconds();
     return "reloaded";
+  }
+  if (cmd == "themes") {
+    auto& lib = themeLibrary();
+    lib.refresh();
+    auto q = [](const std::string& v) {
+      std::string o = "\"";
+      for (char c : v) {
+        if (c == '"' || c == '\\') o += '\\';
+        if (static_cast<unsigned char>(c) < 0x20) {
+          o += std::format("\\u{:04x}", static_cast<int>(c));
+          continue;
+        }
+        o += c;
+      }
+      return o + "\"";
+    };
+    std::string out = std::format("{{\"dir\":{},\"default\":{},\"themes\":[", q(lib.dir()), q(lib.defaultTheme()));
+    for (size_t i = 0; i < lib.all().size(); ++i) {
+      const ThemeSpec& t = lib.all()[i];
+      const std::string why = lib.brokenWhy(t);
+      if (i > 0) out += ",";
+      out += std::format("{{\"id\":{},\"name\":{},\"name_es\":{},\"ok\":{},\"error\":{}}}", q(t.id),
+                         q(t.name), q(t.nameEs), why.empty() ? "true" : "false", q(why));
+    }
+    out += "]}";
+    return out;
   }
   if (cmd == "screensaver") {  // now, without waiting (a mouse move takes it down)
     startSaver(true);
@@ -2483,7 +2512,7 @@ std::string App::handleCommand(const std::string& cmd) {
     std::erase_if(s, [](char ch) { return (static_cast<unsigned char>(ch) < 0x20 && ch != '\n') || ch == 0x7f; });
     return s;
   }
-  return "error: unknown command (edit, edit-on, edit-off, demo, set, add, remove, select, layer, group, ungroup, pick-files, depth-model, depth-video, gallery, reset, reload, status, json, saves, save, save-load, save-overwrite, save-rename, save-delete, quit)";
+  return "error: unknown command (edit, edit-on, edit-off, demo, set, add, remove, select, layer, group, ungroup, pick-files, depth-model, depth-video, gallery, reset, reload, themes, status, json, saves, save, save-load, save-overwrite, save-rename, save-delete, quit)";
 }
 
 // ── file watching ───────────────────────────────────────────────────────────

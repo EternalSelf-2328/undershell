@@ -6,6 +6,7 @@
 #pragma once
 
 #include "canvas.hpp"
+#include "themes.hpp"
 #include "video.hpp"
 #include "widget.hpp"
 
@@ -21,6 +22,7 @@ struct MediaState;
 struct NowPlayingConfig {
   std::string layout = "sheet";  // sheet vinyl tile poster strip portrait cyber text
   std::string plate = "cover";   // cover glass none
+  std::string theme;             // local theme id ("" = global, "none" = native)
   bool showLyrics = true;
   // the pieces, each of which can be left out
   bool showCover = true, showArtist = true, showTime = true, showRail = true;
@@ -139,6 +141,9 @@ private:
   NoctaliaState m_noct;
   Color m_ink, m_accent, m_theme;
   Canvas m_canvas;
+  ThemeRenderer m_themeRender;
+  ResolvedThemeColors m_themeColors{};
+  const ThemeSpec* m_activeTheme = nullptr;
   Program m_cassetteProg;
   Program m_cardProg;
   Program m_vinylProg;

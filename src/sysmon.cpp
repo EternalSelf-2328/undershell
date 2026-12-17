@@ -90,6 +90,7 @@ SystemConfig SystemConfig::fromTable(const toml::table& t) {
   if (c.diskPath.empty() || c.diskPath[0] != '/') c.diskPath = "/";
   if (auto d = t["interval"].value<double>()) c.interval = std::clamp(*d, 0.5, 10.0);
   c.plate = get<std::string>(t, "plate", c.plate);
+  c.theme = get<std::string>(t, "theme", c.theme);
   c.accent = get<std::string>(t, "accent", c.accent);
   c.ink = get<std::string>(t, "ink", c.ink);
   c.alert = get<std::string>(t, "alert", c.alert);
@@ -263,12 +264,26 @@ SystemSample SystemReader::sample(double now, const std::string& diskPath) {
 void SystemWidget::configure(const WidgetConfig& cfg, const NoctaliaState& noct) {
   const double was = m_cfg.interval;
   m_cfg = SystemConfig::fromTable(cfg.options);
+  m_noct = noct;
   m_accent = noct.color(m_cfg.accent, Color::fromHex("#e2342a"));
   m_ink = noct.color(m_cfg.ink, Color::fromHex("#f4f1ea"));
   m_alert = noct.color(m_cfg.alert, Color::fromHex("#ff6b6b"));
   m_surface = noct.color("surface", Color::fromHex("#16161a"));
+  if (const ThemeSpec* th = resolveActiveTheme(m_cfg.theme)) {
+    themeLibrary().registerFonts(*th);
+    m_themeColors = th->palette.resolve(noct);
+    if (m_cfg.accent == "primary") m_accent = m_themeColors.primary;
+    if (m_cfg.ink == "on_surface") m_ink = m_themeColors.onSurface;
+    m_surface = m_themeColors.surface;
+    if (m_cfg.font == "Space Grotesk" && !th->fonts.ui.empty()) m_cfg.font = th->fonts.ui;
+  }
   m_es = m_cfg.language == "es" || (m_cfg.language != "en" && spanishUi());
   if (m_cfg.interval != was) m_next = 0;  // the new pace from now
+}
+
+bool SystemWidget::animating(const TickContext&) const {
+  const ThemeSpec* th = resolveActiveTheme(m_cfg.theme);
+  return th && (th->sysmon.animated || th->surface.animated);
 }
 
 void SystemWidget::setSample(const SystemSample& s) {
@@ -338,7 +353,18 @@ void SystemWidget::draw(const DrawContext& ctx) {
   Canvas& c = m_canvas;
   c.begin(ctx.w, ctx.h, ctx.scale, ctx.text);
   const float W = ctx.w, H = ctx.h, op = static_cast<float>(m_cfg.opacity);
-  if (m_cfg.plate != "none")
+  const ThemeSpec* activeTheme = resolveActiveTheme(m_cfg.theme);
+  const float themeTime = (activeTheme && (activeTheme->sysmon.animated || activeTheme->surface.animated))
+                              ? static_cast<float>(ctx.now)
+                              : 0.0F;
+  bool drewThemeBg = false;
+  if (activeTheme) {
+    m_themeColors = activeTheme->palette.resolve(m_noct);
+    drewThemeBg = m_themeRender.drawSurfaceBackdrop(
+        *activeTheme, &activeTheme->sysmon.frame, activeTheme->sysmon.shader, 0, 0, W, H, W, H,
+        m_themeColors, themeTime, op);
+  }
+  if (!drewThemeBg && m_cfg.plate != "none")
     c.card(0, 0, W, H, std::min(W, H) * 0.1F, m_surface, m_accent, m_ink, m_cfg.plate == "solid", op);
   const float pad = std::min(W, H) * 0.085F;
   const float x0 = pad, y0 = pad, w = W - 2 * pad, h = H - 2 * pad;
@@ -467,11 +493,21 @@ void SystemWidget::draw(const DrawContext& ctx) {
       if (m_cfg.layout == "bars") {
         const float bx = lx + labelW + gap, bw = std::max(4.0F, right - valW - gap - bx);
         const float bh = std::max(5.0F, std::min(9.0F, rh * 0.28F));
-        c.roundRect(bx, cy - bh / 2, bw, bh, bh / 2, track, 1, withA(m_ink, 0.07F * op));
+        if (activeTheme && activeTheme->sysmon.barBg.valid()) {
+          m_themeRender.drawSprite(*activeTheme, activeTheme->sysmon.barBg, bx, cy - bh / 2, bw, bh,
+                                   W, H, m_themeColors, op);
+        } else {
+          c.roundRect(bx, cy - bh / 2, bw, bh, bh / 2, track, 1, withA(m_ink, 0.07F * op));
+        }
         if (m.frac > 0.002) {
           const float fw = std::max(bh, bw * static_cast<float>(m.frac));
-          c.roundRect(bx, cy - bh / 2, fw, bh, bh / 2, tone(m));
-          if (fw > bh + 4) c.segment(bx + bh * 0.5F, cy - bh * 0.26F, bx + fw - bh * 0.5F, cy - bh * 0.26F, 1.0F, Color{1, 1, 1, 0.28F * op}, true);
+          if (activeTheme && activeTheme->sysmon.barFill.valid()) {
+            m_themeRender.drawSprite(*activeTheme, activeTheme->sysmon.barFill, bx, cy - bh / 2, fw,
+                                     bh, W, H, m_themeColors, op);
+          } else {
+            c.roundRect(bx, cy - bh / 2, fw, bh, bh / 2, tone(m));
+            if (fw > bh + 4) c.segment(bx + bh * 0.5F, cy - bh * 0.26F, bx + fw - bh * 0.5F, cy - bh * 0.26F, 1.0F, Color{1, 1, 1, 0.28F * op}, true);
+          }
         }
       }
     }
@@ -540,6 +576,10 @@ void SystemWidget::draw(const DrawContext& ctx) {
         plot(*m.history, 1.0F, tone(m), true);
       }
     }
+  }
+  if (activeTheme) {
+    m_themeRender.drawSurfaceForeground(*activeTheme, activeTheme->sysmon.overlayShader, 0, 0, W, H,
+                                        W, H, m_themeColors, themeTime, op);
   }
   if (ctx.text) ctx.text->collect(120);
 }

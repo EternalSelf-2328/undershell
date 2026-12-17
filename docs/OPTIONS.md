@@ -15,6 +15,7 @@ also be changed from the editor's inspector (`undershell msg edit`).
 | `performance` | `auto`, `eco`, `balanced`, `high`, `ultra` | `"auto"` | how much undershell may spend: frame rate cap, resolution of costly widgets, particle counts, effect quality. `auto` starts at `high` and steps down while the widgets' measured GPU or CPU time goes over a fifth of the time (back up when there is room). Also in the editor's help card and `undershell msg perf <level>` |
 | `on_battery` | `lower`, `eco`, `keep` | `"lower"` | on battery: one step down, straight to `eco`, or no change |
 | `language` | `system`, `en`, `es` | `"system"` | editor language; `system` follows the locale (Spanish under `es_*`, else English). Also switchable in the editor's help card |
+| `theme` | local theme id | `""` | optional default local theme pack from `~/.config/undershell/themes/<id>/` (empty = native look; widgets can override with `theme = "<id>"` or `"none"`) |
 | `wallpaper_dirs` | list of folders | `[]` | the editor's wallpaper gallery shows the pictures in these; empty: the current wallpaper's folder and Wallpapers under your pictures folder |
 | `wallpaper` | path | `""` | the wallpaper, when neither Noctalia nor KDE Plasma says which it is (or to override them): depth and per-wallpaper layouts follow it |
 | `wallpaper_fill` | `center`, `crop`, `fit`, `stretch`, `repeat` | the source's, else `crop` | how that wallpaper is fitted to the screen |
@@ -79,6 +80,7 @@ Ryoku's desktop spectrum.
 | `idle_wave` | `true` / `false` | `false` | Idle wave |
 | `spin` | 0 – 120 | `0` | Spin °/s |
 | `colors_from` | `theme`, `cover` | `"theme"` | Colours from |
+| `theme` | text | `""` | Theme |
 | `opacity` | 0.1 – 1 | `1` | Opacity |
 | `fps` | 15 – 144 | `60` | FPS |
 | `rotation` | -180 – 180 | `0` | Rotation ° |
@@ -104,6 +106,7 @@ Ryoku's clock faces and date strips.
 | `shadow` | 0 – 1 | `0` | Shadow |
 | `shadow_color` | palette role (`primary`, `secondary`, `tertiary`, `on_surface`, …) or `#rrggbb` | `"#000000"` | Shadow colour |
 | `plate` | `none`, `glass`, `solid`, `outline` | `"none"` | Background |
+| `theme` | text | `""` | Theme |
 | `plate_color` | palette role (`primary`, `secondary`, `tertiary`, `on_surface`, …) or `#rrggbb` | `"surface"` | Bg colour |
 | `plate_opacity` | 0.1 – 1 | `0.85` | Bg opacity |
 | `plate_radius` | 0 – 64 | `18` | Bg corners |
@@ -144,6 +147,7 @@ Ryoku's now-playing card.
 | `text_overflow` | `fit`, `clip`, `marquee`, `bounce`, `slide`, `wave` | `"fit"` | Overflow |
 | `text_scroll_speed` | 0.2 – 3 | `1` | Scroll speed |
 | `plate` | `cover`, `glass`, `none` | `"cover"` | Plate |
+| `theme` | text | `""` | Theme |
 | `cover_shape` | `rounded`, `cycle`, `circle`, `cookie12Sided`, `cookie9Sided`, `cookie7Sided`, `cookie6Sided`, `cookie4Sided`, `flower`, `clover8Leaf`, `clover4Leaf`, `softBurst`, `burst`, `sunny`, `verySunny`, `puffyDiamond`, `pentagon`, `pill`, `square`, `oval` | `"rounded"` | Cover shape |
 | `show_lyrics` | `true` / `false` | `true` | Lyrics |
 | `lyrics_style` | `plain`, `focus` | `"plain"` | Lyrics style |
@@ -350,6 +354,7 @@ The month, the week, today's page or an agenda, today in the accent colour. Even
 | `evolution` | `true` / `false` | `false` | Evolution / GNOME |
 | `agenda_days` | 1 – 60 | `7` | Days ahead |
 | `plate` | `glass`, `solid`, `none` | `"glass"` | Plate |
+| `theme` | text | `""` | Theme |
 | `font` |  | `"Space Grotesk"` | Font |
 | `accent` | palette role (`primary`, `secondary`, `tertiary`, `on_surface`, …) or `#rrggbb` | `"primary"` | Accent |
 | `ink` | palette role (`primary`, `secondary`, `tertiary`, `on_surface`, …) or `#rrggbb` | `"on_surface"` | Ink |
@@ -426,6 +431,7 @@ Live system monitor (CPU, memory, GPU, temperature, network, disk, battery).
 | `interval` | 0.5 – 10 | `1` | Every s |
 | `fahrenheit` | `true` / `false` | `false` | Fahrenheit |
 | `plate` | `glass`, `solid`, `none` | `"glass"` | Plate |
+| `theme` | text | `""` | Theme |
 | `font` |  | `"Space Grotesk"` | Font |
 | `accent` | palette role (`primary`, `secondary`, `tertiary`, `on_surface`, …) or `#rrggbb` | `"primary"` | Accent |
 | `ink` | palette role (`primary`, `secondary`, `tertiary`, `on_surface`, …) or `#rrggbb` | `"on_surface"` | Ink |
