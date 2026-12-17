@@ -82,6 +82,7 @@ int main() {
     CHECK(lib.all().empty());
     CHECK(lib.find("anything") == nullptr);
     CHECK(!lib.refresh());
+    CHECK(themeGalleryEntries(lib).empty());
   }
 
   // 2. Path confinement (absolute, .., backslash, symlink escape)
@@ -175,6 +176,8 @@ offset = [-2, -2]
 shadow = true
 
 [clock]
+label = "Retro Score Clock"
+label_es = "Reloj Retro"
 dial = { image = "sprites/atlas.png", rect = [0, 0, 8, 8], filter = "nearest" }
 hour_hand = { image = "sprites/atlas.png", rect = [8, 0, 8, 8], filter = "nearest" }
 minute_hand = { image = "sprites/atlas.png", rect = [8, 0, 8, 8], filter = "nearest" }
@@ -260,6 +263,41 @@ idle_fps = 12
     CHECK(demo->pet.speech.enabled);
     CHECK(demo->pet.speech.idlePhrases.size() == 1);
     CHECK(demo->pet.speech.musicPhrases.size() == 1);
+
+    // Gallery discovery: injects cards into matching categories with custom label/label_es and fallback
+    {
+      const auto entries = themeGalleryEntries(lib);
+      CHECK(entries.size() == 5); // visualizer, now_playing, clock, system, pet
+      bool sawClock = false, sawPet = false, sawViz = false, sawSys = false, sawNp = false;
+      for (const auto& e : entries) {
+        std::string wt, tid;
+        CHECK(parseThemeGalleryKey(e.key, wt, tid));
+        CHECK(wt == e.widgetType && tid == "pixel-demo");
+        if (wt == "clock") {
+          sawClock = true;
+          CHECK(e.groupIndex == 1);
+          CHECK(e.titleEn == "Retro Score Clock");
+          CHECK(e.titleEs == "Reloj Retro");
+        } else if (wt == "pet") {
+          sawPet = true;
+          CHECK(e.groupIndex == 2);
+          CHECK(e.titleEn == "Pixel Demo · Companion");
+        } else if (wt == "visualizer") {
+          sawViz = true;
+          CHECK(e.groupIndex == 0);
+        } else if (wt == "system") {
+          sawSys = true;
+          CHECK(e.groupIndex == 1);
+        } else if (wt == "now_playing") {
+          sawNp = true;
+          CHECK(e.groupIndex == 0);
+        }
+      }
+      CHECK(sawClock && sawPet && sawViz && sawSys && sawNp);
+      std::string dummyW, dummyT;
+      CHECK(!parseThemeGalleryKey("clock", dummyW, dummyT));
+      CHECK(!parseThemeGalleryKey("filter:fx", dummyW, dummyT));
+    }
     CHECK(demo->nowPlaying.frame.isNineSlice());
     CHECK(demo->nowPlaying.progressFill.isNineSlice());
     CHECK(demo->visualizer.animated);

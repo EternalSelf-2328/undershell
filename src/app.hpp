@@ -613,6 +613,8 @@ private:
   std::vector<UiControl> m_ui;
   const Output* m_uiOutput = nullptr;
   bool m_galleryOpen = false;
+  int m_galleryScroll = 0;                // pixel offset when local themes grow the gallery
+  int m_galleryMaxScroll = 0;
   // "+ Add effect" / "+ Add particles": "fx" or "pt", a picker beside the
   // inspector of m_addPickerFor (a widget id), grouped by kind
   std::string m_addPicker, m_addPickerFor;

@@ -109,6 +109,9 @@ struct ThemeSurface {
 };
 
 struct ThemeClock {
+  bool defined = false;
+  std::string label;
+  std::string labelEs;
   SpriteRef dial;
   SpriteRef hourHand;
   SpriteRef minuteHand;
@@ -121,6 +124,9 @@ struct ThemeClock {
 };
 
 struct ThemeNowPlaying {
+  bool defined = false;
+  std::string label;
+  std::string labelEs;
   SpriteRef frame;
   SpriteRef artMask;
   SpriteRef progressBg;
@@ -135,6 +141,9 @@ struct ThemeNowPlaying {
 };
 
 struct ThemeCalendar {
+  bool defined = false;
+  std::string label;
+  std::string labelEs;
   SpriteRef frame;
   SpriteRef todayBadge;
   std::string shader;
@@ -143,6 +152,9 @@ struct ThemeCalendar {
 };
 
 struct ThemeSysmon {
+  bool defined = false;
+  std::string label;
+  std::string labelEs;
   SpriteRef frame;
   SpriteRef barBg;
   SpriteRef barFill;
@@ -155,6 +167,9 @@ struct ThemeSysmon {
 };
 
 struct ThemeCardBlock {
+  bool defined = false;
+  std::string label;
+  std::string labelEs;
   SpriteRef frame;
   std::string shader;
   std::string overlayShader;
@@ -182,6 +197,9 @@ struct ThemePetSpeech {
 };
 
 struct ThemePet {
+  bool defined = false;
+  std::string label;
+  std::string labelEs;
   SpriteRef sprite;
   float scale = 1.0F;
   float bobPx = 6.0F;
@@ -198,6 +216,9 @@ struct ThemePet {
 };
 
 struct ThemeVisualizer {
+  bool defined = false;
+  std::string label;
+  std::string labelEs;
   std::string shader;
   SpriteRef texture;
   bool animated = true;
@@ -280,6 +301,26 @@ ThemeLibrary& themeLibrary();
 [[nodiscard]] const ThemeSpec* resolveActiveTheme(const std::string& widgetTheme);
 // $XDG_CONFIG_HOME/undershell/themes
 std::string userThemesDir();
+
+// Gallery card entry synthesized from a valid local theme's widget sections.
+struct ThemeGalleryEntry {
+  std::string key;        // "<widgetType>@theme:<themeId>"
+  std::string widgetType; // "clock" | "pet" | "now_playing" | "calendar" | "system" | "weather" | "notes" | "activity" | "visualizer"
+  std::string themeId;
+  std::string titleEn;
+  std::string titleEs;
+  std::string subtitleEn;
+  std::string subtitleEs;
+  int groupIndex = 0; // 0 Music, 1 Time & info, 2 Decoration
+};
+
+// Returns all gallery cards contributed by valid themes in `lib`.
+// Empty when no local themes are installed.
+[[nodiscard]] std::vector<ThemeGalleryEntry> themeGalleryEntries(const ThemeLibrary& lib);
+
+// Parses "<widgetType>@theme:<themeId>" into widgetType and themeId.
+[[nodiscard]] bool parseThemeGalleryKey(std::string_view key, std::string& widgetType,
+                                        std::string& themeId);
 
 struct ThemeTexture {
   GLuint id = 0;

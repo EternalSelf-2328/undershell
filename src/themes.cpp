@@ -277,6 +277,9 @@ bool parseOrnamentTable(const toml::table& tbl, const std::string& themeDir, Orn
 bool parseCardBlock(const toml::table* tbl, const std::string& themeDir, ThemeCardBlock& out,
                     std::string& errOut, ThemeFilter defaultFilter) {
   if (!tbl) return true;
+  out.defined = true;
+  out.label = (*tbl)["label"].value_or(std::string{});
+  out.labelEs = (*tbl)["label_es"].value_or(out.label);
   if (!parseSpriteNode((*tbl)["frame"].node(), themeDir, out.frame, errOut, defaultFilter))
     return false;
   readIntArray((*tbl)["frame_slice"].node(), out.frame.slice);
@@ -464,6 +467,9 @@ ThemeSpec parseThemeToml(const std::string& id, const std::string& themeDir,
   }
 
   if (const auto* clk = root["clock"].as_table()) {
+    spec.clock.defined = true;
+    spec.clock.label = (*clk)["label"].value_or(std::string{});
+    spec.clock.labelEs = (*clk)["label_es"].value_or(spec.clock.label);
     if (!parseSpriteNode((*clk)["dial"].node(), themeDir, spec.clock.dial, spec.error, defaultFilter))
       return spec;
     if (!parseSpriteNode((*clk)["hour_hand"].node(), themeDir, spec.clock.hourHand, spec.error,
@@ -485,6 +491,9 @@ ThemeSpec parseThemeToml(const std::string& id, const std::string& themeDir,
   }
 
   if (const auto* np = root["now_playing"].as_table()) {
+    spec.nowPlaying.defined = true;
+    spec.nowPlaying.label = (*np)["label"].value_or(std::string{});
+    spec.nowPlaying.labelEs = (*np)["label_es"].value_or(spec.nowPlaying.label);
     if (!parseSpriteNode((*np)["frame"].node(), themeDir, spec.nowPlaying.frame, spec.error,
                          defaultFilter))
       return spec;
@@ -525,6 +534,9 @@ ThemeSpec parseThemeToml(const std::string& id, const std::string& themeDir,
   }
 
   if (const auto* cal = root["calendar"].as_table()) {
+    spec.calendar.defined = true;
+    spec.calendar.label = (*cal)["label"].value_or(std::string{});
+    spec.calendar.labelEs = (*cal)["label_es"].value_or(spec.calendar.label);
     if (!parseSpriteNode((*cal)["frame"].node(), themeDir, spec.calendar.frame, spec.error,
                          defaultFilter))
       return spec;
@@ -542,6 +554,9 @@ ThemeSpec parseThemeToml(const std::string& id, const std::string& themeDir,
   }
 
   if (const auto* sys = root["sysmon"].as_table()) {
+    spec.sysmon.defined = true;
+    spec.sysmon.label = (*sys)["label"].value_or(std::string{});
+    spec.sysmon.labelEs = (*sys)["label_es"].value_or(spec.sysmon.label);
     if (!parseSpriteNode((*sys)["frame"].node(), themeDir, spec.sysmon.frame, spec.error,
                          defaultFilter))
       return spec;
@@ -582,6 +597,9 @@ ThemeSpec parseThemeToml(const std::string& id, const std::string& themeDir,
     return spec;
 
   if (const auto* pet = root["pet"].as_table()) {
+    spec.pet.defined = true;
+    spec.pet.label = (*pet)["label"].value_or(std::string{});
+    spec.pet.labelEs = (*pet)["label_es"].value_or(spec.pet.label);
     if ((*pet)["sprite"].node()) {
       if (!parseSpriteNode((*pet)["sprite"].node(), themeDir, spec.pet.sprite, spec.error,
                            defaultFilter))
@@ -631,6 +649,9 @@ ThemeSpec parseThemeToml(const std::string& id, const std::string& themeDir,
   }
 
   if (const auto* viz = root["visualizer"].as_table()) {
+    spec.visualizer.defined = true;
+    spec.visualizer.label = (*viz)["label"].value_or(std::string{});
+    spec.visualizer.labelEs = (*viz)["label_es"].value_or(spec.visualizer.label);
     spec.visualizer.shader = (*viz)["shader"].value_or(std::string{});
     if (!validateRelPath(themeDir, spec.visualizer.shader, spec.error)) return spec;
     if (!parseSpriteNode((*viz)["texture"].node(), themeDir, spec.visualizer.texture, spec.error,
@@ -775,6 +796,58 @@ const ThemeSpec* resolveActiveTheme(const std::string& widgetTheme) {
   const std::string& id = widgetTheme.empty() ? lib.defaultTheme() : widgetTheme;
   if (id.empty() || id == "none") return nullptr;
   return lib.findValid(id);
+}
+
+bool parseThemeGalleryKey(std::string_view key, std::string& widgetType, std::string& themeId) {
+  constexpr std::string_view kSep = "@theme:";
+  const size_t pos = key.find(kSep);
+  if (pos == std::string_view::npos || pos == 0 || pos + kSep.size() >= key.size()) return false;
+  widgetType = std::string(key.substr(0, pos));
+  themeId = std::string(key.substr(pos + kSep.size()));
+  return true;
+}
+
+std::vector<ThemeGalleryEntry> themeGalleryEntries(const ThemeLibrary& lib) {
+  std::vector<ThemeGalleryEntry> out;
+  for (const ThemeSpec& t : lib.all()) {
+    if (!t.ok()) continue;
+    auto push = [&](bool present, const char* wtype, int groupIdx, const char* defEn,
+                    const char* defEs, const std::string& lblEn, const std::string& lblEs) {
+      if (!present) return;
+      ThemeGalleryEntry e;
+      e.key = std::string(wtype) + "@theme:" + t.id;
+      e.widgetType = wtype;
+      e.themeId = t.id;
+      e.groupIndex = groupIdx;
+      if (!lblEn.empty()) {
+        e.titleEn = lblEn;
+        e.titleEs = lblEs.empty() ? lblEn : lblEs;
+        e.subtitleEn = t.name + " · Local theme";
+        e.subtitleEs = t.nameEs + " · Tema local";
+      } else {
+        e.titleEn = t.name + " · " + defEn;
+        e.titleEs = t.nameEs + " · " + defEs;
+        e.subtitleEn = "Local theme";
+        e.subtitleEs = "Tema local";
+      }
+      out.push_back(std::move(e));
+    };
+    push(t.visualizer.defined && !t.visualizer.shader.empty(), "visualizer", 0, "Visualizer",
+         "Visualizador", t.visualizer.label, t.visualizer.labelEs);
+    push(t.nowPlaying.defined, "now_playing", 0, "Now playing", "Música", t.nowPlaying.label,
+         t.nowPlaying.labelEs);
+    push(t.clock.defined, "clock", 1, "Clock", "Reloj", t.clock.label, t.clock.labelEs);
+    push(t.calendar.defined, "calendar", 1, "Calendar", "Calendario", t.calendar.label,
+         t.calendar.labelEs);
+    push(t.weather.defined, "weather", 1, "Weather", "Clima", t.weather.label, t.weather.labelEs);
+    push(t.sysmon.defined, "system", 1, "System", "Sistema", t.sysmon.label, t.sysmon.labelEs);
+    push(t.activity.defined, "activity", 1, "Activity", "Actividad", t.activity.label,
+         t.activity.labelEs);
+    push(t.notes.defined, "notes", 1, "Notes", "Notas", t.notes.label, t.notes.labelEs);
+    push(t.pet.defined && t.pet.valid(), "pet", 2, "Companion", "Mascota", t.pet.label,
+         t.pet.labelEs);
+  }
+  return out;
 }
 
 // ── ThemeRenderer (GPU texture cache + single-pass 9-slice & shaders) ───────

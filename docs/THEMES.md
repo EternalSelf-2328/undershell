@@ -22,6 +22,8 @@ All asset paths in `theme.toml` must be relative paths inside the theme folder; 
 
 ## Activating a theme
 
+- **Directly from the editor's Gallery (1 click):** every valid theme in `themes/` automatically adds a card for each widget section it defines (`[clock]`, `[pet]`, `[now_playing]`, `[calendar]`, `[sysmon]`, `[weather]`, `[notes]`, `[activity]`, `[visualizer]`) inside the matching Gallery category, complete with the theme's color swatch. Clicking a card creates the widget pre-configured with `theme = "<id>"` (and `theme_speech = true` for `[pet]` when speech is enabled). When `themes/` is empty, the Gallery is unchanged.
+  - Optional `label` / `label_es` inside any widget section customize the Gallery card's title (defaulting to `<ThemeName> · <Widget>`).
 - **Globally** in `[general]` of `config.toml`:
   ```toml
   [general]
