@@ -597,7 +597,7 @@ private:
                                     m_preview >= 0 ? std::string("21:42:07") : clockText()),
                   1.0F * boost);
     r += 2;
-    const int mw = std::max(6, cols - 16);
+    const int mw = std::max(6, cols - 17);
     // the cores: one a row, or two a row on a short screen
     const size_t n = m_sys.cores.size();
     const bool twoUp = static_cast<int>(n) > rows / 3 && cols >= 50;
@@ -614,12 +614,12 @@ private:
     if (r < rows) {
       m_screen.text(1, r, "Mem", 0.7F * boost);
       meter(5, r, mw, m_sys.memUsed / m_sys.memTotal, boost);
-      m_screen.text(7 + mw, r++, bytes(m_sys.memUsed), 0.8F * boost);
+      m_screen.text(8 + mw, r++, bytes(m_sys.memUsed), 0.8F * boost);
     }
     if (r < rows && m_sys.swapTotal > 0) {
       m_screen.text(1, r, "Swp", 0.7F * boost);
       meter(5, r, mw, m_sys.swapUsed / m_sys.swapTotal, boost);
-      m_screen.text(7 + mw, r++, bytes(m_sys.swapUsed), 0.8F * boost);
+      m_screen.text(8 + mw, r++, bytes(m_sys.swapUsed), 0.8F * boost);
     }
     if (r < rows) {
       m_screen.text(1, r++, std::format("Net ↓ {}/s  ↑ {}/s", bytes(m_sys.down), bytes(m_sys.up)), 0.8F * boost);
