@@ -58,10 +58,10 @@ void App::layoutScenes(const Rect& anchor) {
                              !layer->impl->overlay();
                     })) : m_scenePickingProfile ? static_cast<int>(m_saves.size()) : static_cast<int>(m_config.sceneRules.size());
   const float availableH = m_areaBottom - m_areaTop;
-  m_sceneVisibleRows = std::clamp(static_cast<int>((availableH - 168) / (kRow + kGap)), 1, 5);
+  m_sceneVisibleRows = std::clamp(static_cast<int>((availableH - 178) / (kRow + kGap)), 1, 5);
   const bool editing = m_sceneTab == 1 && m_sceneDraft && !m_scenePickingProfile;
   const float h = editing ? std::min(407.0F, availableH) :
-                  157 + std::max(1, std::min(total, m_sceneVisibleRows)) * (kRow + kGap);
+                  167 + std::max(1, std::min(total, m_sceneVisibleRows)) * (kRow + kGap);
   const int maxScroll = editing ? std::max(0, static_cast<int>(std::ceil((407 - h) / (kRow + kGap)))) :
                                   std::max(0, total - m_sceneVisibleRows);
   m_sceneScroll = std::clamp(m_sceneScroll, 0, maxScroll);
@@ -143,7 +143,7 @@ std::string App::sceneControlText(const UiControl& control) const {
   if (key == "pause") return m_rulesPaused ? choose(es, "Resume rules", "Reanudar reglas") : choose(es, "Pause rules", "Pausar reglas");
   if (key == "layer" && control.prop >= 0 && static_cast<size_t>(control.prop) < m_widgets.size()) {
     const auto& layer = *m_widgets[control.prop];
-    return choose(es, "Animate · ", "Animar · ") + layerName(layer);
+    return choose(es, "Animate · ", "Animar · ") + displayLayerName(layer);
   }
   auto profileName = [&](const std::string& id) {
     if (id.empty()) return choose(es, "No profile", "Sin perfil");

@@ -1247,6 +1247,18 @@ const char* typeName(const std::string& type, bool es) {
 }
 }  // namespace
 
+std::string App::displayLayerName(const Widget& w) const {
+  if (!w.cfg.name.empty()) return w.cfg.name;
+  const std::string base = typeName(w.cfg.type, spanishUi());
+  if (w.cfg.id == w.cfg.type) return base;
+  if (w.cfg.id.starts_with(w.cfg.type)) {
+    const std::string suffix = w.cfg.id.substr(w.cfg.type.size());
+    if (!suffix.empty() && std::ranges::all_of(suffix, [](unsigned char ch) { return std::isdigit(ch) != 0; }))
+      return base + " " + suffix;
+  }
+  return w.cfg.id;
+}
+
 // ── widget lifecycle (gallery, duplicate, delete) ───────────────────────────
 
 void App::openWalls() {
@@ -1974,7 +1986,7 @@ void App::layoutUi(const EditSurface& e) {
   for (auto& w : m_widgets) {
     if (!w->impl || w->output != e.output || w->cfg.hidden) continue;
     float tw = 0, th = 0, b = 0;
-    TextRenderer::measure(layerName(*w), chipText, tw, th, b);
+    TextRenderer::measure(displayLayerName(*w), chipText, tw, th, b);
     chips.push_back({UiControl::Chip, tw + 44, w->cfg.id});
     chipsW += tw + 44 + kGap;
   }
@@ -2543,8 +2555,8 @@ void App::layoutUi(const EditSurface& e) {
     }
     m_ui.push_back({UiControl::SaveNew, {sx + 14, sy + kSavesHead, saveW - 28, 38}});
     const float bundleW = (saveW - 36) / 2;
-    m_ui.push_back({UiControl::SceneBundle, {sx + 14, sy + kSavesHead + 44, bundleW, 34}, -1, "export"});
-    m_ui.push_back({UiControl::SceneBundle, {sx + 22 + bundleW, sy + kSavesHead + 44, bundleW, 34}, -1, "import"});
+    m_ui.push_back({UiControl::SceneBundle, {sx + 14, sy + kSavesHead + 44, bundleW, 34}, -1, "import"});
+    m_ui.push_back({UiControl::SceneBundle, {sx + 22 + bundleW, sy + kSavesHead + 44, bundleW, 34}, -1, "export"});
     float ry = sy + kSavesHead + 94;
     for (int k = 0; k < shown; ++k) {
       const SavedLayout& sv = m_saves[static_cast<size_t>(m_saveScroll + k)];
@@ -4063,15 +4075,17 @@ void App::drawUi(EditSurface& e) {
     if (!m_pointerEdit || m_pointerEdit->output != e.output) return false;  // the pointer is on another monitor
     return m_uiHover >= 0 && m_uiHover < static_cast<int>(m_ui.size()) && &m_ui[static_cast<size_t>(m_uiHover)] == &c;
   };
-  auto plateAt = [&](const Rect& r, float radius) {
+  auto plateWith = [&](const Rect& r, float radius, Color fill) {
     cv.roundRect(r.x - 1, r.y + 5, r.w + 2, r.h + 1, radius + 1, Color{0, 0, 0, 0.24F});  // ambient drop shadow
     cv.roundRect(r.x, r.y + 2, r.w, r.h, radius, Color{0, 0, 0, 0.22F});                  // contact shadow
-    cv.roundRect(r.x, r.y, r.w, r.h, radius, plate, 1.2F, line);
+    cv.roundRect(r.x, r.y, r.w, r.h, radius, fill, 1.2F, line);
     if (r.w > radius * 2 + 8 && r.h > 18) {
       const float inset = std::max(radius * 0.75F, 6.0F);
       cv.segment(r.x + inset, r.y + 1.1F, r.x + r.w - inset, r.y + 1.1F, 1.0F, Color{1, 1, 1, 0.18F}, true);
     }
   };
+  auto plateAt = [&](const Rect& r, float radius) { plateWith(r, radius, plate); };
+  auto modalPlateAt = [&](const Rect& r, float radius) { plateWith(r, radius, pal.modalPlate); };
 
   if (m_wallPatchPicking) {
     if (!m_selected || !m_selected->output) {
@@ -4340,12 +4354,13 @@ void App::drawUi(EditSurface& e) {
         break;
       }
       case UiControl::Done: {
-        cv.roundRect(c.r.x, c.r.y, c.r.w, c.r.h, c.r.h / 2, hot ? withAlphaC(ink, 0.16F) : raised);
+        cv.roundRect(c.r.x, c.r.y, c.r.w, c.r.h, c.r.h / 2,
+                     hot ? withAlphaC(accent, 0.32F) : withAlphaC(accent, 0.20F), 1, withAlphaC(accent, 0.62F));
         if (c.r.w < 60) {  // in a column: the tick alone
           icon(cv, "check", cx, cy, ink);
           break;
         }
-        icon(cv, "check", c.r.x + 17, cy, ink);
+        icon(cv, "check", c.r.x + 17, cy, accent);
         cv.text(es ? "Listo" : "Done", strong, c.r.x + 30, cy - 9, ink);
         break;
       }
@@ -4358,7 +4373,7 @@ void App::drawUi(EditSurface& e) {
         cv.roundRect(c.r.x, c.r.y, c.r.w, c.r.h, c.r.h / 2, sel ? withAlphaC(ca, 0.25F) : (hot ? raised : Color{0, 0, 0, 0}),
                      1, sel ? withAlphaC(ca, 0.7F) : line);
         icon(cv, cw ? chipIcon(cw->cfg.type) : "bars", c.r.x + 17, cy, sel ? ca : dim);
-        cv.text(cw ? layerName(*cw) : c.value, strong, c.r.x + 30, cy - 9, sel ? ink : dim);
+        cv.text(cw ? displayLayerName(*cw) : c.value, strong, c.r.x + 30, cy - 9, sel ? ink : dim);
         break;
       }
       default: break;
@@ -4664,6 +4679,12 @@ void App::drawUi(EditSurface& e) {
         }
         y += rowH;
       }
+      if (y > bottom + 2) {
+        // Soft 3-band dissolve at the bottom of the inspector viewport when more rows lie below
+        cv.roundRect(P.x + 2, bottom - 22, P.w - 14, 8, 0, withAlphaC(plate, 0.35F));
+        cv.roundRect(P.x + 2, bottom - 14, P.w - 14, 7, 0, withAlphaC(plate, 0.68F));
+        cv.roundRect(P.x + 2, bottom - 7, P.w - 14, 7, 0, withAlphaC(plate, 0.92F));
+      }
       cv.clip();
       // scroll hint when the list continues
       if (m_inspScroll > 1) cv.roundRect(P.x + P.w / 2 - 16, top + 3, 32, 3, 1.5F, withAlphaC(ink, 0.25F));
@@ -4685,7 +4706,7 @@ void App::drawUi(EditSurface& e) {
 
   // ── gallery ──
   for (const UiControl& c : m_ui)
-    if (c.type == UiControl::Panel && c.value == "gallery") plateAt(c.r, 16);
+    if (c.type == UiControl::Panel && c.value == "gallery") modalPlateAt(c.r, 16);
   for (const UiControl& c : m_ui)
     if (c.type == UiControl::Panel && c.value == "gallery-head" && c.prop >= 0) {
       const GalleryGroup& g = galleryGroups()[static_cast<size_t>(c.prop)];
@@ -4975,7 +4996,7 @@ void App::drawUi(EditSurface& e) {
   for (const UiControl& c : m_ui) {
     if (c.type != UiControl::Panel || c.value != "scene-panel") continue;
     const Rect p = c.r;
-    plateAt(p, 16);
+    modalPlateAt(p, 16);
     icon(cv, "scene", p.x + 28, p.y + 24, accent);
     const bool editingRule = m_sceneTab == 1 && m_sceneDraft;
     const auto title = m_scenePickingProfile ? (es ? "Elegir perfil" : "Choose profile") :
@@ -5000,12 +5021,12 @@ void App::drawUi(EditSurface& e) {
       const bool hasLayer = std::ranges::any_of(m_ui, [](const UiControl& item) { return item.type == UiControl::SceneAction && item.value == "layer"; });
       if (!hasLayer && m_sceneBundleStatus.empty())
         status = es ? "Añade una capa para empezar a componer." : "Add a layer to start composing.";
-      fitText(status, label, p.x + 14, p.y + p.h - 22, p.w - 28, dim);
+      fitText(status, label, p.x + 14, p.y + p.h - 26, p.w - 28, dim);
     } else {
       const auto hint = m_config.sceneRules.empty()
           ? (es ? "Añade una regla para cambiar de perfil o fondo automáticamente." : "Add a rule to switch profiles or wallpapers automatically.")
           : (es ? "Se aplica la primera regla que coincida." : "The first matching rule applies.");
-      fitText(hint, label, p.x + 14, p.y + p.h - 22, p.w - 28, dim);
+      fitText(hint, label, p.x + 14, p.y + p.h - 26, p.w - 28, dim);
     }
   }
 
@@ -5013,7 +5034,7 @@ void App::drawUi(EditSurface& e) {
   for (const UiControl& c : m_ui) {
     if (c.type != UiControl::Panel || c.value != "saves") continue;
     const Rect P = c.r;
-    plateAt(P, 16);
+    modalPlateAt(P, 16);
     cv.roundRect(P.x + 16, P.y + 16, 24, 24, 8, withAlphaC(accent, 0.22F));
     icon(cv, "save", P.x + 28, P.y + 28, accent);
     cv.text(es ? "Perfiles guardados" : "Saved profiles", head, P.x + 50, P.y + 18, ink);
@@ -5046,10 +5067,14 @@ void App::drawUi(EditSurface& e) {
                             (c.value == "later" && m_sceneRule + 1 >= static_cast<int>(m_sceneOriginal.size())));
       const bool focused = c.value == m_sceneField ||
                            (m_sceneKeyboard >= 0 && static_cast<size_t>(m_sceneKeyboard) < m_ui.size() && &c == &m_ui[m_sceneKeyboard]);
-      const auto fill = selected || primary ? withAlphaC(accent, hot ? 0.32F : 0.21F) : (hot && !disabled ? withAlphaC(ink, 0.14F) : raised);
-      cv.roundRect(c.r.x, c.r.y, c.r.w, c.r.h, 9, fill, 1,
-                   focused || selected ? accent : primary ? withAlphaC(accent, 0.55F) : line);
-      fitText(sceneControlText(c), strong, c.r.x + 11, c.r.y + 8, c.r.w - 22, disabled ? dim : ink);
+      const Color fill = primary ? (hot ? accent.mix(Color{1, 1, 1, 1}, 0.12F) : accent)
+                                 : selected ? withAlphaC(ink, 0.13F)
+                                            : (hot && !disabled ? withAlphaC(ink, 0.14F) : raised);
+      const Color border = focused ? accent : primary ? accent : selected ? withAlphaC(ink, 0.24F) : line;
+      cv.roundRect(c.r.x, c.r.y, c.r.w, c.r.h, 9, fill, 1, border);
+      if (selected) cv.roundRect(c.r.x + 10, c.r.y + c.r.h - 3.5F, c.r.w - 20, 2.5F, 1.25F, accent);
+      const Color fg = primary ? onAccent : (disabled ? pal.disabledInk : ink);
+      fitText(sceneControlText(c), strong, c.r.x + 11, c.r.y + 8, c.r.w - 22, fg);
     } else if (c.type == UiControl::SaveNew) {
       cv.roundRect(c.r.x, c.r.y, c.r.w, c.r.h, 12, hot ? withAlphaC(accent, 0.32F) : withAlphaC(accent, 0.2F), 1,
                    withAlphaC(accent, 0.5F));
@@ -5059,12 +5084,11 @@ void App::drawUi(EditSurface& e) {
       icon(cv, "plus", gx + 7, c.r.y + c.r.h / 2, accent);
       cv.text(t, strong, gx + 24, c.r.y + (c.r.h - th) / 2, ink);
     } else if (c.type == UiControl::SceneBundle) {
-      cv.roundRect(c.r.x, c.r.y, c.r.w, c.r.h, 9, hot && !m_sceneBundleBusy ? withAlphaC(ink, 0.12F) : raised, 1, line);
+      cv.roundRect(c.r.x, c.r.y, c.r.w, c.r.h, 9, hot && !m_sceneBundleBusy ? withAlphaC(ink, 0.14F) : raised, 1, line);
       const bool importing = c.value == "import";
       const std::string title = importing ? (es ? "Importar escena…" : "Import scene…")
                                           : (es ? "Exportar escena…" : "Export scene…");
-      const auto [tw, th] = measure(title, label);
-      cv.text(title, label, c.r.x + (c.r.w - tw) * 0.5F, c.r.y + (c.r.h - th) * 0.5F, m_sceneBundleBusy ? dim : ink);
+      fitText(title, strong, c.r.x + 11, c.r.y + 8, c.r.w - 22, m_sceneBundleBusy ? pal.disabledInk : ink);
     } else if (c.type == UiControl::SaveRow) {
       const SavedLayout* sv = nullptr;
       for (const auto& s2 : m_saves)
@@ -5179,7 +5203,7 @@ void App::drawUi(EditSurface& e) {
           icon(cv, chipIcon(it.w->cfg.type), c.r.x + 18 + indent, mid, allHidden ? withAlphaC(ink, 0.35F) : (sel ? ra : dim));
         }
         const float textW = c.r.x + c.r.w - 62 - tx;
-        const std::string name = it.w ? layerName(*it.w) : it.group;
+        const std::string name = it.w ? displayLayerName(*it.w) : it.group;
         if (m_layerRenaming == c.value) {
           cv.roundRect(tx - 4, c.r.y + 4, textW + 4, c.r.h - 8, 6, Color{0, 0, 0, 0.35F}, 1.4F, accent);
           cv.clip(tx, c.r.y + 4, textW - 4, c.r.h - 8);
@@ -5221,7 +5245,7 @@ void App::drawUi(EditSurface& e) {
              : c.type == UiControl::LayerUngroup ? "ungroup"
              : c.type == UiControl::LayerUp      ? "up"
                                                  : "down",
-             std::round(c.r.x + c.r.w / 2), std::round(c.r.y + c.r.h / 2), can ? ink : withAlphaC(ink, 0.4F));
+             std::round(c.r.x + c.r.w / 2), std::round(c.r.y + c.r.h / 2), can ? ink : pal.disabledInk);
       }
       if (hot && (c.type == UiControl::LayerEye || c.type == UiControl::LayerLock || c.type == UiControl::LayerGroup ||
                   c.type == UiControl::LayerUngroup || c.type == UiControl::LayerUp || c.type == UiControl::LayerDown))
@@ -5410,7 +5434,8 @@ void App::drawUi(EditSurface& e) {
   }
 
   // ── graphical guide panel (drawn before scrollbars so its thumb sits on top) ──
-  drawGuide(cv, e, plate, raised, line, ink, dim, accent, onAccent, es);
+  if (m_guideOpen) cv.roundRect(0, 0, W, H, 0, pal.scrim);
+  drawGuide(cv, e, pal.modalPlate, raised, line, ink, dim, accent, onAccent, es);
 
   // ── scroll bars: a faint track, the thumb brighter and wider under the pointer ──
   const bool modalPopover = m_galleryOpen || m_helpOpen;
@@ -5483,7 +5508,8 @@ void App::drawUi(EditSurface& e) {
   // ── shortcuts card ──
   for (const UiControl& c : m_ui) {
     if (c.type != UiControl::Panel || c.value != "help") continue;
-    plateAt(c.r, 16);
+    cv.roundRect(0, 0, W, H, 0, pal.scrim);
+    modalPlateAt(c.r, 16);
     cv.text(es ? "Atajos del editor" : "Editor shortcuts", head, c.r.x + 20, c.r.y + 16, ink);
     struct K {
       const char *keysEn, *keysEs, *en, *es;
@@ -5549,8 +5575,9 @@ void App::drawUi(EditSurface& e) {
     const auto& n = kNames.at(c.value);
     const std::string t = es ? n.second : n.first;
     cv.roundRect(c.r.x, c.r.y, c.r.w, c.r.h, 14, on ? accent : (hovered(c) ? withAlphaC(ink, 0.12F) : raised), 1, on ? accent : line);
-    auto [tw, th] = measure(t, label);
-    cv.text(t, label, c.r.x + (c.r.w - tw) / 2, c.r.y + c.r.h / 2 - th / 2, on ? onAccent : ink);
+    const TextStyle& st = on ? strong : label;
+    auto [tw, th] = measure(t, st);
+    cv.text(t, st, c.r.x + (c.r.w - tw) / 2, c.r.y + c.r.h / 2 - th / 2, on ? onAccent : ink);
   }
   for (const UiControl& c : m_ui) {
     if (c.type != UiControl::Language) continue;
@@ -5558,8 +5585,9 @@ void App::drawUi(EditSurface& e) {
     const std::string t = c.value == "system" ? (es ? "Sistema" : "System") : c.value == "en" ? "English" : "Español";
     cv.roundRect(c.r.x, c.r.y, c.r.w, c.r.h, 14, on ? accent : (hovered(c) ? withAlphaC(ink, 0.12F) : raised), 1,
                  on ? accent : line);
-    auto [tw, th] = measure(t, strong);
-    cv.text(t, strong, c.r.x + (c.r.w - tw) / 2, c.r.y + c.r.h / 2 - th / 2, on ? onAccent : ink);
+    const TextStyle& st = on ? strong : label;
+    auto [tw, th] = measure(t, st);
+    cv.text(t, st, c.r.x + (c.r.w - tw) / 2, c.r.y + c.r.h / 2 - th / 2, on ? onAccent : ink);
   }
 
   // ── tooltip under the hovered toolbar button ──

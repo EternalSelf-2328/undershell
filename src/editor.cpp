@@ -1678,7 +1678,7 @@ void App::drawEditorText(EditSurface& e) {
       }
       what += "  ·  \u201c" + words + "\u201d";
     }
-    std::string label = std::format("{}  ·  {}  ·  {}×{}", layerName(*w), what, w->cfg.width, w->cfg.height);
+    std::string label = std::format("{}  ·  {}  ·  {}×{}", displayLayerName(*w), what, w->cfg.width, w->cfg.height);
     if (turnedOnly(w->cfg) && !handPlaced(w->cfg)) label += std::format("  ·  {}°", degreesText(w->cfg.rotation));
     if (m_drag != Drag::None && m_drag != Drag::Rotate && w.get() == m_pointerWidget)
       label += std::format("  @ {},{}", w->cfg.x, w->cfg.y);

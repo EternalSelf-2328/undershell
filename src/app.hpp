@@ -698,6 +698,7 @@ private:
   [[nodiscard]] std::vector<LayerItem> layerItems(const Output* o) const;    // front to back, as the panel lists them
   [[nodiscard]] std::vector<Widget*> groupMembers(const Output* o, const std::string& group) const;
   [[nodiscard]] std::string layerName(const Widget& w) const { return w.cfg.name.empty() ? w.cfg.id : w.cfg.name; }
+  [[nodiscard]] std::string displayLayerName(const Widget& w) const;
   // the selection: m_selected (the inspector's), then the others picked with it
   std::vector<Widget*> selection();
   bool isSelected(const Widget* w);

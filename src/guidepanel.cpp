@@ -1122,10 +1122,14 @@ void App::drawGuide(Canvas& cv, const EditSurface& e, Color plate, Color raised,
     cv.roundRect(P.x + sideW + 2, viewY, P.w - sideW - 14, 6, 0, withA(plate, 0.65F));
   }
   if (maxScroll > 2.0F && m_guideScroll < maxScroll - 4.0F) {
-    cv.roundRect(P.x + sideW + 2, viewY + viewH - 18, P.w - sideW - 14, 18, 0, withA(plate, 0.72F));
+    // 3-band smooth dissolve to opaque plate so clipped text never clashes with the scroll pill
+    const float fx = P.x + sideW + 2, fw = P.w - sideW - 14;
+    cv.roundRect(fx, viewY + viewH - 34, fw, 12, 0, withA(plate, 0.35F));
+    cv.roundRect(fx, viewY + viewH - 22, fw, 10, 0, withA(plate, 0.72F));
+    cv.roundRect(fx, viewY + viewH - 12, fw, 12, 0, withA(plate, 0.96F));
     const float mx = P.x + sideW + (P.w - sideW) / 2.0F;
-    const float my = viewY + viewH - 9.0F;
-    cv.roundRect(mx - 18, my - 6, 36, 12, 6, withA(plate, 0.92F), 1, withA(accent, 0.45F));
+    const float my = viewY + viewH - 11.0F;
+    cv.roundRect(mx - 18, my - 6, 36, 12, 6, withA(plate, 0.98F), 1, withA(accent, 0.55F));
     cv.triangle(mx - 4.5F, my - 2.0F, mx + 4.5F, my - 2.0F, mx, my + 3.0F, accent);
   }
   cv.clip();
