@@ -800,6 +800,9 @@ private:
   bool m_snapOn = true;   // magnet (Shift inverts)
   bool m_gridOn = true;   // grid drawn + snapping on release
   int m_uiHover = -1;
+  int m_uiPress = -1;
+  std::string m_panelAnimKey;
+  double m_panelAnimStart = 0.0;
   Canvas m_editCanvas;
   float m_inspScroll = 0;
   int m_sliderControl = -1;

@@ -708,9 +708,10 @@ void App::drawGuide(Canvas& cv, const EditSurface& e, Color plate, Color raised,
   // Right pane footer
   const float footY = P.y + P.h - kFootH;
   cv.segment(P.x + sideW + 12, footY, P.x + P.w - 14, footY, 1, line, false);
+  const TextStyle footS{.family = "Space Grotesk", .size = 12, .weight = 500};
   const std::string pageStr = std::to_string(m_guideTab + 1) + " / " + std::to_string(kGuideTabs) +
-                              (es ? "  ·  Esc cierra · ← → cambia sección" : "  ·  Esc closes · ← → switch section");
-  cv.text(pageStr, badgeS, rx, footY + 15, dim);
+                              (es ? "  ·  Esc cierra · ← → / J L cambia sección" : "  ·  Esc closes · ← → / J L switch section");
+  cv.text(pageStr, footS, rx, footY + 14, dim);
 
   // Scrollable content viewport
   const float extraTop = m_guideTab == 2 ? kChipBarH : 0.0F;

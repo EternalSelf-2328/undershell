@@ -995,6 +995,7 @@ void App::onPointerLeave(wl_surface* s) {
   if (m_drag == Drag::None) {
     m_pointerEdit = nullptr;
     m_pointerWidget = nullptr;
+    m_uiPress = -1;
     markEditDirty();
   }
 }
@@ -1282,6 +1283,16 @@ void App::onPointerButton(uint32_t serial, uint32_t button, uint32_t state) {
     return;
   }
   if (button != BTN_LEFT) return;
+  if (state == WL_POINTER_BUTTON_STATE_PRESSED) {
+    const int hit = uiHit(m_px, m_py);
+    if (hit != m_uiPress) {
+      m_uiPress = hit;
+      markEditDirty();
+    }
+  } else if (m_uiPress >= 0) {
+    m_uiPress = -1;
+    markEditDirty();
+  }
   if (m_drag == Drag::Scroll) {
     if (state == WL_POINTER_BUTTON_STATE_RELEASED) {
       m_drag = Drag::None;
