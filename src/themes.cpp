@@ -1216,8 +1216,16 @@ void ThemeRenderer::drawSurfaceForeground(const ThemeSpec& theme,
     const float sway =
         orn.swayDeg > 0.0F ? std::sin(time * kTwoPi * orn.swayHz + phase * 0.8F) * orn.swayDeg : 0.0F;
     const float angRad = (orn.angleDeg + sway) * kDegToRad;
-    const float fx = ox + orn.offsetX;
-    const float fy = oy + orn.offsetY + bob;
+    const float cA = std::abs(std::cos(angRad));
+    const float sA = std::abs(std::sin(angRad));
+    const float padX = std::max(0.0F, (ow * cA + oh * sA - ow) * 0.5F);
+    const float padY = std::max(0.0F, (ow * sA + oh * cA - oh) * 0.5F);
+    const float minFx = padX + 1.0F;
+    const float maxFx = std::max(minFx, surfaceW - ow - padX - (orn.shadow ? 4.0F : 1.0F));
+    const float minFy = padY + 1.0F;
+    const float maxFy = std::max(minFy, surfaceH - oh - padY - (orn.shadow ? 5.0F : 1.0F));
+    const float fx = std::clamp(ox + orn.offsetX, minFx, maxFx);
+    const float fy = std::clamp(oy + orn.offsetY + bob, minFy, maxFy);
 
     if (orn.shadow) {
       const Color sh{0.02F, 0.03F, 0.05F, 1.0F};

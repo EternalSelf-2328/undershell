@@ -29,6 +29,8 @@ struct PointerEvent {
   enum Type { Enter, Leave, Motion, Press, Release } type = Motion;
   float x = 0, y = 0;  // surface logical px
   uint32_t button = 0;
+  float outX = 0, outY = 0;  // output logical px (when hasOut is true)
+  bool hasOut = false;
 };
 
 struct AudioFrame {

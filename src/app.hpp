@@ -540,7 +540,8 @@ private:
   std::vector<std::unique_ptr<EditSurface>> m_editSurfaces;
   EditSurface* m_pointerEdit = nullptr;  // editor surface under the pointer
   Widget* m_pointerWidget = nullptr;     // widget hovered / being dragged
-  double m_px = 0, m_py = 0;             // pointer, output coordinates
+  double m_px = 0, m_py = 0;             // pointer, output/local coordinates
+  double m_outPx = 0, m_outPy = 0;       // pointer, output coordinates on widget surface
   enum class Drag { None, Move, Resize, Slider, Rotate, Panel, PanelResize, Pin, Layer, GroupResize, GroupRotate, Scroll, BoxSelect } m_drag = Drag::None;
   // a panel's scroll bar (by panel: the controls are laid out again every
   // frame): its track, how much there is, how much shows, where it is

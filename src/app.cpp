@@ -1068,10 +1068,16 @@ bool App::widgetPointer(PointerEvent::Type type, wl_surface* s, double x, double
   Widget* w = m_hoverWidget;
   if (!w || !w->impl) return false;
   if (type != PointerEvent::Press && type != PointerEvent::Release) {
+    const double rawX = x, rawY = y;
     if (!w->impl->fullscreen()) {
       // surface px -> the widget's own coordinates (identity unless turned)
       const Box b = surfaceBox(w->cfg);
       toLocal(w->cfg, x + b.x, y + b.y, x, y);
+      m_outPx = static_cast<double>(w->appliedX) + rawX;
+      m_outPy = static_cast<double>(w->appliedY) + rawY;
+    } else {
+      m_outPx = rawX;
+      m_outPy = rawY;
     }
     m_px = x;
     m_py = y;
@@ -1080,10 +1086,30 @@ bool App::widgetPointer(PointerEvent::Type type, wl_surface* s, double x, double
   ev.type = type;
   ev.x = static_cast<float>(type == PointerEvent::Press || type == PointerEvent::Release ? m_px : x);
   ev.y = static_cast<float>(type == PointerEvent::Press || type == PointerEvent::Release ? m_py : y);
+  ev.outX = static_cast<float>(m_outPx);
+  ev.outY = static_cast<float>(m_outPy);
+  ev.hasOut = true;
   ev.button = button;
   if (w->impl->onPointer(ev)) {
     w->needsRender = true;
     w->drewEmpty = false;
+    // Move roaming surfaces (pet) immediately on drag so Wayland pointer coordinates stay synced
+    if (w->layer && w->output && !w->impl->fullscreen() && !m_edit) {
+      float dx = 0, dy = 0;
+      if (w->impl->offset(dx, dy)) {
+        const Box b = surfaceBox(w->cfg);
+        const int ow = static_cast<int>(w->output->logicalW()), oh = static_cast<int>(w->output->logicalH());
+        const int nx = std::clamp(b.x + static_cast<int>(std::lround(dx)), 0, std::max(0, ow - b.w));
+        const int ny = std::clamp(b.y + static_cast<int>(std::lround(dy)), 0, std::max(0, oh - b.h));
+        if (nx != w->appliedX || ny != w->appliedY) {
+          zwlr_layer_surface_v1_set_margin(w->layer, ny, 0, 0, nx);
+          w->appliedX = nx;
+          w->appliedY = ny;
+          updateInputRegion(*w);
+          wl_surface_commit(w->surface);
+        }
+      }
+    }
   }
   if (type == PointerEvent::Leave) {
     m_hoverWidget = nullptr;

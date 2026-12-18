@@ -311,6 +311,18 @@ void PetWidget::tick(const TickContext& ctx) {
   // short enough for the jumps (a long wait is not one giant step)
   const bool kick = ctx.audio.onsets && ctx.audio.kicks != m_kicks;
   m_kicks = ctx.audio.kicks;
+  if (ctx.box.w > 0) {
+    m_boxW = ctx.box.w, m_boxH = ctx.box.h;
+    m_homeX = ctx.box.x + ctx.box.w / 2, m_homeY = ctx.box.y + ctx.box.h;
+    m_ground = m_homeY;
+    m_minX = ctx.box.w / 2, m_maxX = std::max(m_minX, static_cast<double>(ctx.outputW) - ctx.box.w / 2);
+    m_outH = std::max(static_cast<double>(ctx.box.h), static_cast<double>(ctx.outputH));
+    m_pixel = std::max(0.25, static_cast<double>(std::min(ctx.box.w, ctx.box.h)) / kPetPixels);
+  }
+  if (!m_placed && ctx.box.w > 0) {
+    m_x = m_homeX, m_y = m_homeY;
+    m_placed = true;
+  }
   if (const ThemeSpec* th = resolveActiveTheme(m_theme); th && th->pet.valid()) {
     const double dt = std::clamp(ctx.dt, 0.0, 0.25);
     if (th->pet.animated) m_themeTime = std::fmod(m_themeTime + dt, 10000.0);
@@ -583,6 +595,7 @@ int PetWidget::fps() const {
   if (const ThemeSpec* th = resolveActiveTheme(m_theme); th && th->pet.valid()) return 30;
   if (m_species == PetKind::Sprout) return 30;
   // the surface moves smoothly while it goes somewhere; otherwise only the frame clock
+  if (m_dragging) return 60;
   const bool moving = m_vel > 0.5 || !m_grounded || m_vy != 0 || m_mode == Mode::Dance;
   return moving ? 30 : static_cast<int>(animHz());
 }
@@ -1138,7 +1151,11 @@ void PetWidget::lifeEvents(const TickContext& ctx, double dt) {
 // ── touching it ─────────────────────────────────────────────────────────────
 
 std::vector<Rect> PetWidget::inputRects() const {
-  if (!m_interact || m_hit.w <= 0 || !m_preview.empty()) return {};
+  if (!m_interact || !m_preview.empty()) return {};
+  if (m_dragging && m_boxW > 0 && m_boxH > 0) {
+    return {{0, 0, static_cast<float>(m_boxW), static_cast<float>(m_boxH)}};
+  }
+  if (m_hit.w <= 0) return {};
   // rounded out to 8 px, so the input region is not rebuilt for every pixel it moves
   const float x0 = std::floor(m_hit.x / 8) * 8, y0 = std::floor(m_hit.y / 8) * 8;
   const float x1 = std::ceil((m_hit.x + m_hit.w) / 8) * 8, y1 = std::ceil((m_hit.y + m_hit.h) / 8) * 8;
@@ -1147,25 +1164,46 @@ std::vector<Rect> PetWidget::inputRects() const {
 
 bool PetWidget::onPointer(const PointerEvent& ev) {
   if (!m_interact) return false;
+  const ThemeSpec* activeTh = resolveActiveTheme(m_theme);
+  const bool isThemed = activeTh && activeTh->pet.valid();
   switch (ev.type) {
     case PointerEvent::Press:
       if (ev.button != 0x110) return false;  // BTN_LEFT
       m_pressed = true, m_dragging = false;
       m_pressX = m_grabX = ev.x, m_pressY = m_grabY = ev.y;
+      m_pressOutX = ev.outX, m_pressOutY = ev.outY;
+      m_grabOffX = m_x - ev.outX, m_grabOffY = m_y - ev.outY;
+      m_dragVx = m_dragVy = 0;
       m_pressT = m_time;
       return true;
     case PointerEvent::Motion:
       if (!m_pressed) return false;
-      if (!m_dragging && std::hypot(ev.x - m_pressX, ev.y - m_pressY) > 6) {
-        m_dragging = true;
-        m_quirk = Quirk::None, m_crouch = -1, m_turn = -1;
-        if (m_mode == Mode::Sleep || m_mode == Mode::Sit) pick(Mode::Idle, 2);
+      if (!m_dragging) {
+        const double dist = ev.hasOut ? std::hypot(ev.outX - m_pressOutX, ev.outY - m_pressOutY)
+                                      : std::hypot(ev.x - m_pressX, ev.y - m_pressY);
+        if (dist > 6) {
+          m_dragging = true;
+          m_quirk = Quirk::None, m_crouch = -1, m_turn = -1;
+          if (!isThemed && (m_mode == Mode::Sleep || m_mode == Mode::Sit)) pick(Mode::Idle, 2);
+        }
       }
       if (m_dragging) {
-        // the surface moves with it, so the pointer is always near where it took hold
-        const double dx = ev.x - m_grabX, dy = ev.y - m_grabY;
-        m_x = std::clamp(m_x + dx, m_minX, m_maxX);
-        m_y = std::max(m_boxH * 0.5, m_y + dy);
+        const double minY = m_boxH > 0 ? m_boxH : 0.0;
+        const double maxY = m_outH >= minY ? m_outH : 1e9;
+        double dx = 0, dy = 0;
+        if (ev.hasOut) {
+          const double nx = std::clamp(ev.outX + m_grabOffX, m_minX, m_maxX);
+          const double ny = std::clamp(ev.outY + m_grabOffY, minY, maxY);
+          dx = nx - m_x;
+          dy = ny - m_y;
+          m_x = nx;
+          m_y = ny;
+        } else {
+          dx = ev.x - m_grabX;
+          dy = ev.y - m_grabY;
+          m_x = std::clamp(m_x + dx, m_minX, m_maxX);
+          m_y = std::clamp(m_y + dy, minY, maxY);
+        }
         m_dragVx = m_dragVx * 0.6 + dx * 30 * 0.4, m_dragVy = m_dragVy * 0.6 + dy * 30 * 0.4;
       }
       return true;
@@ -1173,8 +1211,12 @@ bool PetWidget::onPointer(const PointerEvent& ev) {
       if (!m_pressed) return false;
       m_pressed = false;
       if (m_dragging) {
-        // let go: it falls (thrown, if you flung it) and lands on whatever is under it
         m_dragging = false;
+        if (isThemed) {
+          m_dragVx = m_dragVy = 0;
+          return true;
+        }
+        // let go: it falls (thrown, if you flung it) and lands on whatever is under it
         m_vx = std::clamp(m_dragVx, -900.0, 900.0), m_vy = std::clamp(m_dragVy, -900.0, 600.0);
         m_dragVx = m_dragVy = 0;
         m_y -= 0.01;
@@ -1182,10 +1224,10 @@ bool PetWidget::onPointer(const PointerEvent& ev) {
         m_jumped = false;
         return true;
       }
-      if (const ThemeSpec* th = resolveActiveTheme(m_theme); th && th->pet.valid()) {
+      if (isThemed) {
         m_themePulse = 1.0;
-        if (m_themeSpeech && th->pet.speech.enabled) {
-          triggerThemeSpeech(*th, m_themeEnergy > 0.05, m_lowBatCache, m_highCpuCache);
+        if (m_themeSpeech && activeTh->pet.speech.enabled) {
+          triggerThemeSpeech(*activeTh, m_themeEnergy > 0.05, m_lowBatCache, m_highCpuCache);
         }
         return true;
       }
@@ -1198,6 +1240,20 @@ bool PetWidget::onPointer(const PointerEvent& ev) {
       }
       return true;
     case PointerEvent::Leave:
+      if (m_pressed) {
+        m_pressed = false;
+        if (m_dragging) {
+          m_dragging = false;
+          m_dragVx = m_dragVy = 0;
+          if (!isThemed) {
+            m_vx = m_vy = 0;
+            m_y -= 0.01;
+            m_mode = Mode::Jump;
+            m_jumped = false;
+          }
+          return true;
+        }
+      }
       return false;
     default: return false;
   }
