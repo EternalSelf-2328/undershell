@@ -313,10 +313,11 @@ void PetWidget::tick(const TickContext& ctx) {
   m_kicks = ctx.audio.kicks;
   if (ctx.box.w > 0) {
     m_boxW = ctx.box.w, m_boxH = ctx.box.h;
+    m_outW = ctx.outputW, m_outRawH = ctx.outputH;
     m_homeX = ctx.box.x + ctx.box.w / 2, m_homeY = ctx.box.y + ctx.box.h;
     m_ground = m_homeY;
     float padL = 0, padR = 0, padT = 0, padB = 0;
-    roamPadding(padL, padR, padT, padB);
+    spriteEdgePadding(padL, padR, padT, padB);
     m_minX = ctx.box.w / 2.0 - padL;
     m_maxX = std::max(m_minX, static_cast<double>(ctx.outputW) - ctx.box.w / 2.0 + padR);
     m_minY = std::max(0.0, static_cast<double>(ctx.box.h) - padT);
@@ -605,15 +606,14 @@ bool PetWidget::offset(float& dx, float& dy) const {
   return m_placed;
 }
 
-void PetWidget::roamPadding(float& left, float& right, float& top, float& bottom) const {
+void PetWidget::spriteEdgePadding(float& left, float& right, float& top, float& bottom) const {
   left = right = top = bottom = 0;
-  if (m_hit.w <= 0 || m_hit.h <= 0 || m_boxW <= 0 || m_boxH <= 0) return;
-  // Leave a small 4 px safety border so sway/tilt never clips at the monitor edge
-  constexpr float kMargin = 4.0F;
-  left = std::max(0.0F, m_hit.x - kMargin);
-  right = std::max(0.0F, static_cast<float>(m_boxW) - (m_hit.x + m_hit.w) - kMargin);
-  top = std::max(0.0F, m_hit.y - kMargin);
-  bottom = std::max(0.0F, static_cast<float>(m_boxH) - (m_hit.y + m_hit.h) - kMargin);
+  if (m_baseSpriteW <= 0 || m_baseSpriteH <= 0 || m_boxW <= 0 || m_boxH <= 0) return;
+  // Leave a small 6 px safety border so sway/tilt never clips at the monitor edge
+  constexpr float kMargin = 6.0F;
+  left = right = std::max(0.0F, (static_cast<float>(m_boxW) - m_baseSpriteW) * 0.5F - kMargin);
+  top = std::max(0.0F, static_cast<float>(m_boxH) - m_baseSpriteH - m_baseBottomPad - kMargin);
+  bottom = std::max(0.0F, m_baseBottomPad - kMargin);
 }
 
 // ── the frame ───────────────────────────────────────────────────────────────
@@ -1634,8 +1634,18 @@ void PetWidget::drawSpecies(const DrawContext& ctx, Mode mode, double time) {
   const float pixel = (available >= 1 ? std::floor(available) : available) / ctx.scale;
   const float size = static_cast<float>(side) * pixel;
   m_artPx = pixel;  // what a pixel of the art measures on screen: the steps are paced to it
-  const float x = std::floor((ctx.w - size) * 0.5F * ctx.scale) / ctx.scale;
-  const float y = std::floor((ctx.h - size) * ctx.scale) / ctx.scale;
+  m_baseSpriteW = m_figTop < side ? static_cast<float>(m_figRight - m_figLeft + 1) * pixel : size;
+  m_baseSpriteH = m_figTop < side ? static_cast<float>(side - m_figTop) * pixel : size;
+  m_baseBottomPad = 0.0F;
+  float shiftX = 0.0F, shiftY = 0.0F;
+  if (m_placed && m_outW > 0 && m_outRawH > 0) {
+    const double surfX = std::clamp(m_x - ctx.w * 0.5, 0.0, std::max(0.0, m_outW - ctx.w));
+    const double surfY = std::clamp(m_y - ctx.h, 0.0, std::max(0.0, m_outRawH - ctx.h));
+    shiftX = static_cast<float>((m_x - ctx.w * 0.5) - surfX);
+    shiftY = static_cast<float>((m_y - ctx.h) - surfY);
+  }
+  const float x = std::floor(((ctx.w - size) * 0.5F + shiftX) * ctx.scale) / ctx.scale;
+  const float y = std::floor(((ctx.h - size) + shiftY) * ctx.scale) / ctx.scale;
   m_canvas.image(m_sprite, side, side + 2, x, y, size, size * static_cast<float>(side + 2) / static_cast<float>(side), 0, static_cast<float>(m_opacity));
   // where the creature is in its box: what a click can touch, where a bubble goes
   m_hit = m_figTop < side ? Rect{x + static_cast<float>(m_figLeft) * pixel, y + static_cast<float>(m_figTop) * pixel,
@@ -1692,8 +1702,19 @@ void PetWidget::drawThemedPet(const DrawContext& ctx, const ThemeSpec& th) {
       th.pet.swayDeg > 0.0F ? std::sin(t * kTwoPi * th.pet.swayHz) * th.pet.swayDeg : 0.0F;
   const float angleRad = swayDeg * kDegToRad;
 
-  const float cx = ctx.w * 0.5F;
-  const float cy = ctx.h - baseH * 0.5F - std::max(12.0F, th.pet.bobPx + 6.0F) + bob;
+  const float bottomMargin = std::max(12.0F, th.pet.bobPx + 6.0F);
+  m_baseSpriteW = baseW;
+  m_baseSpriteH = baseH;
+  m_baseBottomPad = bottomMargin;
+  float cx = ctx.w * 0.5F;
+  float footY = ctx.h;
+  if (m_placed && m_outW > 0 && m_outRawH > 0) {
+    const double surfX = std::clamp(m_x - ctx.w * 0.5, 0.0, std::max(0.0, m_outW - ctx.w));
+    const double surfY = std::clamp(m_y - ctx.h, 0.0, std::max(0.0, m_outRawH - ctx.h));
+    cx = static_cast<float>(m_x - surfX);
+    footY = static_cast<float>(m_y - surfY);
+  }
+  const float cy = footY - baseH * 0.5F - bottomMargin + bob;
   const float sx = cx - sw * 0.5F;
   const float sy = cy - sh * 0.5F;
   m_hit = Rect{sx, sy, sw, sh};
@@ -1704,7 +1725,7 @@ void PetWidget::drawThemedPet(const DrawContext& ctx, const ThemeSpec& th) {
     const float lift = (th.pet.bobPx > 0.0F) ? (-bob / std::max(th.pet.bobPx, 1.0F)) : 0.0F;
     const float shW = sw * (0.68F - 0.10F * lift);
     const float shH = std::max(5.0F, sw * 0.12F);
-    const float shY = ctx.h - shH * 0.5F - 4.0F;
+    const float shY = footY - shH * 0.5F - 4.0F;
     m_canvas.roundRect(cx - shW * 0.5F, shY - shH * 0.5F, shW, shH, shH * 0.5F,
                        Color{0.02F, 0.03F, 0.05F, (0.36F - 0.08F * lift) * op});
   }
@@ -1773,7 +1794,10 @@ void PetWidget::drawThemedPet(const DrawContext& ctx, const ThemeSpec& th) {
     const float bw = std::min(ctx.w - 8.0F, sz.w + padX * 2.0F);
     const float bh = sz.h + padY * 2.0F;
     const float bx = std::clamp(cx - bw * 0.5F, 4.0F, std::max(4.0F, ctx.w - bw - 4.0F));
-    const float by = std::clamp(sy - bh - 12.0F, 4.0F, std::max(4.0F, ctx.h - bh - 16.0F));
+    const bool bubbleBelow = (sy - bh - 12.0F < 4.0F) && (sy + sh + bh + 12.0F <= ctx.h - 4.0F);
+    const float by = bubbleBelow
+                         ? std::clamp(sy + sh + 10.0F, 4.0F, std::max(4.0F, ctx.h - bh - 4.0F))
+                         : std::clamp(sy - bh - 12.0F, 4.0F, std::max(4.0F, ctx.h - bh - 16.0F));
 
     const Color bgCol = sp.hasBg ? sp.bg : rc.surface;
     const Color bdCol = sp.hasBorder ? sp.border : rc.tertiary;
@@ -1787,10 +1811,17 @@ void PetWidget::drawThemedPet(const DrawContext& ctx, const ThemeSpec& th) {
                        Color{bdCol.r, bdCol.g, bdCol.b, ba});
     // Pointer tail aimed at the sprite center
     const float tx = std::clamp(cx, bx + 12.0F, bx + bw - 12.0F);
-    m_canvas.roundRect(tx - 4.0F, by + bh - 1.0F, 8.0F, 5.0F, 1.0F,
-                       Color{bdCol.r, bdCol.g, bdCol.b, ba});
-    m_canvas.roundRect(tx - 2.5F, by + bh - 2.0F, 5.0F, 4.0F, 1.0F,
-                       Color{bgCol.r, bgCol.g, bgCol.b, 0.96F * ba});
+    if (bubbleBelow) {
+      m_canvas.roundRect(tx - 4.0F, by - 4.0F, 8.0F, 5.0F, 1.0F,
+                         Color{bdCol.r, bdCol.g, bdCol.b, ba});
+      m_canvas.roundRect(tx - 2.5F, by - 2.0F, 5.0F, 4.0F, 1.0F,
+                         Color{bgCol.r, bgCol.g, bgCol.b, 0.96F * ba});
+    } else {
+      m_canvas.roundRect(tx - 4.0F, by + bh - 1.0F, 8.0F, 5.0F, 1.0F,
+                         Color{bdCol.r, bdCol.g, bdCol.b, ba});
+      m_canvas.roundRect(tx - 2.5F, by + bh - 2.0F, 5.0F, 4.0F, 1.0F,
+                         Color{bgCol.r, bgCol.g, bgCol.b, 0.96F * ba});
+    }
     m_canvas.text(shown, st, bx + (bw - sz.w) * 0.5F, by + padY,
                   Color{txCol.r, txCol.g, txCol.b, ba});
   }

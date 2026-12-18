@@ -1018,14 +1018,8 @@ void App::commitRoamingOffset(Widget& w) {
   const Box b = surfaceBox(w.cfg);
   if (!w.impl->offset(dx, dy) && w.appliedX == b.x && w.appliedY == b.y) return;
   const int ow = static_cast<int>(w.output->logicalW()), oh = static_cast<int>(w.output->logicalH());
-  float padL = 0, padR = 0, padT = 0, padB = 0;
-  w.impl->roamPadding(padL, padR, padT, padB);
-  const int minNx = -static_cast<int>(std::floor(padL));
-  const int maxNx = std::max(minNx, ow - b.w + static_cast<int>(std::floor(padR)));
-  const int minNy = -static_cast<int>(std::floor(padT));
-  const int maxNy = std::max(minNy, oh - b.h + static_cast<int>(std::floor(padB)));
-  const int nx = m_edit ? b.x : std::clamp(b.x + static_cast<int>(std::lround(dx)), minNx, maxNx);
-  const int ny = m_edit ? b.y : std::clamp(b.y + static_cast<int>(std::lround(dy)), minNy, maxNy);
+  const int nx = m_edit ? b.x : std::clamp(b.x + static_cast<int>(std::lround(dx)), 0, std::max(0, ow - b.w));
+  const int ny = m_edit ? b.y : std::clamp(b.y + static_cast<int>(std::lround(dy)), 0, std::max(0, oh - b.h));
   if (nx == w.appliedX && ny == w.appliedY) return;
   if (w.moveSync) {
     w.moveDirty = true;
