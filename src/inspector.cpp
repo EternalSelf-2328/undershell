@@ -762,11 +762,17 @@ std::vector<PropSpec> inspectorRowsOwn(const Widget& w, const std::string& expan
     auto at = std::find_if(s.begin(), s.end(), [](const PropSpec& r) { return r.key == "show_cover"; });
     if (at != s.end()) s.insert(at + 1, {pick, name});
   }
+  auto afterStyle = [&] {
+    auto it = std::find_if(s.begin(), s.end(), [](const PropSpec& r) { return r.key == "style"; });
+    if (it != s.end()) return it + 1;
+    auto th = std::find_if(s.begin(), s.end(), [](const PropSpec& r) { return r.key == "theme"; });
+    return th != s.end() ? th + 1 : s.begin();
+  };
   if (w.cfg.type == "visualizer") {
     // with nothing playing: follow [general] idle, or its own choice
     std::vector<PropSpec> idle = {
         {K::Enum, "idle", "With no music", "Sin música", {"auto", "show", "hide", "demo"}, 0, 0, 0, 0, "auto"}};
-    s.insert(s.begin() + 1, idle.begin(), idle.end());
+    s.insert(afterStyle(), idle.begin(), idle.end());
   }
   if (look == "fire") {
     std::vector<PropSpec> f = {
@@ -781,7 +787,7 @@ std::vector<PropSpec> inspectorRowsOwn(const Widget& w, const std::string& expan
         {K::Number, "halo_breathe", "Breathing", "Respiración", {}, 0, 1, 0.05, 0.6},
         {K::Number, "halo_hits", "Beat flare", "Llamarada", {}, 0, 1, 0.05, 0.7},
     };
-    s.insert(s.begin() + 1, f.begin(), f.end());
+    s.insert(afterStyle(), f.begin(), f.end());
   }
   if (look == "muzzle") {
     std::vector<PropSpec> m = {
@@ -793,7 +799,7 @@ std::vector<PropSpec> inspectorRowsOwn(const Widget& w, const std::string& expan
         {K::Number, "muzzle_smoke", "Smoke", "Humo", {}, 0, 1, 0.05, 0.5},
         {K::Number, "halo_pulse", "Ember (groove)", "Brasa (ritmo)", {}, 0, 1, 0.05, 0.7},
     };
-    s.insert(s.begin() + 1, m.begin(), m.end());
+    s.insert(afterStyle(), m.begin(), m.end());
   }
   if (look == "tv") {
     std::vector<PropSpec> f = {
@@ -816,7 +822,7 @@ std::vector<PropSpec> inspectorRowsOwn(const Widget& w, const std::string& expan
                                            "Sin archivos: añade videos o GIFs");
     files.push_back({K::Enum, "tv_fit", "Picture", "Imagen", {"fill", "fit"}, 0, 0, 0, 0, "fill"});
     f.insert(f.begin() + 2, files.begin(), files.end());
-    s.insert(s.begin() + 1, f.begin(), f.end());
+    s.insert(afterStyle(), f.begin(), f.end());
   }
   if (look == "terminal") {
     std::vector<PropSpec> f = {
@@ -830,7 +836,7 @@ std::vector<PropSpec> inspectorRowsOwn(const Widget& w, const std::string& expan
         {K::Number, "term_background", "Screen glass", "Fondo de pantalla", {}, 0, 1, 0.05, 0.85},
         {K::Number, "halo_hits", "Beat flash", "Destello al golpe", {}, 0, 1, 0.05, 0.7},
     };
-    s.insert(s.begin() + 1, f.begin(), f.end());
+    s.insert(afterStyle(), f.begin(), f.end());
   }
   if (look == "fireworks") {
     std::vector<PropSpec> f = {
@@ -841,7 +847,7 @@ std::vector<PropSpec> inspectorRowsOwn(const Widget& w, const std::string& expan
         {K::Number, "fw_size", "Size", "Tamaño", {}, 0.3, 1.6, 0.05, 1},
         {K::Number, "halo_hits", "Beat burst", "Fuerza del golpe", {}, 0, 1, 0.05, 0.7},
     };
-    s.insert(s.begin() + 1, f.begin(), f.end());
+    s.insert(afterStyle(), f.begin(), f.end());
   }
   if (look == "neon") {
     std::vector<PropSpec> f = {
@@ -852,7 +858,7 @@ std::vector<PropSpec> inspectorRowsOwn(const Widget& w, const std::string& expan
         {K::Number, "neon_flicker", "Failing tubes", "Tubos que fallan", {}, 0, 1, 0.05, 0.3},
         {K::Number, "halo_hits", "Beat flash", "Destello al golpe", {}, 0, 1, 0.05, 0.7},
     };
-    s.insert(s.begin() + 1, f.begin(), f.end());
+    s.insert(afterStyle(), f.begin(), f.end());
   }
   if (look == "pond") {
     std::vector<PropSpec> f = {
@@ -863,7 +869,7 @@ std::vector<PropSpec> inspectorRowsOwn(const Widget& w, const std::string& expan
         {K::Number, "pond_rings", "Waves at once", "Ondas a la vez", {}, 1, 4, 1, 1, "", true},
         {K::Number, "halo_hits", "Beat wave", "Onda al golpe", {}, 0, 1, 0.05, 0.7},
     };
-    s.insert(s.begin() + 1, f.begin(), f.end());
+    s.insert(afterStyle(), f.begin(), f.end());
   }
   if (look == "aura") {
     std::vector<PropSpec> f = {
@@ -876,7 +882,7 @@ std::vector<PropSpec> inspectorRowsOwn(const Widget& w, const std::string& expan
         {K::Number, "aura_speed", "Speed", "Velocidad", {}, 0.2, 3, 0.1, 1},
         {K::Number, "halo_hits", "Beat flare", "Llamarada al golpe", {}, 0, 1, 0.05, 0.7},
     };
-    s.insert(s.begin() + 1, f.begin(), f.end());
+    s.insert(afterStyle(), f.begin(), f.end());
   }
   if (look == "bubbles") {
     std::vector<PropSpec> f = {
@@ -886,7 +892,7 @@ std::vector<PropSpec> inspectorRowsOwn(const Widget& w, const std::string& expan
         {K::Number, "bubbles_speed", "Speed", "Velocidad", {}, 0.2, 3, 0.1, 1},
         {K::Number, "halo_hits", "Beat burst", "Fuerza del golpe", {}, 0, 1, 0.05, 0.7},
     };
-    s.insert(s.begin() + 1, f.begin(), f.end());
+    s.insert(afterStyle(), f.begin(), f.end());
   }
   if (look == "lasers") {
     std::vector<PropSpec> f = {
@@ -897,7 +903,7 @@ std::vector<PropSpec> inspectorRowsOwn(const Widget& w, const std::string& expan
         {K::Number, "lasers_width", "Beam width", "Ancho", {}, 0.5, 2.5, 0.1, 1},
         {K::Number, "halo_hits", "Beat burst", "Fuerza del golpe", {}, 0, 1, 0.05, 0.7},
     };
-    s.insert(s.begin() + 1, f.begin(), f.end());
+    s.insert(afterStyle(), f.begin(), f.end());
   }
   if (look == "stars") {
     std::vector<PropSpec> f = {
@@ -909,7 +915,7 @@ std::vector<PropSpec> inspectorRowsOwn(const Widget& w, const std::string& expan
         {K::Bool, "stars_shooting", "Shooting stars", "Estrellas fugaces", {}, 0, 1, 1, 1},
         {K::Number, "halo_hits", "Beat burst", "Fuerza del golpe", {}, 0, 1, 0.05, 0.7},
     };
-    s.insert(s.begin() + 1, f.begin(), f.end());
+    s.insert(afterStyle(), f.begin(), f.end());
   }
   if (look == "pixels") {
     std::vector<PropSpec> f = {
@@ -925,7 +931,7 @@ std::vector<PropSpec> inspectorRowsOwn(const Widget& w, const std::string& expan
         {K::Bool, "pixels_stamps", "Beat squares", "Cuadros al golpe", {}, 0, 1, 1, 1},
         {K::Number, "halo_hits", "Beat force", "Fuerza del golpe", {}, 0, 1, 0.05, 0.7},
     };
-    s.insert(s.begin() + 1, f.begin(), f.end());
+    s.insert(afterStyle(), f.begin(), f.end());
   }
   if (look == "life") {
     std::vector<PropSpec> f = {
@@ -934,7 +940,7 @@ std::vector<PropSpec> inspectorRowsOwn(const Widget& w, const std::string& expan
         {K::Number, "life_trail", "Trail", "Estela", {}, 0, 1, 0.05, 0.6},
         {K::Number, "halo_hits", "Seeds on the beat", "Semillas al golpe", {}, 0, 1, 0.05, 0.7},
     };
-    s.insert(s.begin() + 1, f.begin(), f.end());
+    s.insert(afterStyle(), f.begin(), f.end());
   }
   if (look == "globe") {
     std::vector<PropSpec> f = {
@@ -948,7 +954,7 @@ std::vector<PropSpec> inspectorRowsOwn(const Widget& w, const std::string& expan
         {K::Bool, "globe_daynight", "Day and night", "Día y noche", {}, 0, 1, 1, 1},
         {K::Number, "halo_hits", "Rings on the beat", "Ondas al golpe", {}, 0, 1, 0.05, 0.7},
     };
-    s.insert(s.begin() + 1, f.begin(), f.end());
+    s.insert(afterStyle(), f.begin(), f.end());
   }
   if (look == "lava") {
     std::vector<PropSpec> f = {
@@ -958,7 +964,7 @@ std::vector<PropSpec> inspectorRowsOwn(const Widget& w, const std::string& expan
         {K::Number, "lava_speed", "Speed", "Velocidad", {}, 0.2, 3, 0.1, 1},
         {K::Number, "halo_hits", "Beat push", "Empujón al golpe", {}, 0, 1, 0.05, 0.7},
     };
-    s.insert(s.begin() + 1, f.begin(), f.end());
+    s.insert(afterStyle(), f.begin(), f.end());
   }
   if (look == "ripples") {
     std::vector<PropSpec> f = {
@@ -970,7 +976,7 @@ std::vector<PropSpec> inspectorRowsOwn(const Widget& w, const std::string& expan
         {K::Number, "ripple_amount", "Drops between", "Gotas entre golpes", {}, 0, 1, 0.05, 0.3},
         {K::Number, "halo_hits", "Beat drop", "Gota al golpe", {}, 0, 1, 0.05, 0.7},
     };
-    s.insert(s.begin() + 1, f.begin(), f.end());
+    s.insert(afterStyle(), f.begin(), f.end());
   }
   if (look == "rain") {
     std::vector<PropSpec> f = {
@@ -982,7 +988,7 @@ std::vector<PropSpec> inspectorRowsOwn(const Widget& w, const std::string& expan
         {K::Bool, "rain_lightning", "Far lightning", "Relámpagos lejanos", {}, 0, 1, 1, 0},
         {K::Number, "halo_hits", "Beat gust", "Ráfaga al golpe", {}, 0, 1, 0.05, 0.7},
     };
-    s.insert(s.begin() + 1, f.begin(), f.end());
+    s.insert(afterStyle(), f.begin(), f.end());
   }
   if (look == "speedlines") {
     std::vector<PropSpec> f = {
@@ -993,7 +999,7 @@ std::vector<PropSpec> inspectorRowsOwn(const Widget& w, const std::string& expan
         {K::Number, "lines_width", "Thickness", "Grosor", {}, 0.3, 3, 0.05, 1},
         {K::Number, "halo_hits", "Beat rush", "Golpe", {}, 0, 1, 0.05, 0.7},
     };
-    s.insert(s.begin() + 1, f.begin(), f.end());
+    s.insert(afterStyle(), f.begin(), f.end());
   }
   if (look == "sfx") {
     std::vector<PropSpec> f = {
@@ -1005,7 +1011,7 @@ std::vector<PropSpec> inspectorRowsOwn(const Widget& w, const std::string& expan
         {K::Number, "sfx_amount", "Amount", "Cantidad", {}, 0, 1, 0.05, 0.6},
         {K::Font, "sfx_font", "Font", "Fuente", {}, 0, 0, 0, 0, "auto"},
     };
-    s.insert(s.begin() + 1, f.begin(), f.end());
+    s.insert(afterStyle(), f.begin(), f.end());
   }
   if (look == "electric") {
     std::vector<PropSpec> e = {
@@ -1019,7 +1025,7 @@ std::vector<PropSpec> inspectorRowsOwn(const Widget& w, const std::string& expan
         {K::Number, "halo_hits", "Beat flash", "Destello al golpe", {}, 0, 1, 0.05, 0.7},
         {K::Number, "halo_breathe", "Follows the music", "Sigue la música", {}, 0, 1, 0.05, 0.6},
     };
-    s.insert(s.begin() + 1, e.begin(), e.end());
+    s.insert(afterStyle(), e.begin(), e.end());
   }
   if (look == "vortex") {
     // the vortex's shape, then the halo's music (it shares the halo's motion)
@@ -1040,7 +1046,7 @@ std::vector<PropSpec> inspectorRowsOwn(const Widget& w, const std::string& expan
         {K::Number, "halo_hits", "Beat flash", "Destello al golpe", {}, 0, 1, 0.05, 0.7},
         {K::Bool, "halo_waves", "Beat waves", "Ondas al golpe", {}, 0, 1, 1, 1},
     };
-    s.insert(s.begin() + 1, v.begin(), v.end());
+    s.insert(afterStyle(), v.begin(), v.end());
   }
   if (look == "halo") {
     // the halo's own options, right after the look
@@ -1056,7 +1062,7 @@ std::vector<PropSpec> inspectorRowsOwn(const Widget& w, const std::string& expan
         {K::Bool, "halo_waves", "Beat waves", "Ondas al golpe", {}, 0, 1, 1, 1},
         {K::Number, "halo_aurora", "Aurora", "Aurora", {}, 0, 1, 0.05, 0},
     };
-    s.insert(s.begin() + 1, halo.begin(), halo.end());
+    s.insert(afterStyle(), halo.begin(), halo.end());
   }
   // a look's own rows go in after the shared ones were sifted: sift them too
   if (expanded != "*") std::erase_if(s, [&w](const PropSpec& p) { return !optionApplies(w.cfg, p.key); });
