@@ -90,6 +90,7 @@ inline const std::vector<PropSpec>& layerMotionProperties() {
 inline const std::vector<PropSpec>& schemaFor(const std::string& type) {
   using K = PropSpec::Kind;
   static const std::vector<PropSpec> visualizer = {
+      {K::Text, "theme", "Theme", "Tema", {}, 0, 0, 0, 0, ""},
       {K::Enum, "style", "Look", "Estilo",
        {"bars", "split", "dots", "segments", "wave", "ribbon", "curtain", "line", "frame", "radial", "orb", "spiral", "halo",
         "vortex", "fire", "muzzle", "electric", "sfx", "speedlines", "rain", "ripples", "neon", "fireworks", "terminal", "tv", "pond", "aura",
@@ -112,7 +113,6 @@ inline const std::vector<PropSpec>& schemaFor(const std::string& type) {
       {K::Bool, "idle_wave", "Idle wave", "Onda en reposo", {}, 0, 1, 1, 0},
       {K::Number, "spin", "Spin °/s", "Giro °/s", {}, 0, 120, 5, 0},
       {K::Enum, "colors_from", "Colours from", "Colores de", {"theme", "cover"}, 0, 0, 0, 0, "theme"},
-      {K::Text, "theme", "Theme", "Tema", {}, 0, 0, 0, 0, ""},
       {K::Number, "opacity", "Opacity", "Opacidad", {}, 0.1, 1, 0.05, 1},
       {K::Number, "fps", "FPS", "FPS", {}, 15, 144, 15, 60, "", true},
       {K::Number, "rotation", "Rotation °", "Rotación °", {}, -180, 180, 0.1, 0},
@@ -121,6 +121,7 @@ inline const std::vector<PropSpec>& schemaFor(const std::string& type) {
       {K::Number, "layer", "Layer", "Capa", {}, -999, 999, 1, 0, "", true},
   };
   static const std::vector<PropSpec> clock = {
+      {K::Text, "theme", "Theme", "Tema", {}, 0, 0, 0, 0, ""},
       {K::Enum, "face", "Face", "Estilo",
        {"digital", "minimal", "analog", "flip", "rings", "bighour", "metal", "goodnight", "grand", "column", "outline", "banner",
         "stacked", "chinese", "japanese", "korean", "medieval", "islamic", "egyptian", "greek", "roman", "orbit", "neon"},
@@ -138,7 +139,6 @@ inline const std::vector<PropSpec>& schemaFor(const std::string& type) {
       {K::Number, "shadow", "Shadow", "Sombra", {}, 0, 1, 0.05, 0},
       {K::Color, "shadow_color", "Shadow colour", "Color de sombra", {}, 0, 0, 0, 0, "#000000"},
       {K::Enum, "plate", "Background", "Fondo", {"none", "glass", "solid", "outline"}, 0, 0, 0, 0, "none"},
-      {K::Text, "theme", "Theme", "Tema", {}, 0, 0, 0, 0, ""},
       {K::Color, "plate_color", "Bg colour", "Color de fondo", {}, 0, 0, 0, 0, "surface"},
       {K::Number, "plate_opacity", "Bg opacity", "Opacidad fondo", {}, 0.1, 1, 0.05, 0.85},
       {K::Number, "plate_radius", "Bg corners", "Esquinas fondo", {}, 0, 64, 2, 18, "", true},
@@ -173,6 +173,7 @@ inline const std::vector<PropSpec>& schemaFor(const std::string& type) {
       {K::Number, "layer", "Layer", "Capa", {}, -999, 999, 1, 0, "", true},
   };
   static const std::vector<PropSpec> nowPlaying = {
+      {K::Text, "theme", "Theme", "Tema", {}, 0, 0, 0, 0, ""},
       {K::Enum, "layout", "Layout", "Disposición", {"sheet", "vinyl", "cassette", "pill", "tile", "poster", "strip", "portrait", "cyber", "text"}, 0, 0, 0, 0, "sheet"},
       {K::Enum, "text_form", "Text form", "Forma del texto", {"stacked", "line"}, 0, 0, 0, 0, "stacked"},
       {K::Enum, "text_align", "Align", "Alinear", {"left", "center", "right"}, 0, 0, 0, 0, "left"},
@@ -180,7 +181,6 @@ inline const std::vector<PropSpec>& schemaFor(const std::string& type) {
       {K::Enum, "text_overflow", "Overflow", "Desborde", {"fit", "clip", "marquee", "bounce", "slide", "wave"}, 0, 0, 0, 0, "fit"},
       {K::Number, "text_scroll_speed", "Scroll speed", "Vel. recorrido", {}, 0.2, 3.0, 0.1, 1.0, ""},
       {K::Enum, "plate", "Plate", "Fondo", {"cover", "glass", "none"}, 0, 0, 0, 0, "cover"},
-      {K::Text, "theme", "Theme", "Tema", {}, 0, 0, 0, 0, ""},
       {K::Enum, "cover_shape", "Cover shape", "Forma de portada",
        {"rounded", "cycle", "circle", "cookie12Sided", "cookie9Sided", "cookie7Sided", "cookie6Sided", "cookie4Sided", "flower",
         "clover8Leaf", "clover4Leaf", "softBurst", "burst", "sunny", "verySunny", "puffyDiamond", "pentagon", "pill", "square", "oval"},
@@ -290,13 +290,13 @@ inline const std::vector<PropSpec>& schemaFor(const std::string& type) {
     return v;
   }();
   static const std::vector<PropSpec> calendar = {
+      {K::Text, "theme", "Theme", "Tema", {}, 0, 0, 0, 0, ""},
       {K::Enum, "layout", "Layout", "Disposición", {"month", "week", "day", "agenda"}, 0, 0, 0, 0, "month"},
       {K::Text, "ics", ".ics files", "Archivos .ics", {}, 0, 0, 0, 0, ""},
       {K::Bool, "khal", "khal calendars", "Calendarios khal", {}, 0, 1, 1, 0},
       {K::Bool, "evolution", "Evolution / GNOME", "Evolution / GNOME", {}, 0, 1, 1, 0},
       {K::Number, "agenda_days", "Days ahead", "Días a mostrar", {}, 1, 60, 1, 7, "", true},
       {K::Enum, "plate", "Plate", "Fondo", {"glass", "solid", "none"}, 0, 0, 0, 0, "glass"},
-      {K::Text, "theme", "Theme", "Tema", {}, 0, 0, 0, 0, ""},
       {K::Font, "font", "Font", "Fuente", {}, 0, 0, 0, 0, "Space Grotesk"},
       {K::Color, "accent", "Accent", "Acento", {}, 0, 0, 0, 0, "primary"},
       {K::Color, "ink", "Ink", "Tinta", {}, 0, 0, 0, 0, "on_surface"},
@@ -312,8 +312,8 @@ inline const std::vector<PropSpec>& schemaFor(const std::string& type) {
       {K::Number, "layer", "Layer", "Capa", {}, -999, 999, 1, 0, "", true},
   };
   static const std::vector<PropSpec> notes = {
-      {K::Enum, "plate", "Plate", "Fondo", {"paper", "glass", "none"}, 0, 0, 0, 0, "paper"},
       {K::Text, "theme", "Theme", "Tema", {}, 0, 0, 0, 0, ""},
+      {K::Enum, "plate", "Plate", "Fondo", {"paper", "glass", "none"}, 0, 0, 0, 0, "paper"},
       {K::Color, "paper", "Paper", "Papel", {"#ffe58a", "#ffb3c7", "#b8f0c8", "#a8d8ff", "#e0c8ff", "#ffffff", "#2b2b30"}, 0, 0, 0, 0,
        "#ffe58a"},
       {K::Color, "ink", "Ink", "Tinta", {}, 0, 0, 0, 0, "auto"},
@@ -328,12 +328,12 @@ inline const std::vector<PropSpec>& schemaFor(const std::string& type) {
       {K::Number, "layer", "Layer", "Capa", {}, -999, 999, 1, 0, "", true},
   };
   static const std::vector<PropSpec> weather = {
+      {K::Text, "theme", "Theme", "Tema", {}, 0, 0, 0, 0, ""},
       {K::Text, "location", "Location", "Ubicación", {}, 0, 0, 0, 0, ""},
       {K::Enum, "layout", "Layout", "Disposición", {"now", "card", "week", "hours"}, 0, 0, 0, 0, "now"},
       {K::Enum, "units", "Units", "Unidades", {"metric", "imperial"}, 0, 0, 0, 0, "metric"},
       {K::Bool, "place", "Show the place", "Mostrar el lugar", {}, 0, 1, 1, 1},
       {K::Enum, "plate", "Plate", "Fondo", {"glass", "solid", "none"}, 0, 0, 0, 0, "glass"},
-      {K::Text, "theme", "Theme", "Tema", {}, 0, 0, 0, 0, ""},
       {K::Enum, "icons", "Icons", "Iconos", {"color", "mono"}, 0, 0, 0, 0, "color"},
       {K::Font, "font", "Font", "Fuente", {}, 0, 0, 0, 0, "Space Grotesk"},
       {K::Color, "accent", "Accent", "Acento", {}, 0, 0, 0, 0, "primary"},
@@ -348,6 +348,7 @@ inline const std::vector<PropSpec>& schemaFor(const std::string& type) {
   };
   // the defaults are the "custom" style's (nothing changed); a style brings its own (FilterWidget::preset)
   static const std::vector<PropSpec> system = {
+      {K::Text, "theme", "Theme", "Tema", {}, 0, 0, 0, 0, ""},
       {K::Enum, "layout", "Layout", "Disposición", {"rings", "gauges", "bars", "graph", "text"}, 0, 0, 0, 0, "rings"},
       {K::Bool, "show_cpu", "CPU", "CPU", {}, 0, 1, 1, 1},
       {K::Bool, "show_ram", "Memory", "Memoria", {}, 0, 1, 1, 1},
@@ -360,7 +361,6 @@ inline const std::vector<PropSpec>& schemaFor(const std::string& type) {
       {K::Number, "interval", "Every s", "Cada s", {}, 0.5, 10, 0.5, 1},
       {K::Bool, "fahrenheit", "Fahrenheit", "Fahrenheit", {}, 0, 1, 1, 0},
       {K::Enum, "plate", "Plate", "Fondo", {"glass", "solid", "none"}, 0, 0, 0, 0, "glass"},
-      {K::Text, "theme", "Theme", "Tema", {}, 0, 0, 0, 0, ""},
       {K::Font, "font", "Font", "Fuente", {}, 0, 0, 0, 0, "Space Grotesk"},
       {K::Color, "accent", "Accent", "Acento", {}, 0, 0, 0, 0, "primary"},
       {K::Color, "ink", "Ink", "Tinta", {}, 0, 0, 0, 0, "on_surface"},
@@ -374,6 +374,7 @@ inline const std::vector<PropSpec>& schemaFor(const std::string& type) {
       {K::Number, "layer", "Layer", "Capa", {}, -999, 999, 1, 0, "", true},
   };
   static const std::vector<PropSpec> activity = {
+      {K::Text, "theme", "Theme", "Tema", {}, 0, 0, 0, 0, ""},
       {K::Enum, "layout", "Layout", "Disposición", {"grid", "weeks"}, 0, 0, 0, 0, "grid"},
       {K::Number, "weeks", "Weeks", "Semanas", {}, 4, 53, 1, 53, "", true},
       {K::Text, "folders", "Folders", "Carpetas", {}, 0, 0, 0, 0, "~"},
@@ -381,7 +382,6 @@ inline const std::vector<PropSpec>& schemaFor(const std::string& type) {
       {K::Bool, "show_total", "Count", "Conteo", {}, 0, 1, 1, 1},
       {K::Number, "react", "With the music", "Con la música", {}, 0, 1, 0.05, 0},
       {K::Enum, "plate", "Plate", "Fondo", {"glass", "solid", "none"}, 0, 0, 0, 0, "glass"},
-      {K::Text, "theme", "Theme", "Tema", {}, 0, 0, 0, 0, ""},
       {K::Font, "font", "Font", "Fuente", {}, 0, 0, 0, 0, "Space Grotesk"},
       {K::Color, "accent", "Accent", "Acento", {}, 0, 0, 0, 0, "primary"},
       {K::Color, "ink", "Ink", "Tinta", {}, 0, 0, 0, 0, "on_surface"},
@@ -394,8 +394,8 @@ inline const std::vector<PropSpec>& schemaFor(const std::string& type) {
       {K::Number, "layer", "Layer", "Capa", {}, -999, 999, 1, 0, "", true},
   };
   static const std::vector<PropSpec> pet = {
-      petSpeciesProperty(),
       {K::Text, "theme", "Theme", "Tema", {}, 0, 0, 0, 0, ""},
+      petSpeciesProperty(),
       {K::Bool, "theme_speech", "Theme speech", "Frases del tema", {}, 0, 1, 1, 1},
       // how it is drawn when it has painted frames: chibi or side-view pixel art
       {K::Enum, "art", "Art", "Dibujo", {"chibi", "pixel"}, 0, 0, 0, 0, "chibi", false, false, "",

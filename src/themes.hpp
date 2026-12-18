@@ -302,25 +302,18 @@ ThemeLibrary& themeLibrary();
 // $XDG_CONFIG_HOME/undershell/themes
 std::string userThemesDir();
 
-// Gallery card entry synthesized from a valid local theme's widget sections.
-struct ThemeGalleryEntry {
-  std::string key;        // "<widgetType>@theme:<themeId>"
-  std::string widgetType; // "clock" | "pet" | "now_playing" | "calendar" | "system" | "weather" | "notes" | "activity" | "visualizer"
-  std::string themeId;
-  std::string titleEn;
-  std::string titleEs;
-  std::string subtitleEn;
-  std::string subtitleEs;
-  int groupIndex = 0; // 0 Music, 1 Time & info, 2 Decoration
-};
+// Whether `th` defines styling that actually affects `widgetType`.
+// For visualizer and pet, requires a valid widget-specific shader/sprite;
+// for card/clock widgets, accepts either a widget section or shared surface/palette/fonts.
+[[nodiscard]] bool themeSupportsWidget(const ThemeSpec& th, std::string_view widgetType);
 
-// Returns all gallery cards contributed by valid themes in `lib`.
-// Empty when no local themes are installed.
-[[nodiscard]] std::vector<ThemeGalleryEntry> themeGalleryEntries(const ThemeLibrary& lib);
+// Display name (en, es) for `th` inside `widgetType`'s inspector selector.
+// Uses optional section `label` / `label_es` when provided, otherwise the theme's name.
+[[nodiscard]] std::pair<std::string, std::string> themeLabelForWidget(const ThemeSpec& th,
+                                                                      std::string_view widgetType);
 
-// Parses "<widgetType>@theme:<themeId>" into widgetType and themeId.
-[[nodiscard]] bool parseThemeGalleryKey(std::string_view key, std::string& widgetType,
-                                        std::string& themeId);
+// Whether `th` draws a backdrop (shader or frame) for `widgetType`, superseding native plates.
+[[nodiscard]] bool themeHasBackdropFor(const ThemeSpec& th, std::string_view widgetType);
 
 struct ThemeTexture {
   GLuint id = 0;

@@ -62,6 +62,7 @@ Ryoku's desktop spectrum.
 
 | Key | Values | Default | |
 |---|---|---|---|
+| `theme` | text | `""` | Theme |
 | `style` | `bars`, `split`, `dots`, `segments`, `wave`, `ribbon`, `curtain`, `line`, `frame`, `radial`, `orb`, `spiral`, `halo`, `vortex`, `fire`, `muzzle`, `electric`, `sfx`, `speedlines`, `rain`, `ripples`, `neon`, `fireworks`, `terminal`, `tv`, `pond`, `aura`, `stars`, `pixels`, `life`, `lava`, `globe`, `lasers`, `bubbles` | `"bars"` | Look |
 | `color_mode` | `theme`, `gradient`, `custom` | `"theme"` | Colour |
 | `color` | palette role (`primary`, `secondary`, `tertiary`, `on_surface`, …) or `#rrggbb` | `"primary"` | Colour 1 |
@@ -80,7 +81,6 @@ Ryoku's desktop spectrum.
 | `idle_wave` | `true` / `false` | `false` | Idle wave |
 | `spin` | 0 – 120 | `0` | Spin °/s |
 | `colors_from` | `theme`, `cover` | `"theme"` | Colours from |
-| `theme` | text | `""` | Theme |
 | `opacity` | 0.1 – 1 | `1` | Opacity |
 | `fps` | 15 – 144 | `60` | FPS |
 | `rotation` | -180 – 180 | `0` | Rotation ° |
@@ -94,6 +94,7 @@ Ryoku's clock faces and date strips.
 
 | Key | Values | Default | |
 |---|---|---|---|
+| `theme` | text | `""` | Theme |
 | `face` | `digital`, `minimal`, `analog`, `flip`, `rings`, `bighour`, `metal`, `goodnight`, `grand`, `column`, `outline`, `banner`, `stacked`, `chinese`, `japanese`, `korean`, `medieval`, `islamic`, `egyptian`, `greek`, `roman`, `orbit`, `neon` | `"digital"` | Face |
 | `align` | `auto`, `left`, `center`, `right` | `"auto"` | Align |
 | `valign` | `center`, `top`, `bottom` | `"center"` | Vertical |
@@ -106,7 +107,6 @@ Ryoku's clock faces and date strips.
 | `shadow` | 0 – 1 | `0` | Shadow |
 | `shadow_color` | palette role (`primary`, `secondary`, `tertiary`, `on_surface`, …) or `#rrggbb` | `"#000000"` | Shadow colour |
 | `plate` | `none`, `glass`, `solid`, `outline` | `"none"` | Background |
-| `theme` | text | `""` | Theme |
 | `plate_color` | palette role (`primary`, `secondary`, `tertiary`, `on_surface`, …) or `#rrggbb` | `"surface"` | Bg colour |
 | `plate_opacity` | 0.1 – 1 | `0.85` | Bg opacity |
 | `plate_radius` | 0 – 64 | `18` | Bg corners |
@@ -140,6 +140,7 @@ Ryoku's now-playing card.
 
 | Key | Values | Default | |
 |---|---|---|---|
+| `theme` | text | `""` | Theme |
 | `layout` | `sheet`, `vinyl`, `cassette`, `pill`, `tile`, `poster`, `strip`, `portrait`, `cyber`, `text` | `"sheet"` | Layout |
 | `text_form` | `stacked`, `line` | `"stacked"` | Text form |
 | `text_align` | `left`, `center`, `right` | `"left"` | Align |
@@ -147,7 +148,6 @@ Ryoku's now-playing card.
 | `text_overflow` | `fit`, `clip`, `marquee`, `bounce`, `slide`, `wave` | `"fit"` | Overflow |
 | `text_scroll_speed` | 0.2 – 3 | `1` | Scroll speed |
 | `plate` | `cover`, `glass`, `none` | `"cover"` | Plate |
-| `theme` | text | `""` | Theme |
 | `cover_shape` | `rounded`, `cycle`, `circle`, `cookie12Sided`, `cookie9Sided`, `cookie7Sided`, `cookie6Sided`, `cookie4Sided`, `flower`, `clover8Leaf`, `clover4Leaf`, `softBurst`, `burst`, `sunny`, `verySunny`, `puffyDiamond`, `pentagon`, `pill`, `square`, `oval` | `"rounded"` | Cover shape |
 | `show_lyrics` | `true` / `false` | `true` | Lyrics |
 | `lyrics_style` | `plain`, `focus` | `"plain"` | Lyrics style |
@@ -348,13 +348,13 @@ The month, the week, today's page or an agenda, today in the accent colour. Even
 
 | Key | Values | Default | |
 |---|---|---|---|
+| `theme` | text | `""` | Theme |
 | `layout` | `month`, `week`, `day`, `agenda` | `"month"` | Layout |
 | `ics` | text | `""` | .ics files |
 | `khal` | `true` / `false` | `false` | khal calendars |
 | `evolution` | `true` / `false` | `false` | Evolution / GNOME |
 | `agenda_days` | 1 – 60 | `7` | Days ahead |
 | `plate` | `glass`, `solid`, `none` | `"glass"` | Plate |
-| `theme` | text | `""` | Theme |
 | `font` |  | `"Space Grotesk"` | Font |
 | `accent` | palette role (`primary`, `secondary`, `tertiary`, `on_surface`, …) or `#rrggbb` | `"primary"` | Accent |
 | `ink` | palette role (`primary`, `secondary`, `tertiary`, `on_surface`, …) or `#rrggbb` | `"on_surface"` | Ink |
@@ -376,8 +376,8 @@ A note kept in a Markdown file (headings, lists, `- [ ]` tasks ticked with a cli
 
 | Key | Values | Default | |
 |---|---|---|---|
-| `plate` | `paper`, `glass`, `none` | `"paper"` | Plate |
 | `theme` | text | `""` | Theme |
+| `plate` | `paper`, `glass`, `none` | `"paper"` | Plate |
 | `paper` | palette role (`primary`, `secondary`, `tertiary`, `on_surface`, …) or `#rrggbb` | `"#ffe58a"` | Paper |
 | `ink` | palette role (`primary`, `secondary`, `tertiary`, `on_surface`, …) or `#rrggbb` | `"auto"` | Ink |
 | `accent` | palette role (`primary`, `secondary`, `tertiary`, `on_surface`, …) or `#rrggbb` | `"primary"` | Accent |
@@ -397,12 +397,12 @@ The weather from Open-Meteo (no account or key) for the `location` you write: a 
 
 | Key | Values | Default | |
 |---|---|---|---|
+| `theme` | text | `""` | Theme |
 | `location` | text | `""` | Location |
 | `layout` | `now`, `card`, `week`, `hours` | `"now"` | Layout |
 | `units` | `metric`, `imperial` | `"metric"` | Units |
 | `place` | `true` / `false` | `true` | Show the place |
 | `plate` | `glass`, `solid`, `none` | `"glass"` | Plate |
-| `theme` | text | `""` | Theme |
 | `icons` | `color`, `mono` | `"color"` | Icons |
 | `font` |  | `"Space Grotesk"` | Font |
 | `accent` | palette role (`primary`, `secondary`, `tertiary`, `on_surface`, …) or `#rrggbb` | `"primary"` | Accent |
@@ -421,6 +421,7 @@ Live system monitor (CPU, memory, GPU, temperature, network, disk, battery).
 
 | Key | Values | Default | |
 |---|---|---|---|
+| `theme` | text | `""` | Theme |
 | `layout` | `rings`, `gauges`, `bars`, `graph`, `text` | `"rings"` | Layout |
 | `show_cpu` | `true` / `false` | `true` | CPU |
 | `show_ram` | `true` / `false` | `true` | Memory |
@@ -433,7 +434,6 @@ Live system monitor (CPU, memory, GPU, temperature, network, disk, battery).
 | `interval` | 0.5 – 10 | `1` | Every s |
 | `fahrenheit` | `true` / `false` | `false` | Fahrenheit |
 | `plate` | `glass`, `solid`, `none` | `"glass"` | Plate |
-| `theme` | text | `""` | Theme |
 | `font` |  | `"Space Grotesk"` | Font |
 | `accent` | palette role (`primary`, `secondary`, `tertiary`, `on_surface`, …) or `#rrggbb` | `"primary"` | Accent |
 | `ink` | palette role (`primary`, `secondary`, `tertiary`, `on_surface`, …) or `#rrggbb` | `"on_surface"` | Ink |
@@ -452,6 +452,7 @@ Commit activity from local git repositories.
 
 | Key | Values | Default | |
 |---|---|---|---|
+| `theme` | text | `""` | Theme |
 | `layout` | `grid`, `weeks` | `"grid"` | Layout |
 | `weeks` | 4 – 53 | `53` | Weeks |
 | `folders` | text | `"~"` | Folders |
@@ -459,7 +460,6 @@ Commit activity from local git repositories.
 | `show_total` | `true` / `false` | `true` | Count |
 | `react` | 0 – 1 | `0` | With the music |
 | `plate` | `glass`, `solid`, `none` | `"glass"` | Plate |
-| `theme` | text | `""` | Theme |
 | `font` |  | `"Space Grotesk"` | Font |
 | `accent` | palette role (`primary`, `secondary`, `tertiary`, `on_surface`, …) or `#rrggbb` | `"primary"` | Accent |
 | `ink` | palette role (`primary`, `secondary`, `tertiary`, `on_surface`, …) or `#rrggbb` | `"on_surface"` | Ink |
@@ -477,8 +477,8 @@ An animated desktop companion.
 
 | Key | Values | Default | |
 |---|---|---|---|
-| `species` | `sprout`, `long_classic`, `qilin_classic`, `fenghuang_classic`, `cerberus_classic`, `pegasus_classic`, `griffin_classic`, `kitsune_classic`, `fenrir_classic`, `wyvern_classic`, `unicorn_classic`, `sentinel_classic`, `rover_classic`, `star_mage_classic`, `moon_ranger_classic`, `long_chibi`, `qilin_chibi`, `fenghuang_chibi`, `cerberus_chibi`, `pegasus_chibi`, `griffin_chibi`, `kitsune_chibi`, `fenrir_chibi`, `wyvern_chibi`, `unicorn_chibi`, `sentinel_chibi`, `rover_chibi`, `star_mage_chibi`, `moon_ranger_chibi`, `long`, `qilin`, `fenghuang`, `cerberus`, `pegasus`, `griffin`, `kitsune`, `fenrir`, `wyvern`, `unicorn`, `sentinel`, `rover`, `star_mage`, `moon_ranger`, `cat`, `shiba`, `corgi`, `bunny`, `hamster`, `fox`, `wolf`, `deer`, `raccoon`, `red_panda`, `bear`, `dragon`, `owl`, `penguin`, `duckling`, `slime`, `ghost`, `skeleton`, `wukong`, `cultivator`, `ninja`, `witch` | `"sprout"` | Companion |
 | `theme` | text | `""` | Theme |
+| `species` | `sprout`, `long_classic`, `qilin_classic`, `fenghuang_classic`, `cerberus_classic`, `pegasus_classic`, `griffin_classic`, `kitsune_classic`, `fenrir_classic`, `wyvern_classic`, `unicorn_classic`, `sentinel_classic`, `rover_classic`, `star_mage_classic`, `moon_ranger_classic`, `long_chibi`, `qilin_chibi`, `fenghuang_chibi`, `cerberus_chibi`, `pegasus_chibi`, `griffin_chibi`, `kitsune_chibi`, `fenrir_chibi`, `wyvern_chibi`, `unicorn_chibi`, `sentinel_chibi`, `rover_chibi`, `star_mage_chibi`, `moon_ranger_chibi`, `long`, `qilin`, `fenghuang`, `cerberus`, `pegasus`, `griffin`, `kitsune`, `fenrir`, `wyvern`, `unicorn`, `sentinel`, `rover`, `star_mage`, `moon_ranger`, `cat`, `shiba`, `corgi`, `bunny`, `hamster`, `fox`, `wolf`, `deer`, `raccoon`, `red_panda`, `bear`, `dragon`, `owl`, `penguin`, `duckling`, `slime`, `ghost`, `skeleton`, `wukong`, `cultivator`, `ninja`, `witch` | `"sprout"` | Companion |
 | `theme_speech` | `true` / `false` | `true` | Theme speech |
 | `art` | `chibi`, `pixel` | `"chibi"` | Art |
 | `variant` |  | `""` | Variant |

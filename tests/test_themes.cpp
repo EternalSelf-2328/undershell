@@ -82,7 +82,6 @@ int main() {
     CHECK(lib.all().empty());
     CHECK(lib.find("anything") == nullptr);
     CHECK(!lib.refresh());
-    CHECK(themeGalleryEntries(lib).empty());
   }
 
   // 2. Path confinement (absolute, .., backslash, symlink escape)
@@ -264,39 +263,25 @@ idle_fps = 12
     CHECK(demo->pet.speech.idlePhrases.size() == 1);
     CHECK(demo->pet.speech.musicPhrases.size() == 1);
 
-    // Gallery discovery: injects cards into matching categories with custom label/label_es and fallback
+    // Inspector helpers: per-widget support filtering, custom label/label_es, and backdrop detection
     {
-      const auto entries = themeGalleryEntries(lib);
-      CHECK(entries.size() == 5); // visualizer, now_playing, clock, system, pet
-      bool sawClock = false, sawPet = false, sawViz = false, sawSys = false, sawNp = false;
-      for (const auto& e : entries) {
-        std::string wt, tid;
-        CHECK(parseThemeGalleryKey(e.key, wt, tid));
-        CHECK(wt == e.widgetType && tid == "pixel-demo");
-        if (wt == "clock") {
-          sawClock = true;
-          CHECK(e.groupIndex == 1);
-          CHECK(e.titleEn == "Retro Score Clock");
-          CHECK(e.titleEs == "Reloj Retro");
-        } else if (wt == "pet") {
-          sawPet = true;
-          CHECK(e.groupIndex == 2);
-          CHECK(e.titleEn == "Pixel Demo · Companion");
-        } else if (wt == "visualizer") {
-          sawViz = true;
-          CHECK(e.groupIndex == 0);
-        } else if (wt == "system") {
-          sawSys = true;
-          CHECK(e.groupIndex == 1);
-        } else if (wt == "now_playing") {
-          sawNp = true;
-          CHECK(e.groupIndex == 0);
-        }
-      }
-      CHECK(sawClock && sawPet && sawViz && sawSys && sawNp);
-      std::string dummyW, dummyT;
-      CHECK(!parseThemeGalleryKey("clock", dummyW, dummyT));
-      CHECK(!parseThemeGalleryKey("filter:fx", dummyW, dummyT));
+      CHECK(themeSupportsWidget(*demo, "clock"));
+      CHECK(themeSupportsWidget(*demo, "pet"));
+      CHECK(themeSupportsWidget(*demo, "visualizer"));
+      CHECK(themeSupportsWidget(*demo, "system"));
+      CHECK(themeSupportsWidget(*demo, "now_playing"));
+      CHECK(themeSupportsWidget(*demo, "notes")); // via shared [surface] / [palette]
+      CHECK(!themeSupportsWidget(*demo, "shape"));
+      CHECK(themeHasBackdropFor(*demo, "clock"));
+      CHECK(themeHasBackdropFor(*demo, "now_playing"));
+      CHECK(themeHasBackdropFor(*demo, "notes"));
+      CHECK(!themeHasBackdropFor(*demo, "pet"));
+      const auto clkLbl = themeLabelForWidget(*demo, "clock");
+      CHECK(clkLbl.first == "Retro Score Clock");
+      CHECK(clkLbl.second == "Reloj Retro");
+      const auto petLbl = themeLabelForWidget(*demo, "pet");
+      CHECK(petLbl.first == "Pixel Demo");
+      CHECK(petLbl.second == "Demo Pixel");
     }
     CHECK(demo->nowPlaying.frame.isNineSlice());
     CHECK(demo->nowPlaying.progressFill.isNineSlice());

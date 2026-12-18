@@ -1967,7 +1967,9 @@ ClockWidget::Scene ClockWidget::build(std::time_t now) {
       ornInk = ornAcc = m_noct.color(m_cfg.ornamentColor, m_accent);
     applyClockOrnament(sc, m_cfg.ornament, m_cfg.ornamentDetail, ornInk, ornAcc, m_cfg.ornamentLayout,
                        static_cast<float>(m_cfg.ornamentScale), static_cast<float>(m_cfg.ornamentThickness));
-    if (m_cfg.plate != "none" && sc.w > 0 && sc.h > 0) {
+    const ThemeSpec* activeTheme = resolveActiveTheme(m_cfg.theme);
+    const bool themeDrawsBg = activeTheme && themeHasBackdropFor(*activeTheme, "clock");
+    if (!themeDrawsBg && m_cfg.plate != "none" && sc.w > 0 && sc.h > 0) {
       const float padX = std::max(18.0F, sc.w * 0.06F);
       const float padY = std::max(14.0F, sc.h * 0.06F);
       for (auto& it : sc.items) {

@@ -55,6 +55,7 @@ std::string valueText(const toml::table& opts, const PropSpec& p) {
     case PropSpec::Font: {
       const std::string v = n && n->is_string() ? n->value_or(p.defText) : p.defText;
       if (p.key == "grow") return visualizerGrowValue(opts["style"].value_or(std::string("bars")), v);
+      if (p.key == "theme" && v == "none" && themeLibrary().defaultTheme().empty()) return "";
       return v.empty() ? p.defText : v;  // "" = the design default
     }
     case PropSpec::Bool: return (n && n->is_boolean() ? n->value_or(p.def != 0) : p.def != 0) ? "true" : "false";
@@ -125,7 +126,19 @@ std::string formatNumber(const PropSpec& p, double v) {
 // (its look, face, colour mode…): the inspector hides the rest.
 bool optionApplies(const WidgetConfig& c, const std::string& key) {
   const toml::table& o = c.options;
-  const bool frameLook = c.type == "visualizer" && o["style"].value_or(std::string()) == "frame";
+  const std::string themeOpt = o["theme"].value_or(std::string{});
+  const ThemeSpec* activeTheme = resolveActiveTheme(themeOpt);
+  if (key == "theme") {
+    auto& lib = themeLibrary();
+    lib.refresh();
+    if (!themeOpt.empty() && !(themeOpt == "none" && lib.defaultTheme().empty())) return true;
+    for (const ThemeSpec& th : lib.all())
+      if (themeSupportsWidget(th, c.type)) return true;
+    return false;
+  }
+  const bool themeOverridesPalette = activeTheme && activeTheme->palette.mode == ThemePaletteMode::Override;
+  const bool frameLook = c.type == "visualizer" && !(activeTheme && !activeTheme->visualizer.shader.empty()) &&
+                         o["style"].value_or(std::string()) == "frame";
   const std::string mode = c.meshed ? "mesh" : c.pinned ? "pin" : o["warp"].value_or(std::string(warped(c) ? "tilt" : "none"));
   if (key.starts_with("scene_")) {
     if (c.type == "filter" || c.type == "scene" || c.type == "pet" ||
@@ -169,6 +182,10 @@ bool optionApplies(const WidgetConfig& c, const std::string& key) {
     return false;
   };
   if (c.type == "visualizer") {
+    if (activeTheme && !activeTheme->visualizer.shader.empty()) {
+      if (key == "depth_level") return o["depth"].value_or(true);
+      return in(key, {"theme", "gain", "smoothing", "fps", "opacity", "rotation", "depth", "depth_level", "layer", "idle"});
+    }
     const std::string look = o["style"].value_or(std::string("bars"));
     const bool own = in(look, {"halo", "vortex", "fire", "muzzle", "electric", "sfx", "speedlines", "rain", "ripples", "neon", "fireworks", "terminal", "tv",
                                "pond", "aura", "stars", "pixels", "life", "lava", "globe", "lasers", "bubbles"});  // the newer looks draw their own way
@@ -209,6 +226,14 @@ bool optionApplies(const WidgetConfig& c, const std::string& key) {
     return true;
   }
   if (c.type == "clock") {
+    if (activeTheme && activeTheme->clock.dial.valid()) {
+      if (key == "seconds") return activeTheme->clock.secondHand.valid();
+      if (key == "depth_level") return o["depth"].value_or(true);
+      return in(key, {"theme", "seconds", "opacity", "rotation", "depth", "depth_level", "layer"});
+    }
+    const bool themedBg = activeTheme && themeHasBackdropFor(*activeTheme, "clock");
+    if (themedBg && in(key, {"plate", "plate_color", "plate_opacity", "plate_radius"})) return false;
+    if (themeOverridesPalette && key == "colors_from") return false;
     const std::string face = o["face"].value_or(std::string("digital"));
     // the date strip under the face takes the accent, the ink and the words
     const bool strip = face != "stacked" && face != "medieval" && o["date"].value_or(std::string("inline")) != "none";
@@ -273,11 +298,20 @@ bool optionApplies(const WidgetConfig& c, const std::string& key) {
     return true;
   }
   if (c.type == "weather") {
+    if (activeTheme && themeHasBackdropFor(*activeTheme, "weather") && key == "plate") return false;
+    if (themeOverridesPalette && key == "colors_from") return false;
     if (key == "place") return o["layout"].value_or(std::string("now")) == "now" || o["layout"].value_or(std::string("now")) == "card";
     if (key == "depth_level") return o["depth"].value_or(true);
     return true;
   }
   if (c.type == "pet") {
+    const bool themedPet = activeTheme && activeTheme->pet.valid();
+    if (key == "theme_speech") return themedPet && activeTheme->pet.speech.enabled;
+    if (themedPet) {
+      if (key == "notify_ignore" || key == "bubble_seconds") return o["notify"].value_or(std::string("title")) != "off";
+      return in(key, {"theme", "theme_speech", "interact", "notify", "notify_ignore", "bubble_seconds",
+                      "greet", "battery", "hourly", "breaks", "opacity", "layer"});
+    }
     const PetKind kind = petKind(o["species"].value_or(std::string("sprout")));
     const bool sprout = kind == PetKind::Sprout;
     if (key == "color" || key == "sprout" || key == "colors_from") return sprout;
@@ -294,21 +328,30 @@ bool optionApplies(const WidgetConfig& c, const std::string& key) {
     return true;
   }
   if (c.type == "activity") {
+    if (activeTheme && themeHasBackdropFor(*activeTheme, "activity") && key == "plate") return false;
+    if (themeOverridesPalette && key == "colors_from") return false;
     if (key == "depth_level") return o["depth"].value_or(true);
     return true;
   }
   if (c.type == "system") {
+    if (activeTheme && themeHasBackdropFor(*activeTheme, "system") && key == "plate") return false;
+    if (themeOverridesPalette && key == "colors_from") return false;
     if (key == "fahrenheit") return o["show_temp"].value_or(true);
     if (key == "disk_path") return o["show_disk"].value_or(false);
     if (key == "depth_level") return o["depth"].value_or(true);
     return true;
   }
   if (c.type == "notes") {
+    const bool themedBg = activeTheme && themeHasBackdropFor(*activeTheme, "notes");
+    if (themedBg && (key == "plate" || key == "paper")) return false;
+    if (themeOverridesPalette && key == "colors_from") return false;
     if (key == "paper") return o["plate"].value_or(std::string("paper")) == "paper";
     if (key == "depth_level") return o["depth"].value_or(true);
     return true;
   }
   if (c.type == "calendar") {
+    if (activeTheme && themeHasBackdropFor(*activeTheme, "calendar") && key == "plate") return false;
+    if (themeOverridesPalette && key == "colors_from") return false;
     if (key == "week_numbers") return o["layout"].value_or(std::string("month")) == "month";
     if (key == "agenda_days") return o["layout"].value_or(std::string("month")) == "agenda";
     if (key == "first_day" || key == "weekends") {
@@ -386,8 +429,10 @@ bool optionApplies(const WidgetConfig& c, const std::string& key) {
     if (layout == "text") {
       const bool animOverflow = o["text_overflow"].value_or(std::string("fit")) != "fit" &&
                                 o["text_overflow"].value_or(std::string("fit")) != "clip";
-      return in(key, {"layout", "plate", "show_artist", "title_font", "artist_font", "artist_size", "accent_source", "ink",
+      const bool themedBg = activeTheme && themeHasBackdropFor(*activeTheme, "now_playing");
+      return in(key, {"theme", "layout", "plate", "show_artist", "title_font", "artist_font", "artist_size", "accent_source", "ink",
                       "opacity", "rotation", "depth", "depth_level", "layer", "fps"}) &&
+             (!themedBg || key != "plate") &&
              (key != "fps" || animOverflow) &&
              (key != "depth_level" || o["depth"].value_or(true)) &&
              (!in(key, {"artist_size", "artist_font"}) || o["show_artist"].value_or(true));
@@ -407,7 +452,8 @@ bool optionApplies(const WidgetConfig& c, const std::string& key) {
     if (in(key, {"time_size", "time_font"})) return o["show_time"].value_or(true);
     // the record is a disc and the poster is the whole card: neither is cut to a shape
     if (key == "cover_shape") return !in(layout, {"vinyl", "poster", "cassette", "pill"}) && o["show_cover"].value_or(true);
-    if (key == "plate") return !in(layout, {"poster", "cyber", "cassette"});  // they wear their own
+    if (key == "plate")
+      return !(activeTheme && themeHasBackdropFor(*activeTheme, "now_playing")) && !in(layout, {"poster", "cyber", "cassette"});  // they wear their own
     if (key == "depth_level") return o["depth"].value_or(true);
     return true;
   }
@@ -606,20 +652,26 @@ std::vector<PropSpec> inspectorRowsOwn(const Widget& w, const std::string& expan
     p.options.clear();
     p.optionNames.clear();
     const std::string& defId = lib.defaultTheme();
+    const std::string curId = w.cfg.options["theme"].value_or(std::string{});
     p.options.emplace_back("");
     if (defId.empty()) {
-      p.optionNames.emplace_back(lib.all().empty() ? "Native (none in themes/)" : "Default (native)",
-                                 lib.all().empty() ? "Nativo (sin temas locales)" : "Por defecto (nativo)");
+      p.optionNames.emplace_back("Native", "Nativo");
     } else {
-      p.optionNames.emplace_back("Global (" + defId + ")", "Global (" + defId + ")");
+      const ThemeSpec* defTh = lib.findValid(defId);
+      const auto defLbl = defTh ? themeLabelForWidget(*defTh, w.cfg.type) : std::pair<std::string, std::string>{defId, defId};
+      p.optionNames.emplace_back("Global (" + defLbl.first + ")", "Global (" + defLbl.second + ")");
+      p.options.emplace_back("none");
+      p.optionNames.emplace_back("Native", "Nativo");
     }
-    p.options.emplace_back("none");
-    p.optionNames.emplace_back("Native (disable)", "Nativo (desactivar)");
     for (const ThemeSpec& th : lib.all()) {
+      const bool supports = themeSupportsWidget(th, w.cfg.type);
+      const bool selected = (curId == th.id);
+      if (!supports && !selected) continue;
       p.options.push_back(th.id);
       const std::string why = lib.brokenWhy(th);
       if (why.empty()) {
-        p.optionNames.emplace_back(th.name, th.nameEs);
+        const auto lbl = themeLabelForWidget(th, w.cfg.type);
+        p.optionNames.push_back(lbl);
       } else {
         p.optionNames.emplace_back(th.name + " (error)", th.nameEs + " (error)");
       }
@@ -629,7 +681,10 @@ std::vector<PropSpec> inspectorRowsOwn(const Widget& w, const std::string& expan
   for (const PropSpec& p : layerMotionProperties()) all.push_back(p);
   for (const auto& p : all)
     if (expanded == "*" || optionApplies(w.cfg, p.key)) s.push_back(p);
-  const std::string look = w.cfg.type == "visualizer" ? w.cfg.options["style"].value_or(std::string()) : std::string();
+  const ThemeSpec* activeTheme = resolveActiveTheme(w.cfg.options["theme"].value_or(std::string{}));
+  const bool themedViz = w.cfg.type == "visualizer" && activeTheme && !activeTheme->visualizer.shader.empty();
+  const std::string look =
+      (w.cfg.type == "visualizer" && !themedViz) ? w.cfg.options["style"].value_or(std::string()) : std::string();
   if (w.cfg.type == "notes") {
     // write on it, or open its file in a text editor
     s.insert(s.begin(), PropSpec{K::Action, "_note", "Write on it", "Escribir en la nota", {"write", "open"}});
@@ -1014,6 +1069,7 @@ std::vector<PropSpec> inspectorRowsOwn(const Widget& w, const std::string& expan
     return s;
   }
   if (w.cfg.type != "clock") return s;
+  if (activeTheme && activeTheme->clock.dial.valid()) return s;
   const std::string face = w.cfg.options["face"].value_or(std::string("digital"));
   const ClockStructure* cs = clockStructure(face);
   PropSpec head;
@@ -1112,7 +1168,7 @@ std::vector<PropSpec> inspectorSchema(const Widget& w, const std::string& expand
     if (w.cfg.type == "shape" && k == "fill") return 0;
     if (in(k, {"color_mode", "color", "color2", "colors_from", "accent", "accent_color", "ornament_color", "ink", "accent_source", "fire_colors", "muzzle_colors", "electric_colors", "sfx_colors", "neon_color", "alert", "fill", "angle", "outline_color", "shadow_color", "plate_color", "glow_color", "extrude_color"})) return 1;
     if (in(k, {"gain", "smoothing", "idle", "halo_pulse", "halo_breathe", "halo_hits", "halo_waves", "fps", "react"})) return 2;
-    if (in(k, {"clock_24h", "seconds", "colon_style", "leading_zero", "date_position", "language", "weather", "fahrenheit", "show_lyrics", "viz", "fallback", "offset", "first_day", "weekends",
+    if (in(k, {"clock_24h", "seconds", "colon_style", "leading_zero", "date_position", "language", "weather", "fahrenheit", "fallback", "offset", "first_day", "weekends",
                "week_numbers", "show_cpu", "show_ram", "show_gpu", "show_temp", "show_net", "show_disk", "show_battery", "disk_path",
                "interval", "weather_fx", "weather_location", "weeks", "folders", "author", "show_total"}))
       return 3;
@@ -1258,15 +1314,7 @@ void App::pickWall(size_t index) {
   m_wallsNote = (es ? "Cargando " : "Loading ") + it.label;
 }
 
-std::string App::addWidget(const std::string& type, const std::string& lookIn, int x, int y, bool record) {
-  const bool isTheme = lookIn.rfind("@theme:", 0) == 0;
-  const std::string themeId = isTheme ? lookIn.substr(7) : std::string{};
-  std::string look = isTheme ? std::string{} : lookIn;
-  const ThemeSpec* themeSpec = isTheme ? themeLibrary().findValid(themeId) : nullptr;
-  if (isTheme && type == "system" && themeSpec &&
-      (themeSpec->sysmon.barFill.valid() || themeSpec->sysmon.splitBadges)) {
-    look = "bars";
-  }
+std::string App::addWidget(const std::string& type, const std::string& look, int x, int y, bool record) {
   const Output* o = m_outputs.empty() ? nullptr : m_outputs.front().get();
   if (m_pointerEdit) o = m_pointerEdit->output;
   const int ow = o ? static_cast<int>(o->logicalW()) : 1920, oh = o ? static_cast<int>(o->logicalH()) : 1080;
@@ -1285,11 +1333,8 @@ std::string App::addWidget(const std::string& type, const std::string& lookIn, i
   if (type == "text") dw = 640, dh = 180;
   if (type == "lyrics") dw = 820, dh = 260;
   if (type == "notes") dw = 340, dh = 380;
-  // detailed 128 px sprites at 2x; the rigged ones' 96 grid at 3x; themed pet leaves room for speech bubble
-  if (type == "pet") {
-    if (isTheme) dw = 280, dh = 290;
-    else dw = dh = look.empty() || look == "sprout" ? 96 : isRigPet(petKind(look)) ? 288 : 256;
-  }
+  // detailed 128 px sprites at 2x; the rigged ones' 96 grid at 3x
+  if (type == "pet") dw = dh = look.empty() || look == "sprout" ? 96 : isRigPet(petKind(look)) ? 288 : 256;
   if (type == "activity") {  // its layout sets its shape
     if (look == "weeks") dw = 520, dh = 160;
     else dw = 720, dh = 170;
@@ -1316,13 +1361,7 @@ std::string App::addWidget(const std::string& type, const std::string& lookIn, i
   const int h = static_cast<int>(std::lround(dh * k));
   if (x == INT_MIN) x = (ow - w) / 2;
   if (y == INT_MIN) y = (oh - h) / 2;
-  std::string block = Config::defaultBlock(type, id, o ? o->name : "", x, y, w, h, look, ow, oh);
-  if (isTheme && !themeId.empty()) {
-    block = Config::setBlockKey(block, "theme", "\"" + themeId + "\"");
-    if (type == "pet" && themeSpec && themeSpec->pet.speech.enabled) {
-      block = Config::setBlockKey(block, "theme_speech", "true");
-    }
-  }
+  const std::string block = Config::defaultBlock(type, id, o ? o->name : "", x, y, w, h, look, ow, oh);
   if (!Config::appendBlock(m_configPath, block)) return {};
   WidgetConfig placeholder;  // keeps ids unique before the reload lands
   placeholder.id = id;
@@ -1446,6 +1485,18 @@ void App::setProp(Widget& w, const std::string& key, const std::string& tomlValu
   m_lastOpId = w.cfg.id;
   m_lastOpAt = now;
   applyProp(w, key, tomlValue);
+  if (key == "theme" && w.cfg.type == "pet") {
+    const std::string tid =
+        tomlValue.size() >= 2 && tomlValue.front() == '"' ? tomlValue.substr(1, tomlValue.size() - 2) : std::string{};
+    const ThemeSpec* th = resolveActiveTheme(tid);
+    if (th && th->pet.valid() && (w.cfg.width < 220 || w.cfg.height < 220)) {
+      w.cfg.width = std::max(w.cfg.width, 280);
+      w.cfg.height = std::max(w.cfg.height, 290);
+      persist(w);
+      placeLayer(w);
+      w.needsRender = true;
+    }
+  }
 }
 
 void App::reshapeMesh(Widget& w, const std::string& preset, double amount, int gridSize) {
@@ -1790,20 +1841,13 @@ struct GalleryGroup {
   const char *en, *es;
   std::vector<std::string> items;
 };
-std::vector<GalleryGroup> galleryGroups() {
-  std::vector<GalleryGroup> groups = {
+const std::vector<GalleryGroup>& galleryGroups() {
+  static const std::vector<GalleryGroup> groups = {
       {"Music", "Música", {"visualizer", "instrument", "lyrics", "now_playing"}},
       {"Time & info", "Hora e información", {"clock", "calendar", "weather", "system", "activity", "notes"}},
       {"Decoration", "Decoración", {"text", "shape", "image", "diorama", "pet"}},
       {"Wallpaper", "Fondo de pantalla", {"filter", "filter:fx", "filter:pt", "scene"}},
   };
-  auto& lib = themeLibrary();
-  lib.refresh();
-  for (const ThemeGalleryEntry& e : themeGalleryEntries(lib)) {
-    if (e.groupIndex >= 0 && static_cast<size_t>(e.groupIndex) < groups.size()) {
-      groups[static_cast<size_t>(e.groupIndex)].items.push_back(e.key);
-    }
-  }
   return groups;
 }
 constexpr float kGalleryHead = 26;  // a group's title in the gallery and the picker
@@ -2344,22 +2388,18 @@ void App::layoutUi(const EditSurface& e) {
   // ── popovers last: drawn on top, hit first ──
   if (m_galleryOpen) {
     // by kind, each under its title: two columns, or three or four when two
-    // would not fit the screen's height; scrolls smoothly if local themes grow it past `room`
-    const auto groups = galleryGroups();
+    // would not fit the screen's height
+    const auto& groups = galleryGroups();
     auto heightFor = [&](int cols) {
       float h = 10;
       for (const GalleryGroup& g : groups) h += kGalleryHead + ((static_cast<int>(g.items.size()) + cols - 1) / cols) * 70.0F;
       return h;
     };
-    const float room = std::max(220.0F, vertical ? H - 24 : m_areaBottom - m_areaTop);
+    const float room = vertical ? H - 24 : m_areaBottom - m_areaTop;
     int cols = 2;
     while (cols < 4 && heightFor(cols) > room) ++cols;
-    const float fullH = heightFor(cols);
-    const bool needsScroll = fullH > room;
-    const float ph = std::min(fullH, room);
-    const float pw = cols * 262.0F + (needsScroll ? 18.0F : 8.0F);
-    m_galleryMaxScroll = needsScroll ? static_cast<int>(std::ceil(fullH - ph)) : 0;
-    m_galleryScroll = std::clamp(m_galleryScroll, 0, m_galleryMaxScroll);
+    const float pw = cols * 262.0F + 8;
+    const float ph = heightFor(cols);
     float gx = std::clamp(addRect.x - 10, 12.0F, std::max(12.0F, W - pw - 12));
     float gy = barBelow ? m_barY - 10 - ph : m_barY + kBarH + 10;
     if (vertical) {  // beside the column, level with the button
@@ -2367,23 +2407,14 @@ void App::layoutUi(const EditSurface& e) {
       gy = std::clamp(addRect.y - 8, 12.0F, std::max(12.0F, H - ph - 12));
     }
     m_ui.push_back({UiControl::Panel, {gx, gy, pw, ph}, -1, "gallery"});
-    float y = gy + 8 - static_cast<float>(m_galleryScroll);
+    float y = gy + 8;
     for (size_t g = 0; g < groups.size(); ++g) {
-      if (y + kGalleryHead >= gy + 4 && y <= gy + ph - 4) {
-        m_ui.push_back({UiControl::Panel, {gx + 8, y, pw - (needsScroll ? 24.0F : 16.0F), kGalleryHead}, static_cast<int>(g), "gallery-head"});
-      }
+      m_ui.push_back({UiControl::Panel, {gx + 8, y, pw - 16, kGalleryHead}, static_cast<int>(g), "gallery-head"});
       y += kGalleryHead;
       const auto& items = groups[g].items;
-      for (size_t i = 0; i < items.size(); ++i) {
-        const float iy = y + (i / cols) * 70.0F;
-        if (iy + 62 >= gy + 4 && iy <= gy + ph - 4) {
-          m_ui.push_back({UiControl::GalleryItem, {gx + 8 + (i % cols) * 262.0F, iy, 254, 62}, -1, items[i]});
-        }
-      }
+      for (size_t i = 0; i < items.size(); ++i)
+        m_ui.push_back({UiControl::GalleryItem, {gx + 8 + (i % cols) * 262.0F, y + (i / cols) * 70.0F, 254, 62}, -1, items[i]});
       y += ((items.size() + cols - 1) / cols) * 70.0F;
-    }
-    if (needsScroll) {
-      addScrollBar("gallery", {gx + pw - 9, gy + 10, 5, ph - 20}, fullH, ph, static_cast<float>(m_galleryScroll));
     }
   }
   // the effect / particle picker, beside the inspector it was opened from
@@ -2921,7 +2952,6 @@ void App::scrollDragTo(double y) {
   else if (m_scrollDrag == "fonts") m_fontScroll = row;
   else if (m_scrollDrag == "layers") m_layersScroll = row;
   else if (m_scrollDrag == "saves") m_saveScroll = row;
-  else if (m_scrollDrag == "gallery") m_galleryScroll = std::clamp(row, 0, m_galleryMaxScroll);
   else if (m_scrollDrag == "walls") m_wallsScroll = row;
   else if (m_scrollDrag == "guide") m_guideScroll = pos;
   markEditDirty();
@@ -3245,16 +3275,11 @@ bool App::uiPress(int index, double x) {
       return true;
     case UiControl::Plus:
       m_galleryOpen = !m_galleryOpen;
-      if (m_galleryOpen) m_galleryScroll = 0;
       m_helpOpen = m_guideOpen = m_savesOpen = false;
       markEditDirty();
       return true;
-    case UiControl::GalleryItem: {
-      std::string wtype, tid;
-      if (parseThemeGalleryKey(c.value, wtype, tid)) {
-        addWidget(wtype, "@theme:" + tid, INT_MIN, INT_MIN, true);
-        m_galleryOpen = false;
-      } else if (c.value == "scene") {  // an empty scene shows nothing: choose one from the Workshop first
+    case UiControl::GalleryItem:
+      if (c.value == "scene") {  // an empty scene shows nothing: choose one from the Workshop first
         openWalls();
         m_wallsTab = 1;
         m_wallsScroll = 0;
@@ -3282,7 +3307,6 @@ bool App::uiPress(int index, double x) {
       }
       markEditDirty();
       return true;
-    }
     case UiControl::AddPick:
       if (w && !c.value.empty()) {
         if (m_addPicker == "shape") setProp(*w, "shape", "\"" + c.value + "\"");
@@ -3659,14 +3683,6 @@ bool App::uiScroll(double x, double y, int step) {
     m_shapePickerFocus = -1;
     markEditDirty();
     return true;
-  }
-  if (c.value == "gallery" || c.value == "gallery-head" || c.type == UiControl::GalleryItem) {
-    if (m_galleryMaxScroll > 0) {
-      const int before = m_galleryScroll;
-      m_galleryScroll = std::clamp(m_galleryScroll + step * 56, 0, m_galleryMaxScroll);
-      if (m_galleryScroll != before) markEditDirty();
-      return true;
-    }
   }
   if (c.value == "layers" || isLayerControl(c.type)) {
     const int before = m_layersScroll;
@@ -4629,57 +4645,16 @@ void App::drawUi(EditSurface& e) {
   }
 
   // ── gallery ──
-  Rect galleryClip{};
   for (const UiControl& c : m_ui)
-    if (c.type == UiControl::Panel && c.value == "gallery") {
-      plateAt(c.r, 16);
-      galleryClip = c.r;
-    }
-  if (galleryClip.w > 0) cv.clip(galleryClip.x + 2, galleryClip.y + 4, galleryClip.w - 4, galleryClip.h - 8);
-  const auto galGroups = galleryGroups();
-  const auto themeEntries = themeGalleryEntries(themeLibrary());
+    if (c.type == UiControl::Panel && c.value == "gallery") plateAt(c.r, 16);
   for (const UiControl& c : m_ui)
-    if (c.type == UiControl::Panel && c.value == "gallery-head" && c.prop >= 0 &&
-        static_cast<size_t>(c.prop) < galGroups.size()) {
-      const GalleryGroup& g = galGroups[static_cast<size_t>(c.prop)];
+    if (c.type == UiControl::Panel && c.value == "gallery-head" && c.prop >= 0) {
+      const GalleryGroup& g = galleryGroups()[static_cast<size_t>(c.prop)];
       cv.text(es ? g.es : g.en, keyS, c.r.x + 6, c.r.y + 8, withAlphaC(dim, 0.9F));
     }
   for (const UiControl& c : m_ui) {
     if (c.type != UiControl::GalleryItem) continue;
     const bool hot = hovered(c);
-    std::string wtype, tid;
-    if (parseThemeGalleryKey(c.value, wtype, tid)) {
-      const ThemeSpec* th = themeLibrary().findValid(tid);
-      const ResolvedThemeColors rc = th ? th->palette.resolve(m_noctalia.state()) : ResolvedThemeColors{};
-      const Color tPrim = th ? rc.primary : accent;
-      const Color tSec = th ? rc.secondary : accent;
-      const Color tTert = th ? rc.tertiary : accent;
-      const Color tSurf = th ? rc.surface : raised;
-      cv.roundRect(c.r.x, c.r.y, c.r.w, c.r.h, 12, hot ? withAlphaC(tPrim, 0.20F) : raised, 1.0F,
-                   withAlphaC(tPrim, hot ? 0.65F : 0.28F));
-      // Subtle themed left accent pill
-      cv.roundRect(c.r.x + 3, c.r.y + 12, 3, c.r.h - 24, 1.5F, withAlphaC(tPrim, 0.85F));
-      // Themed icon tile using the pack's surface + accent + tertiary rim
-      cv.roundRect(c.r.x + 12, c.r.y + 15, 32, 32, 10, withAlphaC(tSurf, 0.92F), 1.2F,
-                   withAlphaC(tTert, 0.78F));
-      icon(cv, chipIcon(wtype), c.r.x + 28, c.r.y + 31, tPrim);
-      // 3-dot palette swatch in the top-right corner so themes stand out at a glance
-      cv.circle(c.r.x + c.r.w - 28, c.r.y + 14, 3.0F, tPrim);
-      cv.circle(c.r.x + c.r.w - 20, c.r.y + 14, 3.0F, tSec);
-      cv.circle(c.r.x + c.r.w - 12, c.r.y + 14, 3.0F, tTert);
-      std::string title = tid + " · " + typeName(wtype, es);
-      std::string desc = es ? "Tema local" : "Local theme";
-      for (const auto& te : themeEntries) {
-        if (te.key == c.value) {
-          title = es ? te.titleEs : te.titleEn;
-          desc = es ? te.subtitleEs : te.subtitleEn;
-          break;
-        }
-      }
-      fitText(title, head, c.r.x + 56, c.r.y + 11, c.r.w - 92, ink);
-      fitText(desc, label, c.r.x + 56, c.r.y + 34, c.r.w - 64, dim);
-      continue;
-    }
     cv.roundRect(c.r.x, c.r.y, c.r.w, c.r.h, 12, hot ? withAlphaC(accent, 0.16F) : raised);
     cv.roundRect(c.r.x + 12, c.r.y + 15, 32, 32, 10, withAlphaC(accent, 0.22F));
     icon(cv, chipIcon(c.value), c.r.x + 28, c.r.y + 31, accent);
@@ -4709,7 +4684,6 @@ void App::drawUi(EditSurface& e) {
     fitText(title, head, c.r.x + 56, c.r.y + 11, c.r.w - 64, ink);
     fitText(desc, label, c.r.x + 56, c.r.y + 34, c.r.w - 64, dim);  // a long translation ends in "…"
   }
-  if (galleryClip.w > 0) cv.clip();
 
   for (const UiControl& c : m_ui) {
     if (c.type != UiControl::Panel || c.value != "shape-picker") continue;

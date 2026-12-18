@@ -798,56 +798,60 @@ const ThemeSpec* resolveActiveTheme(const std::string& widgetTheme) {
   return lib.findValid(id);
 }
 
-bool parseThemeGalleryKey(std::string_view key, std::string& widgetType, std::string& themeId) {
-  constexpr std::string_view kSep = "@theme:";
-  const size_t pos = key.find(kSep);
-  if (pos == std::string_view::npos || pos == 0 || pos + kSep.size() >= key.size()) return false;
-  widgetType = std::string(key.substr(0, pos));
-  themeId = std::string(key.substr(pos + kSep.size()));
-  return true;
+bool themeSupportsWidget(const ThemeSpec& th, std::string_view widgetType) {
+  if (!th.ok()) return false;
+  if (widgetType == "visualizer") return th.visualizer.defined && !th.visualizer.shader.empty();
+  if (widgetType == "pet") return th.pet.defined && th.pet.valid();
+  const bool shared = !th.surface.shader.empty() || th.surface.frame.valid() ||
+                      !th.surface.overlayShader.empty() || th.surface.topOrnament.valid() ||
+                      !th.surface.ornaments.empty() ||
+                      th.palette.mode != ThemePaletteMode::Noctalia ||
+                      !th.fonts.display.empty() || !th.fonts.ui.empty() || !th.fonts.mono.empty();
+  if (widgetType == "clock") return th.clock.defined || shared;
+  if (widgetType == "now_playing") return th.nowPlaying.defined || shared;
+  if (widgetType == "calendar") return th.calendar.defined || shared;
+  if (widgetType == "system") return th.sysmon.defined || shared;
+  if (widgetType == "weather") return th.weather.defined || shared;
+  if (widgetType == "notes") return th.notes.defined || shared;
+  if (widgetType == "activity") return th.activity.defined || shared;
+  return false;
 }
 
-std::vector<ThemeGalleryEntry> themeGalleryEntries(const ThemeLibrary& lib) {
-  std::vector<ThemeGalleryEntry> out;
-  for (const ThemeSpec& t : lib.all()) {
-    if (!t.ok()) continue;
-    auto push = [&](bool present, const char* wtype, int groupIdx, const char* defEn,
-                    const char* defEs, const std::string& lblEn, const std::string& lblEs) {
-      if (!present) return;
-      ThemeGalleryEntry e;
-      e.key = std::string(wtype) + "@theme:" + t.id;
-      e.widgetType = wtype;
-      e.themeId = t.id;
-      e.groupIndex = groupIdx;
-      if (!lblEn.empty()) {
-        e.titleEn = lblEn;
-        e.titleEs = lblEs.empty() ? lblEn : lblEs;
-        e.subtitleEn = t.name + " · Local theme";
-        e.subtitleEs = t.nameEs + " · Tema local";
-      } else {
-        e.titleEn = t.name + " · " + defEn;
-        e.titleEs = t.nameEs + " · " + defEs;
-        e.subtitleEn = "Local theme";
-        e.subtitleEs = "Tema local";
-      }
-      out.push_back(std::move(e));
-    };
-    push(t.visualizer.defined && !t.visualizer.shader.empty(), "visualizer", 0, "Visualizer",
-         "Visualizador", t.visualizer.label, t.visualizer.labelEs);
-    push(t.nowPlaying.defined, "now_playing", 0, "Now playing", "Música", t.nowPlaying.label,
-         t.nowPlaying.labelEs);
-    push(t.clock.defined, "clock", 1, "Clock", "Reloj", t.clock.label, t.clock.labelEs);
-    push(t.calendar.defined, "calendar", 1, "Calendar", "Calendario", t.calendar.label,
-         t.calendar.labelEs);
-    push(t.weather.defined, "weather", 1, "Weather", "Clima", t.weather.label, t.weather.labelEs);
-    push(t.sysmon.defined, "system", 1, "System", "Sistema", t.sysmon.label, t.sysmon.labelEs);
-    push(t.activity.defined, "activity", 1, "Activity", "Actividad", t.activity.label,
-         t.activity.labelEs);
-    push(t.notes.defined, "notes", 1, "Notes", "Notas", t.notes.label, t.notes.labelEs);
-    push(t.pet.defined && t.pet.valid(), "pet", 2, "Companion", "Mascota", t.pet.label,
-         t.pet.labelEs);
-  }
-  return out;
+std::pair<std::string, std::string> themeLabelForWidget(const ThemeSpec& th,
+                                                        std::string_view widgetType) {
+  auto pick = [&](const std::string& lblEn, const std::string& lblEs)
+      -> std::pair<std::string, std::string> {
+    if (!lblEn.empty()) return {lblEn, lblEs.empty() ? lblEn : lblEs};
+    return {th.name, th.nameEs.empty() ? th.name : th.nameEs};
+  };
+  if (widgetType == "visualizer") return pick(th.visualizer.label, th.visualizer.labelEs);
+  if (widgetType == "pet") return pick(th.pet.label, th.pet.labelEs);
+  if (widgetType == "clock") return pick(th.clock.label, th.clock.labelEs);
+  if (widgetType == "now_playing") return pick(th.nowPlaying.label, th.nowPlaying.labelEs);
+  if (widgetType == "calendar") return pick(th.calendar.label, th.calendar.labelEs);
+  if (widgetType == "system") return pick(th.sysmon.label, th.sysmon.labelEs);
+  if (widgetType == "weather") return pick(th.weather.label, th.weather.labelEs);
+  if (widgetType == "notes") return pick(th.notes.label, th.notes.labelEs);
+  if (widgetType == "activity") return pick(th.activity.label, th.activity.labelEs);
+  return {th.name, th.nameEs.empty() ? th.name : th.nameEs};
+}
+
+bool themeHasBackdropFor(const ThemeSpec& th, std::string_view widgetType) {
+  if (!th.ok()) return false;
+  const bool baseBg = !th.surface.shader.empty() || th.surface.frame.valid();
+  if (widgetType == "clock") return baseBg || !th.clock.shader.empty();
+  if (widgetType == "now_playing")
+    return baseBg || !th.nowPlaying.shader.empty() || th.nowPlaying.frame.valid();
+  if (widgetType == "calendar")
+    return baseBg || !th.calendar.shader.empty() || th.calendar.frame.valid();
+  if (widgetType == "system")
+    return baseBg || !th.sysmon.shader.empty() || th.sysmon.frame.valid();
+  if (widgetType == "weather")
+    return baseBg || !th.weather.shader.empty() || th.weather.frame.valid();
+  if (widgetType == "notes") return baseBg || !th.notes.shader.empty() || th.notes.frame.valid();
+  if (widgetType == "activity")
+    return baseBg || !th.activity.shader.empty() || th.activity.frame.valid();
+  return false;
 }
 
 // ── ThemeRenderer (GPU texture cache + single-pass 9-slice & shaders) ───────
