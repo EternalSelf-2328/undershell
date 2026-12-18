@@ -1173,11 +1173,36 @@ bool PetWidget::onPointer(const PointerEvent& ev) {
       m_pressX = m_grabX = ev.x, m_pressY = m_grabY = ev.y;
       m_pressOutX = ev.outX, m_pressOutY = ev.outY;
       m_grabOffX = m_x - ev.outX, m_grabOffY = m_y - ev.outY;
+      m_dragAccumX = m_dragAccumY = 0;
       m_dragVx = m_dragVy = 0;
       m_pressT = m_time;
       return true;
-    case PointerEvent::Motion:
+    case PointerEvent::RelMotion: {
       if (!m_pressed) return false;
+      double stepX = ev.x, stepY = ev.y;
+      if (!m_dragging) {
+        m_dragAccumX += stepX;
+        m_dragAccumY += stepY;
+        if (std::hypot(m_dragAccumX, m_dragAccumY) <= 6.0) return false;
+        m_dragging = true;
+        m_quirk = Quirk::None, m_crouch = -1, m_turn = -1;
+        if (!isThemed && (m_mode == Mode::Sleep || m_mode == Mode::Sit)) pick(Mode::Idle, 2);
+        stepX = m_dragAccumX;
+        stepY = m_dragAccumY;
+      }
+      const double minY = m_boxH > 0 ? m_boxH : 0.0;
+      const double maxY = m_outH >= minY ? m_outH : 1e9;
+      const double nx = std::clamp(m_x + stepX, m_minX, m_maxX);
+      const double ny = std::clamp(m_y + stepY, minY, maxY);
+      const double dx = nx - m_x, dy = ny - m_y;
+      m_x = nx;
+      m_y = ny;
+      m_dragVx = m_dragVx * 0.6 + dx * 30 * 0.4;
+      m_dragVy = m_dragVy * 0.6 + dy * 30 * 0.4;
+      return true;
+    }
+    case PointerEvent::Motion:
+      if (!m_pressed || ev.hasRel) return false;
       if (!m_dragging) {
         const double dist = ev.hasOut ? std::hypot(ev.outX - m_pressOutX, ev.outY - m_pressOutY)
                                       : std::hypot(ev.x - m_pressX, ev.y - m_pressY);

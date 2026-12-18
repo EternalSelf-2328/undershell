@@ -57,6 +57,8 @@ struct zxdg_output_v1;
 struct wp_viewporter;
 struct ext_idle_notifier_v1;
 struct ext_idle_notification_v1;
+struct zwp_relative_pointer_manager_v1;
+struct zwp_relative_pointer_v1;
 struct wp_viewport;
 struct wp_fractional_scale_manager_v1;
 struct wp_fractional_scale_v1;
@@ -177,6 +179,7 @@ public:
   void onPointerEnter(wl_surface* s, uint32_t serial, double x, double y);
   void onPointerLeave(wl_surface* s);
   void onPointerMotion(double x, double y);
+  void onRelativeMotion(double dx, double dy);
   void onPointerButton(uint32_t serial, uint32_t button, uint32_t state);
   void onOutputDone(Output* o);
   void onMoveApplied(Widget* w, int x, int y);
@@ -194,6 +197,7 @@ public:
   void onRepeatInfo(int32_t rate, int32_t delay);
   void onKeyboardLeave();
   void setupSeat(wl_seat* seat, uint32_t caps);
+  void ensureRelPointer();
 
   Output* outputByWl(wl_output* o);
 
@@ -470,6 +474,8 @@ private:
   SkwdEvents m_skwd;          // skwd's (or undershell-wall's) wallpaper changes, as they happen
   bool m_skwdHere = false;    // either is installed: worth connecting to
   wl_pointer* m_pointer = nullptr;
+  zwp_relative_pointer_manager_v1* m_relPointerMgr = nullptr;
+  zwp_relative_pointer_v1* m_relPointer = nullptr;
   wl_keyboard* m_keyboard = nullptr;
   wl_cursor_theme* m_cursorTheme = nullptr;
   wl_surface* m_cursorSurface = nullptr;

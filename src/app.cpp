@@ -22,6 +22,9 @@
 #ifdef US_HAVE_IDLE_NOTIFY
 #include "ext-idle-notify-v1-client-protocol.h"
 #endif
+#ifdef US_HAVE_RELATIVE_POINTER
+#include "relative-pointer-unstable-v1-client-protocol.h"
+#endif
 
 #include <EGL/eglext.h>
 #include <GLES3/gl3.h>
@@ -254,6 +257,13 @@ static const wl_pointer_listener kPointer = {ptrEnter,      ptrLeave,    ptrMoti
                                               ptrWarp,
 #endif
 };
+#ifdef US_HAVE_RELATIVE_POINTER
+static void relPtrMotion(void* d, zwp_relative_pointer_v1*, uint32_t, uint32_t, wl_fixed_t dx, wl_fixed_t dy,
+                         wl_fixed_t, wl_fixed_t) {
+  static_cast<App*>(d)->onRelativeMotion(wl_fixed_to_double(dx), wl_fixed_to_double(dy));
+}
+static const zwp_relative_pointer_v1_listener kRelPointer = {relPtrMotion};
+#endif
 
 static void seatCaps(void* d, wl_seat* s, uint32_t caps) { static_cast<App*>(d)->setupSeat(s, caps); }
 static void seatName(void*, wl_seat*, const char*) {}
@@ -338,6 +348,12 @@ void App::onGlobal(wl_registry* reg, uint32_t name, const char* iface, uint32_t 
 #ifdef US_HAVE_IDLE_NOTIFY
   } else if (i == ext_idle_notifier_v1_interface.name) {
     m_idleNotifier = static_cast<ext_idle_notifier_v1*>(wl_registry_bind(reg, name, &ext_idle_notifier_v1_interface, 1));
+#endif
+#ifdef US_HAVE_RELATIVE_POINTER
+  } else if (i == zwp_relative_pointer_manager_v1_interface.name) {
+    m_relPointerMgr = static_cast<zwp_relative_pointer_manager_v1*>(
+        wl_registry_bind(reg, name, &zwp_relative_pointer_manager_v1_interface, 1));
+    ensureRelPointer();
 #endif
   } else if (i == wp_viewporter_interface.name) {
     m_viewporter = static_cast<wp_viewporter*>(wl_registry_bind(reg, name, &wp_viewporter_interface, 1));
@@ -424,12 +440,28 @@ std::vector<std::string> App::outputNames() const {
   return v;
 }
 
+void App::ensureRelPointer() {
+#ifdef US_HAVE_RELATIVE_POINTER
+  if (m_relPointerMgr && m_pointer && !m_relPointer) {
+    m_relPointer = zwp_relative_pointer_manager_v1_get_relative_pointer(m_relPointerMgr, m_pointer);
+    zwp_relative_pointer_v1_add_listener(m_relPointer, &kRelPointer, this);
+  }
+#endif
+}
+
 void App::setupSeat(wl_seat* seat, uint32_t caps) {
   const bool hasPointer = caps & WL_SEAT_CAPABILITY_POINTER;
   if (hasPointer && !m_pointer) {
     m_pointer = wl_seat_get_pointer(seat);
     wl_pointer_add_listener(m_pointer, &kPointer, this);
+    ensureRelPointer();
   } else if (!hasPointer && m_pointer) {
+#ifdef US_HAVE_RELATIVE_POINTER
+    if (m_relPointer) {
+      zwp_relative_pointer_v1_destroy(m_relPointer);
+      m_relPointer = nullptr;
+    }
+#endif
     wl_pointer_release(m_pointer);
     m_pointer = nullptr;
   }
@@ -1145,6 +1177,7 @@ bool App::widgetPointer(PointerEvent::Type type, wl_surface* s, double x, double
   ev.outX = static_cast<float>(m_outPx);
   ev.outY = static_cast<float>(m_outPy);
   ev.hasOut = true;
+  ev.hasRel = (m_relPointer != nullptr);
   ev.button = button;
   if (w->impl->onPointer(ev)) {
     w->needsRender = true;
@@ -1159,6 +1192,20 @@ bool App::widgetPointer(PointerEvent::Type type, wl_surface* s, double x, double
     setCursor(std::string_view(want) == "pointer" ? "pointer" : "default");
   }
   return true;
+}
+
+void App::onRelativeMotion(double dx, double dy) {
+  if (m_edit || !m_hoverWidget || !m_hoverWidget->impl) return;
+  PointerEvent ev;
+  ev.type = PointerEvent::RelMotion;
+  ev.x = static_cast<float>(dx);
+  ev.y = static_cast<float>(dy);
+  ev.hasRel = true;
+  if (m_hoverWidget->impl->onPointer(ev)) {
+    m_hoverWidget->needsRender = true;
+    m_hoverWidget->drewEmpty = false;
+    commitRoamingOffset(*m_hoverWidget);
+  }
 }
 
 void App::onToplevelConfigure(Widget* w, xdg_surface* s, uint32_t serial) {

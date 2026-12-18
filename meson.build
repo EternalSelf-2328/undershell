@@ -91,6 +91,11 @@ if import('fs').exists(idle_xml)
   protocols += idle_xml
   add_project_arguments('-DUS_HAVE_IDLE_NOTIFY=1', language : 'cpp')
 endif
+relptr_xml = wl_protos_dir / 'unstable/relative-pointer/relative-pointer-unstable-v1.xml'
+if import('fs').exists(relptr_xml)
+  protocols += relptr_xml
+  add_project_arguments('-DUS_HAVE_RELATIVE_POINTER=1', language : 'cpp')
+endif
 summary({'screensaver (ext-idle-notify)' : import('fs').exists(idle_xml)}, section : 'Features')
 proto_src = []
 foreach p : protocols
