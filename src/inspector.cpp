@@ -1367,6 +1367,23 @@ std::string App::addWidget(const std::string& type, const std::string& look, int
   const int h = static_cast<int>(std::lround(dh * k));
   if (x == INT_MIN) x = (ow - w) / 2;
   if (y == INT_MIN) y = (oh - h) / 2;
+  if (o) {
+    // Cascade newly added widgets when another widget already sits at the same center.
+    for (int step = 0; step < 8; ++step) {
+      const int cx = x + w / 2, cy = y + h / 2;
+      bool collides = false;
+      for (const auto& existing : m_config.widgets) {
+        if (!existing.output.empty() && existing.output != o->name) continue;
+        if (std::abs((existing.x + existing.width / 2) - cx) < 24 && std::abs((existing.y + existing.height / 2) - cy) < 24) {
+          collides = true;
+          break;
+        }
+      }
+      if (!collides) break;
+      x = std::clamp(x + 32, 16, std::max(16, ow - w - 16));
+      y = std::clamp(y + 32, 72, std::max(72, oh - h - 16));
+    }
+  }
   const std::string block = Config::defaultBlock(type, id, o ? o->name : "", x, y, w, h, look, ow, oh);
   if (!Config::appendBlock(m_configPath, block)) return {};
   WidgetConfig placeholder;  // keeps ids unique before the reload lands
@@ -2404,7 +2421,8 @@ void App::layoutUi(const EditSurface& e) {
     const float room = vertical ? H - 24 : m_areaBottom - m_areaTop;
     int cols = 2;
     while (cols < 4 && heightFor(cols) > room) ++cols;
-    const float pw = cols * 262.0F + 8;
+    const float cardW = 266.0F, cardPitch = 274.0F;
+    const float pw = cols * cardPitch + 8;
     const float ph = heightFor(cols);
     float gx = std::clamp(addRect.x - 10, 12.0F, std::max(12.0F, W - pw - 12));
     float gy = barBelow ? m_barY - 10 - ph : m_barY + kBarH + 10;
@@ -2419,7 +2437,7 @@ void App::layoutUi(const EditSurface& e) {
       y += kGalleryHead;
       const auto& items = groups[g].items;
       for (size_t i = 0; i < items.size(); ++i)
-        m_ui.push_back({UiControl::GalleryItem, {gx + 8 + (i % cols) * 262.0F, y + (i / cols) * 70.0F, 254, 62}, -1, items[i]});
+        m_ui.push_back({UiControl::GalleryItem, {gx + 8 + (i % cols) * cardPitch, y + (i / cols) * 70.0F, cardW, 62}, -1, items[i]});
       y += ((items.size() + cols - 1) / cols) * 70.0F;
     }
   }
@@ -2621,7 +2639,8 @@ void App::layoutUi(const EditSurface& e) {
       m_ui.push_back({UiControl::ColorPreset, {fx + 100 + k * 24.0F, top + 300, 20, 20}, -1, m_recentColors[k]});
   }
   if (m_helpOpen) {
-    const float hw = 600, hh = 534;
+    constexpr int kHelpHalf = 12;
+    const float hw = 600, hh = 54.0F + kHelpHalf * 30.0F + 18.0F + 96.0F;
     const Rect card{std::round((W - hw) / 2),
                     m_barSide != 0 ? std::round((H - hh) / 2) : m_barBelow ? std::max(8.0F, m_barY - 10 - hh) : m_barY + kBarH + 10, hw, hh};
     m_ui.push_back({UiControl::Panel, card, -1, "help"});
@@ -3982,11 +4001,29 @@ void App::drawUi(EditSurface& e) {
   layoutUi(e);
   const float W = static_cast<float>(e.w), H = static_cast<float>(e.h);
   const bool es = spanishUi();
+  struct EditorPalette {
+    Color plate, modalPlate, scrim, raised, inputBg, line;
+    Color ink, dim, disabledInk, accent, onAccent, danger, dangerText;
+  };
   const Color basePlate = m_noctalia.state().color("surface", Color{0.075F, 0.075F, 0.090F, 1}).mix(Color{0.06F, 0.06F, 0.075F, 1}, 0.65F);
-  const Color plate{basePlate.r, basePlate.g, basePlate.b, 0.94F}, raised{1, 1, 1, 0.085F}, line{1, 1, 1, 0.13F};
-  const Color ink{0.96F, 0.95F, 0.93F, 1}, dim{0.96F, 0.95F, 0.93F, 0.68F};
-  const Color accent = readableAccent(m_selected && m_selected->impl ? m_selected->impl->accent() : m_noctalia.state().color("primary"));
-  const Color onAccent{0.06F, 0.06F, 0.07F, 1};
+  const Color rawAccent = readableAccent(m_selected && m_selected->impl ? m_selected->impl->accent() : m_noctalia.state().color("primary"));
+  const EditorPalette pal{
+      .plate = {basePlate.r, basePlate.g, basePlate.b, 0.94F},
+      .modalPlate = {basePlate.r, basePlate.g, basePlate.b, 0.975F},
+      .scrim = {0.01F, 0.01F, 0.015F, 0.48F},
+      .raised = {1, 1, 1, 0.085F},
+      .inputBg = {0, 0, 0, 0.35F},
+      .line = {1, 1, 1, 0.13F},
+      .ink = {0.96F, 0.95F, 0.93F, 1},
+      .dim = {0.96F, 0.95F, 0.93F, 0.68F},
+      .disabledInk = {0.96F, 0.95F, 0.93F, 0.52F},
+      .accent = rawAccent,
+      .onAccent = {0.06F, 0.06F, 0.07F, 1},
+      .danger = {0.9F, 0.25F, 0.2F, 1},
+      .dangerText = {1, 0.66F, 0.61F, 1},
+  };
+  const Color plate = pal.plate, raised = pal.raised, line = pal.line;
+  const Color ink = pal.ink, dim = pal.dim, accent = pal.accent, onAccent = pal.onAccent;
   Canvas& cv = m_editCanvas;
   cv.begin(W, H, e.scale, &m_text);
   cv.setTransform(1, 0, 0);
@@ -4455,11 +4492,7 @@ void App::drawUi(EditSurface& e) {
           } else if (p.kind == PropSpec::Font) {
             const bool picking = m_fontPickFor == p.key;
             cv.roundRect(cx, y + 3, cw, 24, 8, picking ? withAlphaC(accent, 0.2F) : raised, 1, picking ? accent : line);
-            const TextStyle fs{.family = v, .size = 13, .weight = 500};
-            cv.clip(cx + 6, y + 3, cw - 24, 24);
-            auto [fw, fh] = measure(v, fs);
-            cv.text(v, fs, cx + 8, y + 15 - fh / 2, ink);
-            cv.clip(P.x, top + 2, P.w, bottom - top - 4);  // back to the inspector's own clip
+            fitText(v, label, cx + 8, y + 7, cw - 26, ink);
             cv.triangle(cx + cw - 14, y + 13, cx + cw - 6, y + 13, cx + cw - 10, y + 18, dim);
           } else if (locked) {
             // a moving wallpaper has no depth to pass behind
@@ -4474,7 +4507,7 @@ void App::drawUi(EditSurface& e) {
             std::string shown = optionLabel(v, es);
             for (size_t k = 0; k < p.optionNames.size() && k < p.options.size(); ++k)
               if (p.options[k] == v) shown = es ? p.optionNames[k].second : p.optionNames[k].first;
-            fitCentered(shown, label, cx + 22, y + 15, cw - 44, accent);
+            fitCentered(shown, label, cx + 22, y + 15, cw - 44, ink);
           } else if (p.kind == PropSpec::Bool) {
             const bool on = v == "true";
             const float tx = cx + cw - 38;
@@ -4666,7 +4699,7 @@ void App::drawUi(EditSurface& e) {
     icon(cv, chipIcon(c.value), c.r.x + 28, c.r.y + 31, accent);
     const char* desc = c.value == "visualizer" ? (es ? "Espectro de audio · 34 estilos" : "Audio spectrum · 34 looks")
                        : c.value == "clock"   ? (es ? "12 caras · fecha · clima" : "12 faces · date · weather")
-                       : c.value == "shape"   ? (es ? "Salpicaduras · geometría · clonar fondo" : "Paint splashes · geometry · clone wallpaper")
+                       : c.value == "shape"   ? (es ? "Salpicaduras · geometría · clonar" : "Paint splashes · geometry · clone")
                        : c.value == "image"   ? (es ? "Fotos · stickers · GIFs · videos" : "Photos · stickers · GIFs · videos")
                        : c.value == "text"    ? (es ? "10 estilos · efectos" : "10 styles · effects")
                        : c.value == "lyrics"  ? (es ? "Línea a línea · karaoke" : "Line by line · karaoke")
@@ -4675,11 +4708,11 @@ void App::drawUi(EditSurface& e) {
                        : c.value == "weather" ? (es ? "Ahora · horas · semana" : "Now · hours · week")
                        : c.value == "system"  ? (es ? "CPU · memoria · GPU · red" : "CPU · memory · GPU · network")
                        : c.value == "activity" ? (es ? "Tus commits por día · git local" : "Your commits by day · local git")
-                       : c.value == "pet"     ? (es ? "Camina, salta a las ventanas, baila" : "Walks, climbs windows, dances")
+                       : c.value == "pet"     ? (es ? "Camina, salta a ventanas, baila" : "Walks, climbs windows, dances")
                        : c.value == "filter"  ? (es ? "Estilos · duotono · viñeta" : "Looks · two-tone · vignette")
                        : c.value == "filter:fx" ? (es ? "Agua · luz · movimiento · retro" : "Water · light · motion · retro")
                        : c.value == "filter:pt" ? (es ? "Nieve · lluvia · pétalos · chispas" : "Snow · rain · petals · sparks")
-                       : c.value == "diorama" ? (es ? "Acuario · terrario · ventana de lluvia" : "Aquarium · terrarium · rainy window")
+                       : c.value == "diorama" ? (es ? "Acuario · terrario · lluvia" : "Aquarium · terrarium · rain")
                        : c.value == "instrument" ? (es ? "Señal estéreo · nivel · historial" : "Stereo signal · level · history")
                        : c.value == "scene"   ? (es ? "Escenas y videos de Steam" : "Steam scenes and videos")
                                               : (es ? "Portada · letra · controles" : "Cover · lyrics · controls");
@@ -4779,8 +4812,8 @@ void App::drawUi(EditSurface& e) {
                             es ? "rueda: zoom" : "wheel: zoom"),
                 label, P.x + 14, P.y + 498, kPaintW - 28, dim);
     } else {
-      fitText(es ? "Este fondo aún no tiene mapa de profundidad." : "No depth map for this wallpaper yet.", label, P.x + 14,
-              P.y + 478, kPaintW - 28, Color{1, 0.62F, 0.57F, 1});
+      fitText(es ? "Sin mapa de profundidad en este fondo." : "No depth map for this wallpaper yet.", label, P.x + 14,
+              P.y + 478, kPaintW - 28, pal.dangerText);
       const bool own = !DepthGen::helperPath().empty();
       const char* how = !own                      ? (es ? "Esta versión no trae ONNX Runtime." : "This build has no ONNX Runtime.")
                         : m_depthGen.needsModel() ? (es ? "Descarga el modelo en el inspector." : "Download the model in the inspector.")
@@ -4841,12 +4874,12 @@ void App::drawUi(EditSurface& e) {
       const bool clr = c.type == UiControl::PaintClear;
       const bool armed = clr && m_confirmClear;
       const bool can = clr ? true : m_paintTarget > 0 ? !m_maskUndo.empty() : !m_editsUndo.empty();
-      const Color red{0.9F, 0.25F, 0.2F, 1};
+      const Color red = pal.danger;
       cv.roundRect(c.r.x, c.r.y, c.r.w, c.r.h, 10, armed ? red : clr ? withAlphaC(red, hot ? 0.32F : 0.18F) : (hot && can ? withAlphaC(ink, 0.14F) : raised));
       const std::string t = clr ? (armed ? (es ? "¿Seguro?" : "Sure?") : (es ? "Borrar todo" : "Clear all")) : (es ? "Deshacer" : "Undo");
       auto [tw, th] = measure(t, strong);
       cv.text(t, strong, c.r.x + (c.r.w - tw) / 2, c.r.y + (c.r.h - th) / 2,
-              armed ? ink : clr ? Color{1, 0.62F, 0.57F, 1} : (can ? ink : withAlphaC(ink, 0.35F)));
+              armed ? ink : clr ? pal.dangerText : (can ? ink : pal.disabledInk));
     }
   }
   if (m_paintMode && m_pointerEdit && m_pointerEdit->output == e.output) {
@@ -5380,9 +5413,11 @@ void App::drawUi(EditSurface& e) {
   drawGuide(cv, e, plate, raised, line, ink, dim, accent, onAccent, es);
 
   // ── scroll bars: a faint track, the thumb brighter and wider under the pointer ──
+  const bool modalPopover = m_galleryOpen || m_helpOpen;
   for (const UiControl& c : m_ui) {
     if (c.type != UiControl::ScrollBar) continue;
     if (m_guideOpen && c.value != "guide") continue;
+    if (modalPopover && c.value != "guide") continue;
     auto it = m_scrollInfo.find(c.value);
     if (it == m_scrollInfo.end()) continue;
     const ScrollInfo& s = it->second;
@@ -5395,7 +5430,7 @@ void App::drawUi(EditSurface& e) {
   }
   for (const UiControl& c : m_ui) {
     if (c.type != UiControl::PanelResize) continue;
-    if (m_guideOpen) continue;
+    if (m_guideOpen || modalPopover) continue;
     const bool hot = hovered(c) || (m_drag == Drag::PanelResize && m_panelResizeName == c.value && m_panelResizeEdge == c.prop);
     if (c.prop == 1 && hot) {
       cv.roundRect(c.r.x + c.r.w - 4, c.r.y + 4, 2.5F, std::max(0.0F, c.r.h - 8), 1.25F, withAlphaC(accent, 0.75F));
@@ -5415,7 +5450,7 @@ void App::drawUi(EditSurface& e) {
   // ── fold buttons: a chevron up folds the panel to its title, down unfolds it ──
   for (const UiControl& c : m_ui) {
     if (c.type != UiControl::Collapse) continue;
-    if (m_guideOpen) continue;
+    if (m_guideOpen || modalPopover) continue;
     const bool folded = m_collapsed.count(c.value) > 0, hot = hovered(c);
     cv.roundRect(c.r.x, c.r.y, c.r.w, c.r.h, 8, hot ? withAlphaC(ink, 0.14F) : (folded ? withAlphaC(accent, 0.18F) : raised));
     const float mx = c.r.x + c.r.w / 2, my = c.r.y + c.r.h / 2;
@@ -5427,7 +5462,7 @@ void App::drawUi(EditSurface& e) {
   // ── grip dots on movable panels ──
   for (const UiControl& c : m_ui) {
     if (c.type != UiControl::PanelGrab) continue;
-    if (m_guideOpen && c.value != "toolbar") continue;
+    if ((m_guideOpen || modalPopover) && c.value != "toolbar") continue;
     const bool hot = hovered(c) || (m_drag == Drag::Panel && m_panelDrag == c.value);
     if (c.value == "toolbar") {  // the bar's own grip: dots along its start
       const bool column = c.r.w > c.r.h;
@@ -5480,7 +5515,7 @@ void App::drawUi(EditSurface& e) {
     };
     const int n = static_cast<int>(std::size(rows)), half = (n + 1) / 2;
     for (int i = 0; i < n; ++i) {
-      const float colX = c.r.x + 20 + (i >= half ? c.r.w / 2 : 0), rowY = c.r.y + 54 + (i % half) * 34;
+      const float colX = c.r.x + 20 + (i >= half ? c.r.w / 2 : 0), rowY = c.r.y + 54 + (i % half) * 30;
       const std::string k = es ? rows[i].keysEs : rows[i].keysEn;
       auto [kw, kh] = measure(k, keyS);
       cv.roundRect(colX, rowY, kw + 14, 22, 6, raised, 1, line);

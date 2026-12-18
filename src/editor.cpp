@@ -555,6 +555,7 @@ bool App::keyAction(uint32_t key) {
       return false;
     case KEY_ENTER:
     case KEY_KPENTER:
+      if (m_galleryOpen || m_helpOpen || m_guideOpen || m_savesOpen) return false;
       setEditMode(false);
       return false;
     case KEY_LEFT:

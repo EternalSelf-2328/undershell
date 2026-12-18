@@ -47,7 +47,17 @@ Color fromHsv(const Hsv& in) {
 }
 
 Color readableAccent(Color c) {
-  for (int i = 0; i < 8 && 0.2126F * c.r + 0.7152F * c.g + 0.0722F * c.b < 0.45F; ++i) c = c.mix(Color{1, 1, 1, 1}, 0.18F);
+  auto toLinear = [](float v) {
+    v = std::clamp(v, 0.0F, 1.0F);
+    return v <= 0.04045F ? v / 12.92F : std::pow((v + 0.055F) / 1.055F, 2.4F);
+  };
+  auto relLum = [&](const Color& col) {
+    return 0.2126F * toLinear(col.r) + 0.7152F * toLinear(col.g) + 0.0722F * toLinear(col.b);
+  };
+  // WCAG 2.1 AA (4.5:1) against the raised dark UI surface (#242428, L ≈ 0.0178).
+  constexpr float kRaisedLum = 0.0178F;
+  constexpr float kMinLum = 4.5F * (kRaisedLum + 0.05F) - 0.05F;
+  for (int i = 0; i < 12 && relLum(c) < kMinLum; ++i) c = c.mix(Color{1, 1, 1, 1}, 0.14F);
   c.a = 1;
   return c;
 }
