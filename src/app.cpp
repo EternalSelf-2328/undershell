@@ -2378,8 +2378,30 @@ std::string App::handleCommand(const std::string& cmd) {
   if (cmd == "gallery") {
     if (!m_edit) setEditMode(true);
     m_galleryOpen = !m_galleryOpen;
+    m_helpOpen = m_guideOpen = m_savesOpen = false;
+    m_focusRegion = m_galleryOpen ? UiFocusRegion::Gallery : UiFocusRegion::Canvas;
+    m_panelFocus = -1;
     markEditDirty();
     return m_galleryOpen ? "gallery open" : "gallery closed";
+  }
+  if (cmd.starts_with("ui-focus ")) {
+    const std::string reg = cmd.substr(9);
+    if (reg == "inspector" && m_selected) {
+      m_focusRegion = UiFocusRegion::Inspector;
+      m_inspFocusRow = m_inspSchema.size() > 1 && m_inspSchema[0].kind == PropSpec::Header ? 1 : 0;
+    } else if (reg == "layers" && m_layersOpen) {
+      m_focusRegion = UiFocusRegion::Layers;
+      m_panelFocus = -1;
+    } else if (reg == "gallery" && m_galleryOpen) {
+      m_focusRegion = UiFocusRegion::Gallery;
+      m_panelFocus = -1;
+    } else {
+      m_focusRegion = UiFocusRegion::Canvas;
+      m_panelFocus = -1;
+      m_inspFocusRow = -1;
+    }
+    markEditDirty();
+    return "focus " + reg;
   }
   if (cmd == "reset") {
     // bring every widget back to the bottom-centre of its output

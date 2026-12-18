@@ -508,10 +508,14 @@ bool App::keyAction(uint32_t key) {
         if (!m_lasso.empty()) m_lasso.pop_back();
         markEditDirty();
         return true;
-      case KEY_LEFT: m_viewX -= pan; clampPaintView(o); markEditDirty(); return true;
-      case KEY_RIGHT: m_viewX += pan; clampPaintView(o); markEditDirty(); return true;
-      case KEY_UP: m_viewY -= pan; clampPaintView(o); markEditDirty(); return true;
-      case KEY_DOWN: m_viewY += pan; clampPaintView(o); markEditDirty(); return true;
+      case KEY_LEFT:
+      case KEY_J: m_viewX -= pan; clampPaintView(o); markEditDirty(); return true;
+      case KEY_RIGHT:
+      case KEY_L: m_viewX += pan; clampPaintView(o); markEditDirty(); return true;
+      case KEY_UP:
+      case KEY_I: m_viewY -= pan; clampPaintView(o); markEditDirty(); return true;
+      case KEY_DOWN:
+      case KEY_K: m_viewY += pan; clampPaintView(o); markEditDirty(); return true;
       case KEY_EQUAL:
       case KEY_KPPLUS: paintZoom(1.25, cx, cy); return true;
       case KEY_MINUS:
@@ -533,8 +537,13 @@ bool App::keyAction(uint32_t key) {
   const bool shift = modActive(XKB_MOD_NAME_SHIFT);
   const bool ctrl = modActive(XKB_MOD_NAME_CTRL);
   const bool alt = modActive(XKB_MOD_NAME_ALT);
+  if (key == KEY_F6 || (ctrl && key == KEY_TAB)) {
+    cycleFocusRegion(shift);
+    return false;
+  }
   if (m_guideOpen && !ctrl && !alt && guideKey(key)) return false;
   if (m_savesOpen && !ctrl && !alt && sceneNavigate(key, shift)) return false;
+  if (!ctrl && !alt && panelNavigate(key, shift, ctrl)) return false;
   const int step = shift ? std::max(1, m_config.gridSize) : 1;
   xkb_keysym_t sym = m_xkbState ? xkb_state_key_get_one_sym(m_xkbState, key + 8) : XKB_KEY_NoSymbol;
   switch (key) {
@@ -545,9 +554,18 @@ bool App::keyAction(uint32_t key) {
       }
       if (m_helpOpen || m_guideOpen || m_galleryOpen || m_savesOpen) {
         m_helpOpen = m_guideOpen = m_galleryOpen = m_savesOpen = false;
+        m_focusRegion = UiFocusRegion::Canvas;
+        m_panelFocus = -1;
         m_sceneDraft.reset();
         m_sceneField.clear();
         m_confirmDelete.clear();
+        markEditDirty();
+        return false;
+      }
+      if (m_focusRegion != UiFocusRegion::Canvas) {
+        m_focusRegion = UiFocusRegion::Canvas;
+        m_panelFocus = -1;
+        m_inspFocusRow = -1;
         markEditDirty();
         return false;
       }
@@ -560,18 +578,24 @@ bool App::keyAction(uint32_t key) {
       return false;
     case KEY_LEFT:
     case KEY_RIGHT:
+    case KEY_J:
+    case KEY_L: {
+      const bool left = key == KEY_LEFT || key == KEY_J;
       if (ctrl) {  // tilt: 0.1°, Shift 1° (held keys repeat)
         Widget* w = target();
         if (w && w->impl && !w->impl->fullscreen() && !w->cfg.locked && !multiSelected()) {
-          const double d = (shift ? 1.0 : 0.1) * (key == KEY_LEFT ? -1 : 1);
+          const double d = (shift ? 1.0 : 0.1) * (left ? -1 : 1);
           setProp(*w, "rotation", degreesText(normalizeDegrees(w->cfg.rotation + d)));
         }
         return true;
       }
-      nudge(key == KEY_LEFT ? -step : step, 0, alt);
+      nudge(left ? -step : step, 0, alt);
       return true;
-    case KEY_UP: nudge(0, -step, alt); return true;
-    case KEY_DOWN: nudge(0, step, alt); return true;
+    }
+    case KEY_UP:
+    case KEY_I: nudge(0, -step, alt); return true;
+    case KEY_DOWN:
+    case KEY_K: nudge(0, step, alt); return true;
     case KEY_TAB: cycleSelection(shift ? -1 : 1); return false;
     case KEY_DELETE:
       deleteSelection();
@@ -612,7 +636,8 @@ void App::onKey(uint32_t key, uint32_t state) {
   const bool typing = !m_numEditFor.empty() || (m_savesOpen && !m_sceneField.empty()) || !m_renaming.empty() ||
                       !m_layerRenaming.empty() || !m_fieldKey.empty() || !m_noteFor.empty() || !m_colorPickFor.empty() ||
                       !m_fontPickFor.empty();
-  if (key == KEY_SPACE && !typing && !m_paintMode && !m_helpOpen && !m_guideOpen && !m_galleryOpen && !m_savesOpen) {
+  if (key == KEY_SPACE && !typing && m_focusRegion == UiFocusRegion::Canvas && !m_paintMode && !m_helpOpen && !m_guideOpen &&
+      !m_galleryOpen && !m_savesOpen) {
     const bool down = state == WL_KEYBOARD_KEY_STATE_PRESSED;
     if (m_cleanPreviewHold != down) {
       m_cleanPreviewHold = down;

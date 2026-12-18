@@ -2670,6 +2670,32 @@ void App::layoutUi(const EditSurface& e) {
     m_ui.push_back({UiControl::Guide, {card.x + card.w - 122, card.y + 12, 102, 26}, -1, "help-guide"});
   }
   layoutGuide(W, H);
+  // Keep panel keyboard focus valid after layout rebuilds
+  if (m_galleryOpen) {
+    if (m_panelFocus < 0 || static_cast<size_t>(m_panelFocus) >= m_ui.size() ||
+        m_ui[static_cast<size_t>(m_panelFocus)].type != UiControl::GalleryItem) {
+      m_panelFocus = -1;
+      for (size_t i = 0; i < m_ui.size(); ++i)
+        if (m_ui[i].type == UiControl::GalleryItem) {
+          m_panelFocus = static_cast<int>(i);
+          break;
+        }
+    }
+  } else if (m_focusRegion == UiFocusRegion::Layers && m_layersOpen && !m_collapsed.contains("layers")) {
+    auto isLayerFocus = [](UiControl::Type t) {
+      return t == UiControl::LayerRow || t == UiControl::LayerGroup || t == UiControl::LayerUngroup ||
+             t == UiControl::LayerUp || t == UiControl::LayerDown;
+    };
+    if (m_panelFocus < 0 || static_cast<size_t>(m_panelFocus) >= m_ui.size() ||
+        !isLayerFocus(m_ui[static_cast<size_t>(m_panelFocus)].type)) {
+      m_panelFocus = -1;
+      for (size_t i = 0; i < m_ui.size(); ++i)
+        if (isLayerFocus(m_ui[i].type)) {
+          m_panelFocus = static_cast<int>(i);
+          break;
+        }
+    }
+  }
 }
 
 void App::layoutGallery(float, float) {}
@@ -3313,9 +3339,13 @@ bool App::uiPress(int index, double x) {
     case UiControl::Plus:
       m_galleryOpen = !m_galleryOpen;
       m_helpOpen = m_guideOpen = m_savesOpen = false;
+      m_focusRegion = m_galleryOpen ? UiFocusRegion::Gallery : UiFocusRegion::Canvas;
+      m_panelFocus = -1;
       markEditDirty();
       return true;
     case UiControl::GalleryItem:
+      m_focusRegion = UiFocusRegion::Canvas;
+      m_panelFocus = -1;
       if (c.value == "scene") {  // an empty scene shows nothing: choose one from the Workshop first
         openWalls();
         m_wallsTab = 1;
@@ -4015,7 +4045,7 @@ void App::drawUi(EditSurface& e) {
   const bool es = spanishUi();
   struct EditorPalette {
     Color plate, modalPlate, scrim, raised, inputBg, line;
-    Color ink, dim, disabledInk, accent, onAccent, danger, dangerText;
+    Color ink, dim, disabledInk, accent, onAccent, danger, dangerText, focusRing;
   };
   const Color basePlate = m_noctalia.state().color("surface", Color{0.075F, 0.075F, 0.090F, 1}).mix(Color{0.06F, 0.06F, 0.075F, 1}, 0.65F);
   const Color rawAccent = readableAccent(m_selected && m_selected->impl ? m_selected->impl->accent() : m_noctalia.state().color("primary"));
@@ -4033,6 +4063,7 @@ void App::drawUi(EditSurface& e) {
       .onAccent = {0.06F, 0.06F, 0.07F, 1},
       .danger = {0.9F, 0.25F, 0.2F, 1},
       .dangerText = {1, 0.66F, 0.61F, 1},
+      .focusRing = rawAccent,
   };
   const Color plate = pal.plate, raised = pal.raised, line = pal.line;
   const Color ink = pal.ink, dim = pal.dim, accent = pal.accent, onAccent = pal.onAccent;
@@ -4480,6 +4511,10 @@ void App::drawUi(EditSurface& e) {
           const std::string secKey = w->cfg.type + ":" + p.labelEn;
           secFolded = m_foldedSections.contains(secKey);
           if (y + kRowH >= top && y <= bottom) {
+            const bool hdrFocused = m_focusRegion == UiFocusRegion::Inspector &&
+                                    static_cast<int>(&p - &schema[0]) == m_inspFocusRow;
+            if (hdrFocused)
+              cv.roundRect(P.x + 8, y + 1, P.w - 20, kRowH - 2, 8, withAlphaC(accent, 0.09F), 1.8F, pal.focusRing);
             bool secHot = false;
             for (const UiControl& c : m_ui)
               if (c.type == UiControl::SectionToggle && c.value == secKey && hovered(c)) secHot = true;
@@ -4496,6 +4531,10 @@ void App::drawUi(EditSurface& e) {
         if (secFolded) continue;
         const float rowH = p.kind == PropSpec::Color ? kColorRowH : kRowH;
         if (y + rowH >= top && y <= bottom) {
+          const bool rowFocused = m_focusRegion == UiFocusRegion::Inspector &&
+                                  static_cast<int>(&p - &schema[0]) == m_inspFocusRow;
+          if (rowFocused)
+            cv.roundRect(P.x + 8, y + 1, P.w - 20, rowH - 2, 8, withAlphaC(accent, 0.09F), 1.8F, pal.focusRing);
           const bool locked = depthLocked() && (std::string_view(p.key) == "depth" || std::string_view(p.key) == "depth_level");
           const bool plainLabel =
               p.kind != PropSpec::Header && p.kind != PropSpec::Element && p.kind != PropSpec::Action && p.kind != PropSpec::File;
@@ -4733,9 +4772,10 @@ void App::drawUi(EditSurface& e) {
       for (const UiControl& c : m_ui) {
         if (c.type != UiControl::Duplicate && c.type != UiControl::Delete) continue;
         const bool del = c.type == UiControl::Delete, hot = hovered(c), down = pressed(c);
+        const bool kbdFocus = m_focusRegion == UiFocusRegion::Inspector && m_inspFocusRow == (del ? -3 : -2);
         const Color bg = del ? withAlphaC(pal.danger, down ? 0.42F : hot ? 0.32F : 0.18F)
                              : (down ? withAlphaC(ink, 0.20F) : hot ? withAlphaC(ink, 0.14F) : raised);
-        cv.roundRect(c.r.x, c.r.y, c.r.w, c.r.h, 10, bg);
+        cv.roundRect(c.r.x, c.r.y, c.r.w, c.r.h, 10, bg, kbdFocus ? 1.8F : 0.0F, pal.focusRing);
         const Color fg = del ? pal.dangerText : ink;
         const std::string s = del ? (es ? "Eliminar" : "Delete") : (es ? "Duplicar" : "Duplicate");
         auto [tw, th] = measure(s, strong);
@@ -4758,7 +4798,11 @@ void App::drawUi(EditSurface& e) {
   for (const UiControl& c : m_ui) {
     if (c.type != UiControl::GalleryItem) continue;
     const bool hot = hovered(c), down = pressed(c);
-    cv.roundRect(c.r.x, c.r.y, c.r.w, c.r.h, 12, down ? withAlphaC(accent, 0.26F) : hot ? withAlphaC(accent, 0.16F) : raised);
+    const bool kbdFocus = m_galleryOpen && m_panelFocus >= 0 &&
+                          static_cast<size_t>(m_panelFocus) < m_ui.size() && &c == &m_ui[static_cast<size_t>(m_panelFocus)];
+    cv.roundRect(c.r.x, c.r.y, c.r.w, c.r.h, 12,
+                 down ? withAlphaC(accent, 0.26F) : (hot || kbdFocus) ? withAlphaC(accent, 0.16F) : raised,
+                 kbdFocus ? 1.8F : 0.0F, pal.focusRing);
     cv.roundRect(c.r.x + 12, c.r.y + 15, 32, 32, 10, withAlphaC(accent, 0.22F));
     icon(cv, chipIcon(c.value), c.r.x + 28, c.r.y + 31, accent);
     const char* desc = c.value == "visualizer" ? (es ? "Espectro de audio · 34 estilos" : "Audio spectrum · 34 looks")
@@ -5234,9 +5278,12 @@ void App::drawUi(EditSurface& e) {
         const bool sel = std::any_of(members.begin(), members.end(), [&](Widget* m) { return isSelected(m); });
         const bool dragged = m_drag == Drag::Layer && m_layerMoved && m_layerPress == c.value;
         const Color ra = it.w && it.w->impl ? readableAccent(it.w->impl->accent()) : accent;
+        const bool kbdFocus = m_focusRegion == UiFocusRegion::Layers && m_panelFocus >= 0 &&
+                              static_cast<size_t>(m_panelFocus) < m_ui.size() && &c == &m_ui[static_cast<size_t>(m_panelFocus)];
         cv.roundRect(c.r.x, c.r.y, c.r.w, c.r.h, 9,
-                     dragged ? withAlphaC(ra, 0.35F) : sel ? withAlphaC(ra, 0.2F) : (hot ? withAlphaC(ink, 0.07F) : Color{0, 0, 0, 0}), 1,
-                     sel ? withAlphaC(ra, 0.55F) : Color{0, 0, 0, 0});
+                     dragged ? withAlphaC(ra, 0.35F) : sel ? withAlphaC(ra, 0.2F) : (hot || kbdFocus ? withAlphaC(ink, 0.09F) : Color{0, 0, 0, 0}),
+                     kbdFocus ? 1.8F : 1.0F,
+                     kbdFocus ? pal.focusRing : sel ? withAlphaC(ra, 0.55F) : Color{0, 0, 0, 0});
         const float indent = it.child ? 22.0F : 0.0F;
         const float mid = c.r.y + c.r.h / 2;
         float tx = c.r.x + 34 + indent;
@@ -5287,7 +5334,10 @@ void App::drawUi(EditSurface& e) {
         bool can = !sel.empty();
         if (c.type == UiControl::LayerGroup) can = sel.size() >= 2;
         if (c.type == UiControl::LayerUngroup) can = std::any_of(sel.begin(), sel.end(), [](Widget* s2) { return !s2->cfg.group.empty(); });
-        cv.roundRect(c.r.x, c.r.y, c.r.w, c.r.h, 9, hot && can ? withAlphaC(ink, 0.14F) : raised, 1, line);
+        const bool kbdFocus = m_focusRegion == UiFocusRegion::Layers && m_panelFocus >= 0 &&
+                              static_cast<size_t>(m_panelFocus) < m_ui.size() && &c == &m_ui[static_cast<size_t>(m_panelFocus)];
+        cv.roundRect(c.r.x, c.r.y, c.r.w, c.r.h, 9, hot && can ? withAlphaC(ink, 0.14F) : raised,
+                     kbdFocus ? 1.8F : 1.0F, kbdFocus ? pal.focusRing : line);
         icon(cv,
              c.type == UiControl::LayerGroup     ? "group"
              : c.type == UiControl::LayerUngroup ? "ungroup"
@@ -5573,7 +5623,7 @@ void App::drawUi(EditSurface& e) {
         {"Top handle", "Asa superior", "rotate (Shift: fine)", "girar (Shift: fino)"},
         {"Wheel", "Rueda", "next look / value", "estilo o valor siguiente"},
         {"Shift", "Shift", "hold: no magnet", "mantener: sin imán"},
-        {"← → ↑ ↓", "← → ↑ ↓", "nudge 1 px", "ajustar 1 px"},
+        {"← → ↑ ↓ / IJKL", "← → ↑ ↓ / IJKL", "nudge 1 px", "ajustar 1 px"},
         {"Shift+←", "Shift+←", "nudge by grid", "ajustar por rejilla"},
         {"Alt+←", "Alt+←", "resize", "tamaño"},
         {"Ctrl+← →", "Ctrl+← →", "rotate 0.1° (Shift 1°)", "girar 0.1° (Shift 1°)"},
@@ -5719,6 +5769,261 @@ void App::drawUi(EditSurface& e) {
     }
   }
   (void)H;
+}
+
+void App::cycleFocusRegion(bool backwards) {
+  std::vector<UiFocusRegion> regions = {UiFocusRegion::Canvas};
+  if (m_selected && !m_collapsed.contains("inspector") && !m_paintMode) regions.push_back(UiFocusRegion::Inspector);
+  if (m_layersOpen && !m_collapsed.contains("layers")) regions.push_back(UiFocusRegion::Layers);
+  if (regions.size() <= 1) {
+    m_focusRegion = UiFocusRegion::Canvas;
+    m_panelFocus = -1;
+    m_inspFocusRow = -1;
+    markEditDirty();
+    return;
+  }
+  auto it = std::ranges::find(regions, m_focusRegion);
+  const int cur = it == regions.end() ? 0 : static_cast<int>(it - regions.begin());
+  const int n = static_cast<int>(regions.size());
+  m_focusRegion = regions[static_cast<size_t>((cur + n + (backwards ? -1 : 1)) % n)];
+  m_panelFocus = -1;
+  if (m_focusRegion == UiFocusRegion::Inspector) {
+    if (m_inspFocusRow < 0) m_inspFocusRow = m_inspSchema.size() > 1 && m_inspSchema[0].kind == PropSpec::Header ? 1 : 0;
+  } else {
+    m_inspFocusRow = -1;
+  }
+  markEditDirty();
+}
+
+bool App::panelNavigate(uint32_t key, bool shift, bool ctrl) {
+  (void)ctrl;
+  const int dx = (key == KEY_RIGHT || key == KEY_L) - (key == KEY_LEFT || key == KEY_J);
+  const int dy = (key == KEY_DOWN || key == KEY_K) - (key == KEY_UP || key == KEY_I);
+  const bool activate = key == KEY_ENTER || key == KEY_KPENTER || key == KEY_SPACE;
+
+  auto spatialStep = [&](const std::vector<int>& choices, int& focus) {
+    if (choices.empty()) return;
+    const auto it = std::ranges::find(choices, focus);
+    if (it == choices.end()) {
+      focus = shift ? choices.back() : choices.front();
+      return;
+    }
+    if (key == KEY_TAB) {
+      const int idx = static_cast<int>(it - choices.begin());
+      const int n = static_cast<int>(choices.size());
+      focus = choices[static_cast<size_t>((idx + n + (shift ? -1 : 1)) % n)];
+      return;
+    }
+    const Rect from = m_ui[static_cast<size_t>(*it)].r;
+    float best = 1e9F;
+    for (int cand : choices) {
+      const Rect to = m_ui[static_cast<size_t>(cand)].r;
+      const float rx = to.x + 0.5F * to.w - from.x - 0.5F * from.w;
+      const float ry = to.y + 0.5F * to.h - from.y - 0.5F * from.h;
+      const float along = rx * dx + ry * dy;
+      if (along < 4.0F) continue;
+      const float across = std::abs(rx * dy + ry * dx);
+      const float score = along + across * 3.0F;
+      if (score < best) {
+        best = score;
+        focus = cand;
+      }
+    }
+  };
+
+  // 1. Add-widget gallery (2D grid with arrows / IJKL / Tab / Enter)
+  if (m_galleryOpen) {
+    std::vector<int> choices;
+    for (size_t i = 0; i < m_ui.size(); ++i)
+      if (m_ui[i].type == UiControl::GalleryItem) choices.push_back(static_cast<int>(i));
+    if (dx || dy || key == KEY_TAB) {
+      spatialStep(choices, m_panelFocus);
+      markEditDirty();
+      return true;
+    }
+    if (activate && m_panelFocus >= 0 && static_cast<size_t>(m_panelFocus) < m_ui.size() &&
+        m_ui[static_cast<size_t>(m_panelFocus)].type == UiControl::GalleryItem) {
+      const int idx = m_panelFocus;
+      uiPress(idx, m_ui[static_cast<size_t>(idx)].r.x);
+      return true;
+    }
+    return false;
+  }
+
+  // 2. Layers panel (rows + footer buttons with arrows / IJKL / Tab / Enter)
+  if (m_focusRegion == UiFocusRegion::Layers && m_layersOpen && !m_collapsed.contains("layers")) {
+    if (key == KEY_ESC) {
+      m_focusRegion = UiFocusRegion::Canvas;
+      m_panelFocus = -1;
+      markEditDirty();
+      return true;
+    }
+    auto isLayerFocus = [](UiControl::Type t) {
+      return t == UiControl::LayerRow || t == UiControl::LayerGroup || t == UiControl::LayerUngroup ||
+             t == UiControl::LayerUp || t == UiControl::LayerDown;
+    };
+    std::vector<int> choices;
+    for (size_t i = 0; i < m_ui.size(); ++i)
+      if (isLayerFocus(m_ui[i].type)) choices.push_back(static_cast<int>(i));
+    if (dx || dy || key == KEY_TAB) {
+      const int before = m_panelFocus;
+      spatialStep(choices, m_panelFocus);
+      if (m_panelFocus == before && dy != 0) {
+        m_layersScroll = std::max(0, m_layersScroll + dy);
+      }
+      markEditDirty();
+      return true;
+    }
+    if (activate && m_panelFocus >= 0 && static_cast<size_t>(m_panelFocus) < m_ui.size() &&
+        isLayerFocus(m_ui[static_cast<size_t>(m_panelFocus)].type)) {
+      const int idx = m_panelFocus;
+      uiPress(idx, m_ui[static_cast<size_t>(idx)].r.x);
+      return true;
+    }
+    return false;
+  }
+
+  // 3. Inspector panel (schema rows + Duplicate / Delete footer with auto-scroll)
+  if (m_focusRegion == UiFocusRegion::Inspector && m_selected && !m_collapsed.contains("inspector")) {
+    if (key == KEY_ESC) {
+      m_focusRegion = UiFocusRegion::Canvas;
+      m_inspFocusRow = -1;
+      markEditDirty();
+      return true;
+    }
+    Widget* w = m_selected;
+    std::vector<int> rows;
+    bool rowFolded = false;
+    for (size_t i = 0; i < m_inspSchema.size(); ++i) {
+      const auto& p = m_inspSchema[i];
+      if (p.kind == PropSpec::Header) {
+        rowFolded = m_foldedSections.contains(w->cfg.type + ":" + p.labelEn);
+        rows.push_back(static_cast<int>(i));
+        continue;
+      }
+      if (!rowFolded) rows.push_back(static_cast<int>(i));
+    }
+    rows.push_back(-2);  // Duplicate
+    rows.push_back(-3);  // Delete
+
+    auto scrollToRow = [&](int targetRow) {
+      if (targetRow < 0) return;
+      float rowY = 6.0F;
+      bool folded = false;
+      float targetH = kRowH;
+      for (size_t i = 0; i < m_inspSchema.size(); ++i) {
+        const auto& p = m_inspSchema[i];
+        const float rh = p.kind == PropSpec::Color ? kColorRowH : kRowH;
+        if (static_cast<int>(i) == targetRow) {
+          targetH = rh;
+          break;
+        }
+        if (p.kind == PropSpec::Header) {
+          folded = m_foldedSections.contains(w->cfg.type + ":" + p.labelEn);
+          rowY += kRowH;
+          continue;
+        }
+        if (!folded) rowY += rh;
+      }
+      if (auto it = m_scrollInfo.find("inspector"); it != m_scrollInfo.end()) {
+        const float vis = it->second.visible;
+        const float maxS = std::max(0.0F, it->second.total - vis);
+        if (rowY < m_inspScroll + 8.0F) m_inspScroll = std::max(0.0F, rowY - 8.0F);
+        else if (rowY + targetH > m_inspScroll + vis - 8.0F)
+          m_inspScroll = std::min(maxS, rowY + targetH - vis + 8.0F);
+      }
+    };
+
+    if (dy != 0 || key == KEY_TAB) {
+      const int step = (key == KEY_TAB ? (shift ? -1 : 1) : dy);
+      const auto it = std::ranges::find(rows, m_inspFocusRow);
+      const int idx = it == rows.end() ? (step < 0 ? static_cast<int>(rows.size()) - 1 : 0)
+                                       : (static_cast<int>(it - rows.begin()) + static_cast<int>(rows.size()) + step) %
+                                             static_cast<int>(rows.size());
+      m_inspFocusRow = rows[static_cast<size_t>(idx)];
+      scrollToRow(m_inspFocusRow);
+      markEditDirty();
+      return true;
+    }
+
+    auto triggerControl = [&](UiControl::Type t, int prop = -99) -> bool {
+      for (size_t i = 0; i < m_ui.size(); ++i) {
+        if (m_ui[i].type == t && (prop == -99 || m_ui[i].prop == prop)) {
+          uiPress(static_cast<int>(i), m_ui[i].r.x);
+          return true;
+        }
+      }
+      return false;
+    };
+
+    if (dx != 0) {
+      if (m_inspFocusRow == -2 || m_inspFocusRow == -3) {
+        m_inspFocusRow = dx < 0 ? -2 : -3;
+        markEditDirty();
+        return true;
+      }
+      if (m_inspFocusRow >= 0 && static_cast<size_t>(m_inspFocusRow) < m_inspSchema.size()) {
+        const PropSpec& p = m_inspSchema[static_cast<size_t>(m_inspFocusRow)];
+        if (p.kind == PropSpec::Enum) {
+          triggerControl(dx < 0 ? UiControl::Prev : UiControl::Next, m_inspFocusRow);
+          return true;
+        }
+        if (p.kind == PropSpec::Bool) {
+          setProp(*w, p.key, dx > 0 ? "true" : "false");
+          markEditDirty();
+          return true;
+        }
+        if (p.kind == PropSpec::Number) {
+          const double cur = numberOf(w->cfg.options, p);
+          const double inc = (shift ? 5.0 : 1.0) * p.step * dx;
+          const double nv = std::clamp(cur + inc, p.min, p.max);
+          setProp(*w, p.key, formatNumber(p, nv));
+          markEditDirty();
+          return true;
+        }
+        if (p.kind == PropSpec::Color) {
+          const auto& sw = p.options.empty() ? colorSwatches() : p.options;
+          if (!sw.empty()) {
+            const std::string cur = valueText(w->cfg.options, p);
+            const auto it = std::ranges::find(sw, cur);
+            const int n = static_cast<int>(sw.size());
+            const int nextIdx = it == sw.end() ? 0 : (static_cast<int>(it - sw.begin()) + n + dx) % n;
+            setProp(*w, p.key, "\"" + sw[static_cast<size_t>(nextIdx)] + "\"");
+            markEditDirty();
+          }
+          return true;
+        }
+      }
+      return true;
+    }
+
+    if (activate) {
+      if (m_inspFocusRow == -2) {
+        triggerControl(UiControl::Duplicate);
+        return true;
+      }
+      if (m_inspFocusRow == -3) {
+        triggerControl(UiControl::Delete);
+        return true;
+      }
+      if (m_inspFocusRow >= 0 && static_cast<size_t>(m_inspFocusRow) < m_inspSchema.size()) {
+        const PropSpec& p = m_inspSchema[static_cast<size_t>(m_inspFocusRow)];
+        if (p.kind == PropSpec::Header) triggerControl(UiControl::SectionToggle, m_inspFocusRow);
+        else if (p.kind == PropSpec::Bool) triggerControl(UiControl::Toggle, m_inspFocusRow);
+        else if (p.kind == PropSpec::Enum) triggerControl(UiControl::Next, m_inspFocusRow);
+        else if (p.kind == PropSpec::Text) triggerControl(UiControl::TextField, m_inspFocusRow);
+        else if (p.kind == PropSpec::Font) triggerControl(UiControl::FontPick, m_inspFocusRow);
+        else if (p.kind == PropSpec::Number) triggerControl(UiControl::NumberEdit, m_inspFocusRow);
+        else if (p.kind == PropSpec::Color) openColorPick(*w, p);
+        else if (p.kind == PropSpec::Action) triggerControl(UiControl::Action, m_inspFocusRow);
+        else if (p.kind == PropSpec::Element) triggerControl(UiControl::ElemShow, m_inspFocusRow);
+        else if (p.kind == PropSpec::File) triggerControl(UiControl::FileRemove, m_inspFocusRow);
+        markEditDirty();
+        return true;
+      }
+    }
+  }
+  return false;
 }
 
 }  // namespace undershell

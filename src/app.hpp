@@ -259,6 +259,8 @@ private:
   bool sceneAction(const UiControl& control);
   bool sceneKey(uint32_t key);
   bool sceneNavigate(uint32_t key, bool backwards);
+  bool panelNavigate(uint32_t key, bool shift, bool ctrl);
+  void cycleFocusRegion(bool backwards);
   void saveSceneDraft();
   std::string sceneControlText(const UiControl& control) const;
   int m_sceneTab = 0, m_sceneRule = -1, m_sceneScroll = 0, m_sceneVisibleRows = 1;
@@ -799,6 +801,10 @@ private:
   std::vector<std::uint8_t> m_maskBefore;  // the channel as the stroke began (field size)
   bool m_snapOn = true;   // magnet (Shift inverts)
   bool m_gridOn = true;   // grid drawn + snapping on release
+  enum class UiFocusRegion { Canvas, Inspector, Gallery, Layers };
+  UiFocusRegion m_focusRegion = UiFocusRegion::Canvas;
+  int m_panelFocus = -1;
+  int m_inspFocusRow = -1;
   int m_uiHover = -1;
   int m_uiPress = -1;
   std::string m_panelAnimKey;
