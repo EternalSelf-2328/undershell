@@ -112,7 +112,11 @@ struct Widget {
   bool hovered = false;
   // the surface position pointer events are currently relative to: updated
   // only once the compositor has processed our margin change (wl_display.sync)
-  int appliedX = 0, appliedY = 0;
+  int appliedX = 0, appliedY = 0;      // last margin requested via set_margin
+  int compositorX = 0, compositorY = 0;  // last margin confirmed by wl_display_sync
+  int pendingX = 0, pendingY = 0;      // margin of the in-flight moveSync
+  bool moveDirty = false;              // newer position queued while moveSync is in flight
+  wl_callback* moveSync = nullptr;
   std::vector<Rect> inputRects;  // last input region set (widget px)
   // off-screen target of a turned widget (its own box, at buffer scale)
   GLuint rtFbo = 0, rtTex = 0;
@@ -169,6 +173,7 @@ public:
   void onLayerConfigure(Widget* w, zwlr_layer_surface_v1* ls, uint32_t serial, uint32_t width, uint32_t height);
   void onLayerClosed(Widget* w);
   void onFrameDone(Widget* w);
+  void onMoveSynced(Widget* w);
   void onPointerEnter(wl_surface* s, uint32_t serial, double x, double y);
   void onPointerLeave(wl_surface* s);
   void onPointerMotion(double x, double y);
@@ -293,7 +298,8 @@ private:
   void syncWidgets();
   void createSurface(Widget& w);
   void destroySurface(Widget& w);
-  void placeLayer(Widget& w);  // layer size + margin from the (turned) box
+  void placeLayer(Widget& w);
+  void commitRoamingOffset(Widget& w);  // layer size + margin from the (turned) box
   void restack(bool force = false);  // surfaces in stacking order: nearer widgets on top
   void applyInputRegion(Widget& w);
   void render(Widget& w);

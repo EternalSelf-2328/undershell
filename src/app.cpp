@@ -142,6 +142,17 @@ static void frameDone(void* d, wl_callback* cb, uint32_t) {
 }
 static const wl_callback_listener kFrame = {frameDone};
 
+static void moveSyncDone(void* d, wl_callback* cb, uint32_t) {
+  auto* c = static_cast<WidgetCtx*>(d);
+  wl_callback_destroy(cb);
+  c->w->moveSync = nullptr;
+  App* app = c->app;
+  Widget* w = c->w;
+  delete c;
+  app->onMoveSynced(w);
+}
+static const wl_callback_listener kMoveSync = {moveSyncDone};
+
 
 
 struct EditCtx {
@@ -921,8 +932,8 @@ void App::createSurface(Widget& w) {
     const Box b = surfaceBox(w.cfg);
     zwlr_layer_surface_v1_set_size(w.layer, static_cast<uint32_t>(b.w), static_cast<uint32_t>(b.h));
     zwlr_layer_surface_v1_set_margin(w.layer, b.y, 0, 0, b.x);
-    w.appliedX = b.x;
-    w.appliedY = b.y;
+    w.appliedX = w.compositorX = b.x;
+    w.appliedY = w.compositorY = b.y;
   }
   // -1: position against the output edge, ignoring bars' reserved space, so
   // coordinates match the wallpaper (and the depth mask) exactly.
@@ -950,8 +961,8 @@ void App::placeLayer(Widget& w) {
     applyInputRegion(w);
     if (w.configured) sizeBuffer(w, b.w, b.h);
     wl_surface_commit(w.surface);
-    w.appliedX = b.x;
-    w.appliedY = b.y;
+    w.appliedX = w.compositorX = b.x;
+    w.appliedY = w.compositorY = b.y;
     w.needsRender = true;
     w.drewEmpty = false;
     return;
@@ -962,10 +973,49 @@ void App::placeLayer(Widget& w) {
   zwlr_layer_surface_v1_set_margin(w.layer, b.y, 0, 0, b.x);
   applyInputRegion(w);
   wl_surface_commit(w.surface);
-  w.appliedX = b.x;
-  w.appliedY = b.y;
+  w.appliedX = w.compositorX = b.x;
+  w.appliedY = w.compositorY = b.y;
+  w.moveDirty = false;
   w.needsRender = true;
   w.drewEmpty = false;
+}
+
+void App::commitRoamingOffset(Widget& w) {
+  if (!w.layer || !w.output || !w.impl || w.impl->fullscreen()) return;
+  float dx = 0, dy = 0;
+  const Box b = surfaceBox(w.cfg);
+  if (!w.impl->offset(dx, dy) && w.appliedX == b.x && w.appliedY == b.y) return;
+  const int ow = static_cast<int>(w.output->logicalW()), oh = static_cast<int>(w.output->logicalH());
+  const int nx = m_edit ? b.x : std::clamp(b.x + static_cast<int>(std::lround(dx)), 0, std::max(0, ow - b.w));
+  const int ny = m_edit ? b.y : std::clamp(b.y + static_cast<int>(std::lround(dy)), 0, std::max(0, oh - b.h));
+  if (nx == w.appliedX && ny == w.appliedY) return;
+  if (w.moveSync) {
+    w.moveDirty = true;
+    return;
+  }
+  zwlr_layer_surface_v1_set_margin(w.layer, ny, 0, 0, nx);
+  w.appliedX = w.pendingX = nx;
+  w.appliedY = w.pendingY = ny;
+  w.moveDirty = false;
+  updateInputRegion(w);
+  wl_surface_commit(w.surface);
+  if (m_display) {
+    w.moveSync = wl_display_sync(m_display);
+    wl_callback_add_listener(w.moveSync, &kMoveSync, new WidgetCtx{this, &w});
+  } else {
+    w.compositorX = nx;
+    w.compositorY = ny;
+  }
+}
+
+void App::onMoveSynced(Widget* w) {
+  if (!w) return;
+  w->compositorX = w->pendingX;
+  w->compositorY = w->pendingY;
+  if (w->moveDirty) {
+    w->moveDirty = false;
+    commitRoamingOffset(*w);
+  }
 }
 
 void App::destroySurface(Widget& w) {
@@ -993,6 +1043,12 @@ void App::destroySurface(Widget& w) {
     wl_callback_destroy(w.frameCb);
   }
   w.frameCb = nullptr;
+  if (w.moveSync) {
+    delete static_cast<WidgetCtx*>(wl_proxy_get_user_data(reinterpret_cast<wl_proxy*>(w.moveSync)));
+    wl_callback_destroy(w.moveSync);
+  }
+  w.moveSync = nullptr;
+  w.moveDirty = false;
   if (w.fraction) {
     delete static_cast<WidgetCtx*>(wl_proxy_get_user_data(reinterpret_cast<wl_proxy*>(w.fraction)));
     wp_fractional_scale_v1_destroy(w.fraction);
@@ -1073,8 +1129,8 @@ bool App::widgetPointer(PointerEvent::Type type, wl_surface* s, double x, double
       // surface px -> the widget's own coordinates (identity unless turned)
       const Box b = surfaceBox(w->cfg);
       toLocal(w->cfg, x + b.x, y + b.y, x, y);
-      m_outPx = static_cast<double>(w->appliedX) + rawX;
-      m_outPy = static_cast<double>(w->appliedY) + rawY;
+      m_outPx = static_cast<double>(w->compositorX) + rawX;
+      m_outPy = static_cast<double>(w->compositorY) + rawY;
     } else {
       m_outPx = rawX;
       m_outPy = rawY;
@@ -1093,23 +1149,8 @@ bool App::widgetPointer(PointerEvent::Type type, wl_surface* s, double x, double
   if (w->impl->onPointer(ev)) {
     w->needsRender = true;
     w->drewEmpty = false;
-    // Move roaming surfaces (pet) immediately on drag so Wayland pointer coordinates stay synced
-    if (w->layer && w->output && !w->impl->fullscreen() && !m_edit) {
-      float dx = 0, dy = 0;
-      if (w->impl->offset(dx, dy)) {
-        const Box b = surfaceBox(w->cfg);
-        const int ow = static_cast<int>(w->output->logicalW()), oh = static_cast<int>(w->output->logicalH());
-        const int nx = std::clamp(b.x + static_cast<int>(std::lround(dx)), 0, std::max(0, ow - b.w));
-        const int ny = std::clamp(b.y + static_cast<int>(std::lround(dy)), 0, std::max(0, oh - b.h));
-        if (nx != w->appliedX || ny != w->appliedY) {
-          zwlr_layer_surface_v1_set_margin(w->layer, ny, 0, 0, nx);
-          w->appliedX = nx;
-          w->appliedY = ny;
-          updateInputRegion(*w);
-          wl_surface_commit(w->surface);
-        }
-      }
-    }
+    // Move roaming surfaces (pet) immediately on drag, synchronized via wl_display_sync
+    if (!m_edit) commitRoamingOffset(*w);
   }
   if (type == PointerEvent::Leave) {
     m_hoverWidget = nullptr;
@@ -1475,20 +1516,7 @@ void App::render(Widget& w) {
   }
   w.impl->tick(tctx);
   // a widget that roams (the pet): its surface goes where it is, or home while editing
-  if (w.layer && w.output && !w.impl->fullscreen()) {
-    float dx = 0, dy = 0;
-    if (w.impl->offset(dx, dy) || w.appliedX != surfaceBox(w.cfg).x || w.appliedY != surfaceBox(w.cfg).y) {
-      const Box b = surfaceBox(w.cfg);
-      const int ow = static_cast<int>(w.output->logicalW()), oh = static_cast<int>(w.output->logicalH());
-      const int nx = m_edit ? b.x : std::clamp(b.x + static_cast<int>(std::lround(dx)), 0, std::max(0, ow - b.w));
-      const int ny = m_edit ? b.y : std::clamp(b.y + static_cast<int>(std::lround(dy)), 0, std::max(0, oh - b.h));
-      if (nx != w.appliedX || ny != w.appliedY) {  // (applied with the frame's commit)
-        zwlr_layer_surface_v1_set_margin(w.layer, ny, 0, 0, nx);
-        w.appliedX = nx;
-        w.appliedY = ny;
-      }
-    }
-  }
+  commitRoamingOffset(w);
   // after the tick: what it just showed is not what it waits for next (an
   // animation's next frame, not the one it has put up)
   w.wakeAt = w.impl->nextWakeup(now);
