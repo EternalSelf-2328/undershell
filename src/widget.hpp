@@ -180,6 +180,11 @@ public:
     dx = dy = 0;
     return false;
   }
+  // Transparent padding (logical px) around the visible figure inside the
+  // widget box, allowing a roaming overlay surface to reach the monitor edges.
+  virtual void roamPadding(float& left, float& right, float& top, float& bottom) const {
+    left = right = top = bottom = 0;
+  }
 
 protected:
   bool m_editable = false;  // its text can be typed on in the editor

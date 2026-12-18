@@ -315,8 +315,12 @@ void PetWidget::tick(const TickContext& ctx) {
     m_boxW = ctx.box.w, m_boxH = ctx.box.h;
     m_homeX = ctx.box.x + ctx.box.w / 2, m_homeY = ctx.box.y + ctx.box.h;
     m_ground = m_homeY;
-    m_minX = ctx.box.w / 2, m_maxX = std::max(m_minX, static_cast<double>(ctx.outputW) - ctx.box.w / 2);
-    m_outH = std::max(static_cast<double>(ctx.box.h), static_cast<double>(ctx.outputH));
+    float padL = 0, padR = 0, padT = 0, padB = 0;
+    roamPadding(padL, padR, padT, padB);
+    m_minX = ctx.box.w / 2.0 - padL;
+    m_maxX = std::max(m_minX, static_cast<double>(ctx.outputW) - ctx.box.w / 2.0 + padR);
+    m_minY = std::max(0.0, static_cast<double>(ctx.box.h) - padT);
+    m_outH = std::max(m_minY, static_cast<double>(ctx.outputH) + padB);
     m_pixel = std::max(0.25, static_cast<double>(std::min(ctx.box.w, ctx.box.h)) / kPetPixels);
   }
   if (!m_placed && ctx.box.w > 0) {
@@ -380,17 +384,6 @@ void PetWidget::tick(const TickContext& ctx) {
 
 void PetWidget::stepBy(const TickContext& ctx, double dt, bool kick) {
   m_time += dt;
-  if (ctx.box.w > 0) {
-    m_boxW = ctx.box.w, m_boxH = ctx.box.h;
-    m_homeX = ctx.box.x + ctx.box.w / 2, m_homeY = ctx.box.y + ctx.box.h;
-    m_ground = m_homeY;
-    m_minX = ctx.box.w / 2, m_maxX = std::max(m_minX, static_cast<double>(ctx.outputW) - ctx.box.w / 2);
-    m_pixel = std::max(0.25, static_cast<double>(std::min(ctx.box.w, ctx.box.h)) / kPetPixels);
-  }
-  if (!m_placed && ctx.box.w > 0) {
-    m_x = m_homeX, m_y = m_homeY;
-    m_placed = true;
-  }
   m_windows = ctx.windows ? *ctx.windows : std::vector<Rect>{};
   const bool music = !ctx.audio.silent && ctx.audio.energy > 0.02;
   m_silence = music ? 0 : m_silence + dt;
@@ -610,6 +603,17 @@ double PetWidget::nextWakeup(double now) const {
 bool PetWidget::offset(float& dx, float& dy) const {
   dx = static_cast<float>(m_x - m_homeX), dy = static_cast<float>(m_y - m_homeY);
   return m_placed;
+}
+
+void PetWidget::roamPadding(float& left, float& right, float& top, float& bottom) const {
+  left = right = top = bottom = 0;
+  if (m_hit.w <= 0 || m_hit.h <= 0 || m_boxW <= 0 || m_boxH <= 0) return;
+  // Leave a small 4 px safety border so sway/tilt never clips at the monitor edge
+  constexpr float kMargin = 4.0F;
+  left = std::max(0.0F, m_hit.x - kMargin);
+  right = std::max(0.0F, static_cast<float>(m_boxW) - (m_hit.x + m_hit.w) - kMargin);
+  top = std::max(0.0F, m_hit.y - kMargin);
+  bottom = std::max(0.0F, static_cast<float>(m_boxH) - (m_hit.y + m_hit.h) - kMargin);
 }
 
 // ── the frame ───────────────────────────────────────────────────────────────
@@ -1190,7 +1194,7 @@ bool PetWidget::onPointer(const PointerEvent& ev) {
         stepX = m_dragAccumX;
         stepY = m_dragAccumY;
       }
-      const double minY = m_boxH > 0 ? m_boxH : 0.0;
+      const double minY = m_minY > 0 ? m_minY : (m_boxH > 0 ? m_boxH : 0.0);
       const double maxY = m_outH >= minY ? m_outH : 1e9;
       const double nx = std::clamp(m_x + stepX, m_minX, m_maxX);
       const double ny = std::clamp(m_y + stepY, minY, maxY);
@@ -1213,7 +1217,7 @@ bool PetWidget::onPointer(const PointerEvent& ev) {
         }
       }
       if (m_dragging) {
-        const double minY = m_boxH > 0 ? m_boxH : 0.0;
+        const double minY = m_minY > 0 ? m_minY : (m_boxH > 0 ? m_boxH : 0.0);
         const double maxY = m_outH >= minY ? m_outH : 1e9;
         double dx = 0, dy = 0;
         if (ev.hasOut) {

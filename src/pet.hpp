@@ -32,6 +32,7 @@ public:
   [[nodiscard]] bool wantsWindows() const override { return m_climb; }
   [[nodiscard]] bool overlay() const override { return true; }
   [[nodiscard]] bool offset(float& dx, float& dy) const override;
+  void roamPadding(float& left, float& right, float& top, float& bottom) const override;
   [[nodiscard]] Color accent() const override { return m_rig ? m_pal.body : m_body; }
   // a pat, a carry, a double click: only on the creature itself, the rest stays click-through
   [[nodiscard]] std::vector<Rect> inputRects() const override;
@@ -158,7 +159,7 @@ private:
   Mode m_mode = Mode::Idle;
   double m_timer = 1.5, m_time = 0, m_silence = 0, m_sound = 0, m_blink = 2, m_squash = 0;
   double m_x = 0, m_y = 0, m_vx = 0, m_vy = 0, m_facing = 1;
-  double m_homeX = 0, m_homeY = 0, m_ground = 0, m_minX = 0, m_maxX = 1e9, m_outH = 1e9, m_boxW = 0, m_boxH = 0;
+  double m_homeX = 0, m_homeY = 0, m_ground = 0, m_minX = 0, m_maxX = 1e9, m_minY = 0, m_outH = 1e9, m_boxW = 0, m_boxH = 0;
   double m_pressOutX = 0, m_pressOutY = 0, m_grabOffX = 0, m_grabOffY = 0;
   double m_dragAccumX = 0, m_dragAccumY = 0;
   // motion: the gait's cycle, the speed it has now, sprite px in logical px,
