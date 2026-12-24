@@ -284,8 +284,16 @@ install_data('docs/media/pets-bestiary.png', 'docs/media/pets-chibi.png', 'docs/
 install_data('LICENSE', install_dir : prefix / get_option('datadir') / 'licenses/undershell')
 
 foreach t : ['config', 'depth', 'docs', 'editor', 'effects', 'media', 'particles', 'motion', 'perf', 'render', 'system', 'themes', 'wallset', 'pets', 'desktop']
+  test_env = ['UNDERSHELL_DATA_DIR=' + meson.project_source_root() / 'data', 'UNDERSHELL_SCENE_SELF=1']
+  if t == 'themes'
+    # llvmpipe's fast path (Mesa 24-26) reads `u_primary * u_opacity` from the
+    # wrong packed-uniform offset in the theme shader check after a sprite draw
+    # (red becomes yellow). Hardware drivers and softpipe are correct; only the
+    # CI software renderer needs this. Ignored by every other driver.
+    test_env += ['LP_DEBUG=no_fastpath']
+  endif
   test(t, executable('test_' + t, 'tests/test_' + t + '.cpp', dependencies : core_dep, cpp_args : test_args),
-       env : ['UNDERSHELL_DATA_DIR=' + meson.project_source_root() / 'data', 'UNDERSHELL_SCENE_SELF=1'])
+       env : test_env)
 endforeach
 if lz4_dep.found()
   test('scene', executable('test_scene', 'tests/test_scene.cpp', dependencies : core_dep, cpp_args : test_args),
