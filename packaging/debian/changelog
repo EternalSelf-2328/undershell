@@ -1,3 +1,22 @@
+undershell (1.10.0) unstable; urgency=medium
+
+  * Add local user theme/skin packs with GPU-cached PNG sprites, 9-slice
+    frames, animated ornaments, custom GLSL ES 3.00 shaders, and themed pets.
+  * Add 8 cultural clock faces with ornamental frames, universal alignment,
+    and handcrafted lacquer, stone, and horology shaders.
+  * Add new GLES 3.00 visualizers, cards, and particles: concert lasers,
+    Fresnel bubbles, manhwa-style qi aura, cassette and pill music cards,
+    orbit and neon clocks, system gauges, vinyl LP, water ripples, batched
+    fireworks, depth-layered rain, lanterns/bokeh, and extra particle layers.
+  * Add dynamic/reference depth and palette extraction for video wallpapers.
+  * Redesign editor and widget UI with translucent cards, keyboard focus
+    regions (F6/Ctrl+Tab), IJKL navigation, resizable/foldable panels,
+    clean preview, box selection, and a graphical in-app guide.
+  * Fix 1:1 pet dragging via relative-pointer-unstable-v1 and monitor-edge
+    roaming, wallpaper restacking, lyrics/MPRIS state, and core stability.
+
+ -- EternalSelf-2328 <71615506+EternalSelf-2328@users.noreply.github.com>  Thu, 24 Dec 2026 12:10:00 -0500
+
 undershell (1.9.0) unstable; urgency=medium
 
   * Add native desktop scenes with automation, animated layers, and scene bundles.

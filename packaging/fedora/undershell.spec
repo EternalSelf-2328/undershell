@@ -1,5 +1,5 @@
 Name:           undershell
-Version:        1.9.0
+Version:        1.10.0
 # built from a checkout (build-rpm.sh), the commit count goes in the release
 # so every update is newer to dnf; a release tarball builds plain -1
 Release:        1%{?_gitcount:.git%{_gitcount}}%{?dist}
@@ -88,6 +88,12 @@ undershell's own depth maps to pass behind the subject of the wallpaper.
 %{_userunitdir}/%{name}.service
 
 %changelog
+* Thu Dec 24 2026 EternalSelf-2328 <71615506+EternalSelf-2328@users.noreply.github.com> - 1.10.0-1
+- Add local user theme/skin packs (sprites, 9-slice, ornaments, custom GLSL shaders, themed pets)
+- Add 8 cultural clock faces, handcrafted shaders, new visualizer/music/particle looks, and video wallpaper depth
+- Redesign UI with translucent cards, keyboard focus/IJKL navigation, resizable editor panels, and graphical in-app guide
+- Fix pet dragging across monitor edges, wallpaper restacking, media/lyrics caching, core stability, and CI llvmpipe test
+
 * Fri Nov 27 2026 EternalSelf-2328 <71615506+EternalSelf-2328@users.noreply.github.com> - 1.9.0-1
 - Add native desktop scenes, a focus timer, new widgets and wallpaper clone fills
 - Fix TOML editing, automatic profiles and live reload of photos and data files

@@ -1,24 +1,51 @@
-## What's new in 1.9.0
+## What's new in 1.10.0
 
-- **Native desktop scenes.** Compose animated layers in the Scenes editor,
-  share scenes with their local media, and switch saved layouts or static
-  wallpapers by time, workspace, power, media playback or focus sessions.
-- **Focus timer and desktop widgets.** Start focus sessions from the CLI or
-  Noctalia. The new widgets include stereo scopes and meters, a spectrogram,
-  photo slideshows, watched text or JSON data, and three animated dioramas.
-- **More shapes and wallpaper fills.** Choose among 39 silhouettes and sample
-  a patch of a static wallpaper directly from the editor.
+- **Local theme and skin packs.** Load custom themes from
+  `~/.config/undershell/themes/<id>/theme.toml` with GPU-cached PNG sprites,
+  atlas sub-rects, 9-slice frames, animated ornaments, custom single-pass
+  GLSL ES 3.00 shaders, theme-local fonts, and themed sprite companions across
+  9 widget types, selectable directly from the widget inspector (`docs/THEMES.md`).
+- **Handcrafted clocks and cultural faces.** Eight cultural clock faces with
+  ornamental frames and authentic motifs, kuro-urushi lacquer, stone, and
+  horology shaders, plus new `orbit` and `neon` faces, universal alignment,
+  line spacing, and custom ornament sizing, thickness, and colors.
+- **New GLES 3.00 shaders, looks, and particles.** Volumetric concert lasers,
+  Fresnel thin-film bubbles, redesigned manhwa-style qi aura, anisotropic
+  vinyl LP, analytic water ripples, Braun/Teenage Engineering cassette and
+  pill music cards, system gauges, batched fireworks, depth-layered rain,
+  lanterns, bokeh, falling leaves, feathers, stars, confetti, custom particle
+  tints, and extra transparent particle layers.
+- **Video wallpaper depth and palette.** Extract wallpaper palettes and accent
+  colors from video frames, render filter overlays on videos, and run
+  cancelable reference or on-demand dynamic depth on a dedicated worker.
+- **Redesigned UI, editor, and in-app guide.** Modern translucent card system
+  across widgets and editor, clean preview, resizable and foldable panels,
+  exact geometry, alignment, box selection, keyboard focus regions
+  (`F6`/`Ctrl+Tab`), IJKL navigation, visible focus rings, Eco-aware panel
+  transitions, and a graphical in-app guide with vector illustrations and an
+  interactive per-widget settings reference.
+- **Music card text and lyrics.** Fixed-height overflow with 60 fps scroll
+  animations in `now_playing`, preserved lyrics and media state across
+  Noctalia MPRIS polls, and cleaned LRCLIB fallback search without caching
+  transient network failures.
 
 ## Fixes
 
-- Editing a multiline TOML value replaces the original value and preserves its
-  trailing comment. Widget IDs written with single quotes work in scripts and
-  the editor. Invalid edits leave the previous configuration intact.
-- Automatic scenes refresh when a saved profile is overwritten or deleted.
-  The CLI reports when a visible widget belongs to a temporary scene.
-- Replacing a slideshow's current photo under the same name refreshes it.
-  Watched text, photos and other resources resume updating when their
-  directories are recreated.
+- **Pet dragging and monitor-edge roaming.** Use `zwp_relative_pointer_v1` and
+  `wl_display_sync` for smooth 1:1 dragging without surface-lag feedback loops;
+  align roaming bounds with the visible sprite and slide sprites inside clamped
+  Wayland surfaces so native and themed pets reach all four monitor edges.
+- **Wallpaper layering and ornaments.** Automatically re-stack widget surfaces
+  above bottom-layer animated wallpaper daemons on wallpaper changes, keep
+  editor label pills outside widget boxes, and clamp rotated theme ornaments
+  with drop shadows inside the surface bounds.
+- **UI, inspector, and widgets.** Resolved layout collisions, WCAG contrast
+  issues, text clippings, modal scrims, Enter popover guards, duplicate clock
+  dates, clock color picker/palette logic, ornament padding, clean preview,
+  and `now_playing` idle/cache behavior.
+- **Core stability and CI.** Hardened shutdown, video depth, media metadata,
+  profiles, and IPC; disabled llvmpipe's fast path for the `themes` headless
+  test so Mesa software rendering matches hardware output in CI.
 
 ## Install a prebuilt package
 
