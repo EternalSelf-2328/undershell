@@ -19,6 +19,14 @@ int main() {
   CHECK((only(wallpaperSetCommands("noctalia", pic, "", ctx)) == Argv{"noctalia", "msg", "wallpaper-set", pic}));
   CHECK((only(wallpaperSetCommands("noctalia", pic, "DP-1", ctx)) == Argv{"noctalia", "msg", "wallpaper-set", "DP-1", pic}));
   CHECK(!wallpaperSetCommands("noctalia", "/a  b.png", "", ctx).error.empty());  // it joins words with one space
+  {
+    const Argv aetAll = only(wallpaperSetCommands("aeternum", pic, "", ctx));
+    CHECK(aetAll.size() == 4 && aetAll[0].ends_with("aeternum") && (Argv(aetAll.begin() + 1, aetAll.end()) == Argv{"msg", "wallpaper-set", pic}));
+    const Argv aetOne = only(wallpaperSetCommands("aeternum", pic, "DP-1", ctx));
+    CHECK(aetOne.size() == 5 && aetOne[0].ends_with("aeternum") && (Argv(aetOne.begin() + 1, aetOne.end()) == Argv{"msg", "wallpaper-set", "DP-1", pic}));
+    CHECK(!wallpaperSetCommands("aeternum", "/a  b.png", "", ctx).error.empty());
+    CHECK(wallpaperSetSupported("aeternum"));
+  }
   CHECK((only(wallpaperSetCommands("skwd", pic, "DP-1", ctx)) == Argv{"skwd-helm", "apply", pic, "-o", "DP-1"}));
   {
     // its fork: undershell-wallctl, found in PATH or ~/.local/bin

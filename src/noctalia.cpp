@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <filesystem>
 #include <glib.h>
+#include <nlohmann/json.hpp>
 #include <regex>
 #include <toml++/toml.hpp>
 
@@ -24,6 +25,16 @@ std::string Noctalia::configDir() {
   return std::string(xdg && *xdg ? xdg : expandHome("~/.config")) + "/noctalia";
 }
 
+std::string Noctalia::aeternumStateDir() {
+  const char* xdg = std::getenv("XDG_STATE_HOME");
+  return std::string(xdg && *xdg ? xdg : expandHome("~/.local/state")) + "/aeternum";
+}
+
+std::string Noctalia::aeternumConfigDir() {
+  const char* xdg = std::getenv("XDG_CONFIG_HOME");
+  return std::string(xdg && *xdg ? xdg : expandHome("~/.config")) + "/aeternum";
+}
+
 std::string NoctaliaState::wallpaperFor(const std::string& output) const {
   auto it = wallpaperByOutput.find(output);
   if (it != wallpaperByOutput.end() && !it->second.empty()) return it->second;
@@ -41,6 +52,97 @@ int fillModeIndex(const std::string& s) {
   for (int i = 0; i < 6; ++i)
     if (s == kModes[i]) return i;
   return 1;
+}
+
+bool Noctalia::refreshAeternum(NoctaliaState& out) {
+  m_watchDirs = {aeternumStateDir(), aeternumConfigDir()};
+
+  const std::string paletteFile = aeternumStateDir() + "/palette.json";
+  const std::string rawJson = readFile(paletteFile);
+  if (!rawJson.empty()) {
+    const std::string key = "aeternum-json|" + rawJson;
+    if (key == m_lastExport && m_lastSource == "aeternum") return false;
+    try {
+      const auto j = nlohmann::json::parse(rawJson);
+      NoctaliaState s;
+      s.source = "aeternum";
+      s.themeSource = "aeternum";
+      s.themeMode = j.value("theme_mode", std::string("dark"));
+      s.defaultWallpaper = expandHome(j.value("default_wallpaper", std::string{}));
+      s.fillMode = fillModeIndex(j.value("fill_mode", std::string("crop")));
+      if (j.contains("wallpapers") && j["wallpapers"].is_object()) {
+        for (const auto& [outName, wpPath] : j["wallpapers"].items()) {
+          if (wpPath.is_string()) {
+            s.wallpaperByOutput[outName] = expandHome(wpPath.get<std::string>());
+          }
+        }
+      }
+      if (j.contains("palette") && j["palette"].is_object()) {
+        for (const auto& [role, hex] : j["palette"].items()) {
+          if (hex.is_string()) {
+            s.palette[role] = Color::fromHex(hex.get<std::string>());
+          }
+        }
+      }
+      if (!s.palette.contains("auto") && s.palette.contains("primary")) {
+        s.palette["auto"] = s.palette["primary"];
+      }
+      m_lastExport = key;
+      m_paletteKey.clear();
+      US_INFO("aeternum: wallpaper {} ({} output(s)), mode {}, {} palette roles",
+              s.defaultWallpaper.empty() ? std::string("none") : fs::path(s.defaultWallpaper).filename().string(),
+              s.wallpaperByOutput.size(), s.themeMode, s.palette.size());
+      out = std::move(s);
+      return true;
+    } catch (const std::exception& e) {
+      US_WARN("aeternum: failed to parse {}: {}", paletteFile, e.what());
+    }
+  }
+
+  // Fallback when palette.json has not been written yet: query `aeternum config export`.
+  std::string exported = runCommand("aeternum config export", 3);
+  if (exported.empty()) {
+    if (!m_warned) US_WARN("aeternum: waiting for palette.json or `aeternum config export`");
+    m_warned = true;
+    return false;
+  }
+  m_warned = false;
+  if (exported == m_lastExport && m_lastSource == "aeternum") return false;
+
+  toml::table root;
+  try {
+    root = toml::parse(exported);
+  } catch (const toml::parse_error& e) {
+    US_WARN("could not parse Aeternum's exported config: {}", e.description());
+    return false;
+  }
+  m_lastExport = exported;
+
+  NoctaliaState s;
+  s.source = "aeternum";
+  s.palette = out.palette;
+  if (auto* wp = root["wallpaper"].as_table()) {
+    s.defaultWallpaper = expandHome((*wp)["default"]["path"].value_or(std::string{}));
+    s.fillMode = fillModeIndex((*wp)["fill_mode"].value_or(std::string("crop")));
+    if (auto* mons = (*wp)["monitors"].as_table()) {
+      for (auto& [name, node] : *mons) {
+        if (auto* t = node.as_table()) {
+          s.wallpaperByOutput[std::string(name.str())] = expandHome((*t)["path"].value_or(std::string{}));
+        }
+      }
+    }
+  }
+  if (auto* th = root["theme"].as_table()) {
+    s.themeSource = (*th)["source"].value_or(std::string("builtin"));
+    s.themeScheme = (*th)["wallpaper_scheme"].value_or(std::string("m3-content"));
+    s.themeMode = (*th)["mode"].value_or(std::string("dark"));
+    s.builtin = (*th)["builtin"].value_or(std::string("Aeternum Obsidian"));
+    s.communityPalette = (*th)["community_palette"].value_or(std::string{});
+  }
+  if (m_lastSource != "aeternum") m_paletteKey.clear();
+  refreshPalette(s);
+  out = std::move(s);
+  return true;
 }
 
 bool Noctalia::refreshNoctalia(NoctaliaState& out) {
@@ -140,6 +242,7 @@ std::string Noctalia::pickSource(ShellState* shell) {
   if (Plasma::session()) return "plasma";
   if (Gnome::session()) return "gnome";
   const std::vector<Argv> procs = userProcesses();
+  if (std::ranges::any_of(procs, [](const Argv& a) { return !a.empty() && fs::path(a[0]).filename() == "aeternum"; })) return "aeternum";
   if (std::ranges::any_of(procs, [](const Argv& a) { return !a.empty() && fs::path(a[0]).filename() == "noctalia"; })) return "noctalia";
   // another shell or wallpaper tool that is running
   ShellState found;
@@ -181,8 +284,11 @@ bool Noctalia::refresh() {
   ShellState shell;
   const std::string source = pickSource(&shell);
   bool changed = false;
-  if (source != "shell") m_watchDirs.clear();
-  if (source == "shell") {
+  if (source != "shell" && source != "aeternum") m_watchDirs.clear();
+  if (source == "aeternum") {
+    changed = refreshAeternum(m_base);
+    m_ready = !m_lastExport.empty();
+  } else if (source == "shell") {
     changed = refreshShell(m_base, std::move(shell));
     m_ready = true;
   } else if (source == "noctalia") {

@@ -45,7 +45,7 @@ std::string plasmaFill(int fill) { return fill == 2 ? "preserveAspectFit" : fill
 }  // namespace
 
 bool wallpaperSetSupported(const std::string& source) {
-  static const char* kNames[] = {"noctalia", "undershell-wall", "skwd", "caelestia", "dms", "ii", "ambxst", "hyprpanel", "awww", "swww",
+  static const char* kNames[] = {"aeternum", "noctalia", "undershell-wall", "skwd", "caelestia", "dms", "ii", "ambxst", "hyprpanel", "awww", "swww",
                                  "hyprpaper", "wpaperd", "swaybg", "waypaper", "plasma", "gnome"};
   return std::ranges::any_of(kNames, [&](const char* n) { return source == n; });
 }
@@ -57,14 +57,15 @@ WallSet wallpaperSetCommands(const std::string& source, const std::string& path,
     return s;
   }
   const bool one = !output.empty();
-  if (source == "noctalia") {
-    // noctalia src/shell/wallpaper/wallpaper.cpp:784-821: the arguments are
-    // joined with single spaces, then "connector path" or just "path"
+  if (source == "aeternum" || source == "noctalia") {
+    // src/shell/wallpaper/wallpaper.cpp: arguments are joined with single spaces,
+    // then "connector path" or just "path"
     if (path.find("  ") != std::string::npos || has(path, "\t\n")) {
-      s.error = "Noctalia cannot take a path with repeated spaces or tabs";
+      s.error = source + " cannot take a path with repeated spaces or tabs";
       return s;
     }
-    s.commands.push_back(one ? Argv{"noctalia", "msg", "wallpaper-set", output, path} : Argv{"noctalia", "msg", "wallpaper-set", path});
+    const std::string bin = source == "aeternum" ? findProgram("aeternum") : std::string("noctalia");
+    s.commands.push_back(one ? Argv{bin, "msg", "wallpaper-set", output, path} : Argv{bin, "msg", "wallpaper-set", path});
   } else if (source == "undershell-wall") {
     // undershell-wall (a fork of skwd-deck): the same apply verb
     const std::string ctl = findProgram("undershell-wallctl");

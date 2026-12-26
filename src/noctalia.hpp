@@ -73,8 +73,11 @@ public:
 
   static std::string settingsPath();
   static std::string configDir();
+  static std::string aeternumStateDir();
+  static std::string aeternumConfigDir();
 
 private:
+  bool refreshAeternum(NoctaliaState& s);
   bool refreshNoctalia(NoctaliaState& s);
   bool refreshPlasma(NoctaliaState& s);
   bool refreshGnome(NoctaliaState& s);
